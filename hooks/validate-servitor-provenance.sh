@@ -47,7 +47,9 @@ norm_path() {
   np_p="${1//\\//}"
   case "$np_p" in
     [a-zA-Z]:|[a-zA-Z]:/*)
-      np_d="$(printf '%s' "${np_p%"${np_p#?}"}" | tr '[:upper:]' '[:lower:]')"
+      np_u=ABCDEFGHIJKLMNOPQRSTUVWXYZ; np_l=abcdefghijklmnopqrstuvwxyz
+      np_d="${np_p%"${np_p#?}"}"; np_i="${np_u%%"$np_d"*}"
+      [ "${#np_i}" = 26 ] || np_d="${np_l:${#np_i}:1}"
       np_p="/$np_d${np_p#??}" ;;
   esac
   printf '%s' "$np_p"
