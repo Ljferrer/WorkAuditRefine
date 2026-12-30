@@ -193,6 +193,29 @@ branch_holder_path() {
   '
 }
 
+# assert_paths_fit <worktree-path> <ref>... : die if Git for Windows cannot write a
+# file of a <ref> under <worktree-path> (#2944). Unless core.longpaths is true, it
+# refuses a file path of 260 characters or more and a directory path of 248 or more.
+# Check first: `git switch` exits 0 and moves HEAD when it cannot write a file.
+# Never pass `-c core.longpaths=true` to one command here. A later `git add -A`
+# without it can read the long files as deleted, and the commit then drops them.
+assert_paths_fit() {
+  pf_root="$1"; shift
+  case "$(git version)" in *.windows.*) ;; *) return 0 ;; esac
+  [ "$(git config --bool core.longpaths 2>/dev/null || true)" != true ] || return 0
+  # An unreadable ref lists nothing: the caller's own git command reports it.
+  pf_long="$(
+    for pf_ref in "$@"; do
+      git -c core.quotePath=false ls-tree -r --full-tree --name-only "$pf_ref" 2>/dev/null || true
+    done | awk -v root="${#pf_root}" '
+      { dir = $0; sub(/[^\/]*$/, "", dir) }   # keeps the trailing slash
+      root + 1 + length($0) >= 260 || root + length(dir) >= 248 { long = $0 }
+      END { print long }
+    '
+  )"
+  [ -z "$pf_long" ] || die "Git for Windows cannot write '$pf_long' under '$pf_root': the path is too long while core.longpaths is not true. This step changed nothing. The operator must run 'git config --global core.longpaths true' once, then retry. Do not pass it to one command with 'git -c': a later git command without it can stage the long files as deleted."
+}
+
 # exclude_line <exclude-file> <pattern> : append <pattern> to <exclude-file>
 # exactly once (idempotent), creating the file and its dir as needed and keeping
 # a clean line boundary if the file lacked a trailing newline.
@@ -626,6 +649,7 @@ cmd_ensure_worktree() {
 
   # Must be inside a working tree (git dir resolves) before we mutate anything.
   git_dir >/dev/null
+  assert_paths_fit "$path" "$tip" "refs/heads/$branch"
 
   if worktree_registered "$path"; then
     if [ -d "$path" ]; then
@@ -1753,6 +1777,7 @@ cmd_ensure_refinery_worktree() {
   [ -n "$int_branch" ] || die "ensure-refinery-worktree: empty <integration-branch>"
 
   git_dir >/dev/null
+  assert_paths_fit "$wt_path" "$int_branch"
 
   if worktree_registered "$wt_path"; then
     if [ -d "$wt_path" ]; then
@@ -1869,6 +1894,7 @@ cmd_ensure_publication_worktree() {
   [ -n "$work_branch" ] || die "ensure-publication-worktree: empty <working-branch>"
 
   git_dir >/dev/null
+  assert_paths_fit "$wt_path" "$work_branch"
 
   if worktree_registered "$wt_path"; then
     if [ -d "$wt_path" ]; then

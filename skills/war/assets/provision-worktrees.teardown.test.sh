@@ -1930,4 +1930,77 @@ expect "WIN: teardown-phase leaves another run's phase worktree" \
 
 
 # ---------------------------------------------------------------------------
+# Case (LONG) paths that Git for Windows refuses (#2944). Unless core.longpaths
+# is true, it refuses a file path of 260 characters or more and a directory path
+# of 248 or more. A shim makes `git version` name Git for Windows. macOS and Linux
+# can write these paths, so without the check no stop row names the setting.
+# ---------------------------------------------------------------------------
+LR="$(new_repo)"
+LR_BASE="$(git -C "$LR" rev-parse HEAD)"
+LONG_WT="$LR/.claude/wt"
+LONG_SHIM="$(dirname "$(new_wt_path)")"
+printf '#!/usr/bin/env bash\n[ "$1" != version ] || { echo "git version 2.49.0.windows.1"; exit; }\nexec "%s" "$@"\n' \
+  "$(command -v git)" > "$LONG_SHIM/git"
+chmod +x "$LONG_SHIM/git"
+
+# long_branch <branch> <directory length> <file length> [<file name>]: cut <branch>
+# with one more file. Both lengths are of the full path in a worktree at LONG_WT.
+long_branch() {
+  lb_dir="$LR/$(printf "%0$(( $2 - ${#LONG_WT} - 1 ))d" 0)"
+  git -C "$LR" switch -q -c "$1" "$LR_BASE"
+  mkdir "$lb_dir"
+  : > "$lb_dir/${4:-$(printf "%0$(( $3 - $2 - 1 ))d" 0)}"
+  git -C "$LR" add -A
+  git -C "$LR" commit -qm "$1"
+  git -C "$LR" switch -q --detach "$LR_BASE"
+}
+long_branch dev/fits 247 259
+long_branch dev/long-file 240 260
+long_branch dev/long-dir 248 250
+long_branch dev/accents 240 250 ééééééééé
+mkdir "$LR/sub"
+
+# long_run <args...> -> "<exit code>/<named|silent>": does the output name the fix?
+# It runs in a subdirectory, where a plain `git ls-tree` lists that directory only.
+long_run() {
+  lo_out="$( PATH="$LONG_SHIM:$PATH"; export PATH; run_in_msg "$LR/sub" "$@" )"; lo_rc=$?
+  case "$lo_out" in
+    *"git config --global core.longpaths true"*) echo "$lo_rc/named" ;;
+    *) echo "$lo_rc/silent" ;;
+  esac
+}
+
+expect "LONG: a task worktree at both limits is created" \
+  "0/silent" "$(long_run ensure-worktree "$LONG_WT" war/myplan/p1-t1 dev/fits)"
+git -C "$LR" worktree remove --force "$LONG_WT"
+expect "LONG: a name that git quotes as octal is not counted as longer" \
+  "0/silent" "$(long_run ensure-worktree "$LONG_WT" war/myplan/p1-t4 dev/accents)"
+git -C "$LR" worktree remove --force "$LONG_WT"
+expect "LONG: a 260-character file path stops the task worktree" \
+  "1/named" "$(long_run ensure-worktree "$LONG_WT" war/myplan/p1-t2 dev/long-file)"
+expect "LONG: the stop leaves no worktree and no branch" \
+  "no/no" "$([ -e "$LONG_WT" ] && echo yes || echo no)/$(branch_exists_in "$LR" war/myplan/p1-t2)"
+expect "LONG: a 248-character directory path stops the task worktree" \
+  "1/named" "$(long_run ensure-worktree "$LONG_WT" war/myplan/p1-t2 dev/long-dir)"
+git -C "$LR" branch war/myplan/p1-t3 dev/long-file
+expect "LONG: a long path that only the existing task branch holds stops too" \
+  "1/named" "$(long_run ensure-worktree "$LONG_WT" war/myplan/p1-t3 dev/fits)"
+expect "LONG: a long path stops the publication worktree" \
+  "1/named" "$(long_run ensure-publication-worktree "$LONG_WT" dev/long-file)"
+
+# `git switch` exits 0 when it cannot write a file, so the re-attach must stop first.
+expect "LONG: _refinery is created on a branch that fits" \
+  "0/silent" "$(long_run ensure-refinery-worktree "$LONG_WT" dev/fits)"
+expect "LONG: a long path stops the _refinery re-attach" \
+  "1/named" "$(long_run ensure-refinery-worktree "$LONG_WT" dev/long-file)"
+expect "LONG: the stopped re-attach leaves _refinery on its branch" \
+  "dev/fits" "$(wt_on_branch "$LR" "$LONG_WT")"
+expect "LONG: a git other than Git for Windows is never stopped" \
+  "0" "$(run_in "$LR" ensure-refinery-worktree "$LONG_WT" dev/long-file)"
+git -C "$LR" config core.longpaths true
+expect "LONG: core.longpaths=true lets Git for Windows through" \
+  "0/silent" "$(long_run ensure-refinery-worktree "$LONG_WT" dev/long-file)"
+
+
+# ---------------------------------------------------------------------------
 finish provision-worktrees.teardown.test.sh
