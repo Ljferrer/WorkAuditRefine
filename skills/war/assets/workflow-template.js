@@ -1009,7 +1009,8 @@ const spawnRefinerTier = key => {
 }
 // PROVISION_SCRIPT (#2549 D35, PIN-35): the plugin path of the provision script. Every refiner prompt that
 // runs it gives this path once (the barrier's SCRIPT, tipWorktreeProvision, and the land CAS steps).
-const PROVISION_SCRIPT = '${CLAUDE_PLUGIN_ROOT}/skills/war/assets/provision-worktrees.sh'
+// The double quotes keep a plugin root with a space one shell word.
+const PROVISION_SCRIPT = '"${CLAUDE_PLUGIN_ROOT}/skills/war/assets/provision-worktrees.sh"'
 // Roster seat agent types (REA artifact evidence D3/D18): inline copy of the war-config.mjs export, bound by
 // the SEAT_AGENT_TYPES registry row in workflow-template.engine-1.test.mjs. 'war-evidence-auditor' is the evidence seat.
 const SEAT_AGENT_TYPES = ['war-auditor', 'war-evidence-auditor']
@@ -8956,10 +8957,10 @@ if ((landDecision === 'landed' || landDecision === 'held:escalation' || landDeci
   // Agent-resolved '${CLAUDE_PLUGIN_ROOT}' literal idiom (the provision barrier's SCRIPT const
   // precedent): the single quotes on this line are JS STRING DELIMITERS — they are what keep the
   // ${...} literal out of the #931 untagged-backtick census, and they are never part of the string's
-  // value. The prompt line below interpolates the path BARE (the canonical SKILL.md form) so the
-  // dispatched refiner's shell expands $CLAUDE_PLUGIN_ROOT — emitting POSIX single quotes around the
-  // path would suppress that expansion and 127 the preflight on a literal filename.
-  const PREFLIGHT = '${CLAUDE_PLUGIN_ROOT}/skills/_shared/gh-preflight.sh'
+  // value. The value carries DOUBLE quotes (the canonical SKILL.md form), so the dispatched refiner's
+  // shell expands $CLAUDE_PLUGIN_ROOT and a root with a space stays one word. POSIX single quotes
+  // around the path would suppress that expansion and 127 the preflight on a literal filename.
+  const PREFLIGHT = '"${CLAUDE_PLUGIN_ROOT}/skills/_shared/gh-preflight.sh"'
   // ---- EVIDENCE ARTIFACTS (Task 3.2, PIN-14, #1658): per-task audit evidence rendered into the
   // candidate rows so each filed issue can carry its `## Evidence artifacts` section (the issue-side
   // evidence duty, ADR 0044 amendment) — all read from the auditLog already in hand at filing time:

@@ -12,7 +12,7 @@ You convene 1–5 independent, read-only WAR auditor seats against a diff and re
 Grammar (both args trailing, order-tolerant): `/snipe [<target>] [<seats 1-5>] [<lens[,lens...]>]`. Do not parse by hand — shell out to the owned helper and read its JSON:
 
 ```
-node ${CLAUDE_PLUGIN_ROOT}/skills/snipe/assets/snipe-args.mjs '<raw args>' [--config .claude/war/config.json]
+node "${CLAUDE_PLUGIN_ROOT}/skills/snipe/assets/snipe-args.mjs" '<raw args>' [--config .claude/war/config.json]
 ```
 
 It returns `{ target, seats, named, autoCount, tier, tiers, roundCap, errors }`. If `errors` is non-empty, print them and stop — never spawn on a refused parse. `tier` is the high rung, resolved from the WAR config ladder (`agents.snipe` → `agents.auditor` → `war-config.mjs` DEFAULTS). `tiers.high` equals `tier`, and `tiers.low` is `agents.snipe.low`, clamped to the high rung. Spawn each seat at the rung section 3 picks for it, never at any other model. `roundCap` is `run.roundLimit`, the ceiling in §5.
@@ -44,7 +44,7 @@ Synthesize one chat report, informational — nothing is gated:
 - Findings ranked by severity. Label every Critical/Major finding **"would block in a phase"** — mirroring run semantics without gating anything.
 - Surface every `ask`-disposition finding to the operator for a ruling; an unruled ask is never filed (standing doctrine).
 - If the tree was dirty: lead the report with the advisory caveat.
-- If a seat returned `lessonsUsed`, record it once per seat. Record only slugs that match `^[a-z0-9][a-z0-9-]*$`, and drop any other. No hook sees a snipe seat's plain-text result (ADR 0055): `node ${CLAUDE_PLUGIN_ROOT}/skills/_shared/war-memory.mjs record-use <slug>... --local "$MEM" --seat war-auditor --agent <agent id>`. `<agent id>` is the id the spawn returned, so this row and the seat's hook rows count once. `$MEM` is the auto-memory directory. A failure here changes nothing in the report.
+- If a seat returned `lessonsUsed`, record it once per seat. Record only slugs that match `^[a-z0-9][a-z0-9-]*$`, and drop any other. No hook sees a snipe seat's plain-text result (ADR 0055): `node "${CLAUDE_PLUGIN_ROOT}/skills/_shared/war-memory.mjs" record-use <slug>... --local "$MEM" --seat war-auditor --agent <agent id>`. `<agent id>` is the id the spawn returned, so this row and the seat's hook rows count once. `$MEM` is the auto-memory directory. A failure here changes nothing in the report.
 - Close with the operator's options (absorb by hand — per `${CLAUDE_PLUGIN_ROOT}/skills/war/references/fix-round-doctrine.md`; file follow-ups on request; drop) — and take **no** action on them unprompted. Inside an operator goal, §5 sets what counts as the prompt. Loop bound: across repeated /snipe invocations on the same branch, after two consecutive all-approve rounds with only Nits, stop unless a new commit lands.
 
 ## 5. Inside an operator goal
