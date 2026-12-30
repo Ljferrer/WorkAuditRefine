@@ -196,7 +196,7 @@ branch_holder_path() {
 # assert_paths_fit <worktree-path> <ref>... : die if Git for Windows cannot write a
 # file of a <ref> under <worktree-path> (#2944). Unless core.longpaths is true, it
 # refuses a file path of 260 characters or more and a directory path of 248 or more.
-# It does not see files inside a submodule: submodules_ready only warns for those.
+# It does not see files inside a submodule: submodules_ready stops for those.
 # Check first: `git switch` exits 0 and moves HEAD when it cannot write a file.
 # Never pass `-c core.longpaths=true` to one command here. A later `git add -A`
 # without it can read the long files as deleted, and the commit then drops them.
@@ -737,6 +737,10 @@ cmd_ensure_worktree() {
 # prompt is ssh's own and is not covered. A failed init only warns here. The
 # assert-submodules-ready call that follows then dies EX_SUBMODULES, and the
 # barrier routes the task env-blocked. Writes nothing to stdout.
+# A checkout that fails after the clone leaves files out, but the status then shows
+# no `-`. So remove each `.git` file that the failed init made: the path reads `-`
+# again, the assert dies, and a retry checks every file out. A path that had a
+# checkout before the init keeps it, because that retry would overwrite its edits.
 # Only the `-` paths are passed as the update pathspec (operator ruling
 # 2026-11-13), so an initialized sibling is never moved to its recorded commit.
 # A nested `-` path under an initialized parent is updated from inside its
@@ -760,8 +764,12 @@ submodules_ready() {
     else
       sr_dir="$sr_wt"; sr_rel="$sr_p"
     fi
+    sr_had=""; [ ! -e "$sr_wt/$sr_p/.git" ] || sr_had=1
     GIT_TERMINAL_PROMPT=0 GIT_LITERAL_PATHSPECS=1 git -C "$sr_dir" submodule update --init --recursive -- "$sr_rel" </dev/null >/dev/null 2>&1 \
-      || warn "submodule init failed for '$sr_p' in '$sr_wt' (an unreachable URL, a remote that needs credentials, or on Windows a long path that needs 'git config --global core.longpaths true')."
+      || {
+        warn "submodule init failed for '$sr_p' in '$sr_wt' (an unreachable URL, a remote that needs credentials, a failed checkout, or on Windows a long path that needs 'git config --global core.longpaths true')."
+        [ -n "$sr_had" ] || [ ! -d "$sr_wt/$sr_p" ] || find "$sr_wt/$sr_p" -name .git -type f -exec rm -f {} +
+      }
   done <<EOF
 $sr_missing
 EOF
@@ -788,7 +796,7 @@ cmd_assert_submodules_ready() {
   as_missing="$(printf '%s\n' "$as_status" | awk '/^-/ { sub(/^-[0-9a-f]+ /, ""); printf "%s%s", sep, $0; sep = " " }')"
   [ -n "$as_missing" ] || return 0
   printf 'SUBMODULES_UNINITIALIZED %s\n' "$as_missing" >&2
-  die "assert-submodules-ready: '$as_wt' has uninitialized submodules: $as_missing. Run 'git -C $as_wt submodule update --init --recursive -- <path>' for each path above, and fix any URL or credential error it prints. If it prints 'Filename too long' on Windows, the operator must run 'git config --global core.longpaths true' once. A path under an initialized submodule runs from that parent: 'git -C $as_wt/<parent> submodule update --init --recursive -- <path relative to parent>'." "$EX_SUBMODULES"
+  die "assert-submodules-ready: '$as_wt' has uninitialized submodules: $as_missing. Run 'git -C $as_wt submodule update --init --recursive -- <path>' for each path above, and fix any URL, credential or checkout error it prints. If it prints 'Filename too long' on Windows, the operator must run 'git config --global core.longpaths true' once. After a failed checkout, add --force to the next update, or git skips the files it left out. A path under an initialized submodule runs from that parent: 'git -C $as_wt/<parent> submodule update --init --recursive -- <path relative to parent>'." "$EX_SUBMODULES"
 }
 
 # catch_up_reused_branch <path> <branch> <integration-tip> : on the existing-branch

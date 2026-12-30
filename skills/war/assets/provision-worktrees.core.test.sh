@@ -865,7 +865,45 @@ V_SMR="$C_SMR/$(cat "$WT_SMR/sub/a.txt" 2>/dev/null)/$(cat "$WT_SMR/mid/inner/a.
 expect "reuse-gap(submodules-ready): a fresh cut inits two top-level submodules and a nested one" \
   "0/one/one" "$V_SMR"
 
-# Its twin with both sources removed: neither top-level path inits, so the
+# A checkout that fails after the clone. A required filter that exits 1 makes git
+# fail on a.txt, but `submodule status` still shows the submodule as initialized.
+# The first cut must exit 9, and so must a second run that fails the same way. A
+# run without the filter must then write the file. `mid/inner` fails under mid, so
+# the marker names mid, the path that the script tried to init.
+F_SMC="$(mktemp 2>/dev/null || mktemp -t warsmc)"; REPOS="$REPOS $F_SMC"
+printf 'a.txt filter=bad\n' > "$F_SMC"
+SM_BAD="GIT_CONFIG_COUNT=4 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always"
+SM_BAD="$SM_BAD GIT_CONFIG_KEY_1=filter.bad.smudge GIT_CONFIG_VALUE_1=false"
+SM_BAD="$SM_BAD GIT_CONFIG_KEY_2=filter.bad.required GIT_CONFIG_VALUE_2=true"
+SM_BAD="$SM_BAD GIT_CONFIG_KEY_3=core.attributesFile GIT_CONFIG_VALUE_3=$F_SMC"
+WT_SMC="$(new_wt_path)"
+# smc_run <env pairs> -> "<exit code>/<SUBMODULES_UNINITIALIZED line>"
+smc_run() {
+  sc_err="$( ( cd "$R_SMR" && env $1 bash "$SCRIPT" ensure-worktree "$WT_SMC" war/myplan/p1-t12 "$(git -C "$R_SMR" rev-parse HEAD)" ) 2>&1 >/dev/null )"; sc_rc=$?
+  echo "$sc_rc/$(printf '%s\n' "$sc_err" | grep -F 'SUBMODULES_UNINITIALIZED ')"
+}
+expect "submodules-ready: a failed submodule checkout stops the fresh cut" \
+  "9/SUBMODULES_UNINITIALIZED mid sub" "$(smc_run "$SM_BAD")"
+expect "submodules-ready: the same failure stops the reuse arm too" \
+  "9/SUBMODULES_UNINITIALIZED mid sub" "$(smc_run "$SM_BAD")"
+V_SMC="$(smc_run "$SM_ALLOW")"
+expect "submodules-ready: a retry writes the files that the failed checkout left out" \
+  "0//one/one" "$V_SMC/$(cat "$WT_SMC/sub/a.txt" 2>/dev/null)/$(cat "$WT_SMC/mid/inner/a.txt" 2>/dev/null)"
+
+# A `-` path that already holds a checkout (its config section is inactive) keeps
+# its `.git` file and its edit when the update fails. Its HEAD is off the recorded
+# commit, because git skips the update command when the two match.
+git -C "$WT_SMC" config submodule.sub.active false
+git -C "$WT_SMC/sub" -c user.email=war@test.local -c user.name="WAR Test" -c commit.gpgsign=false commit -q --allow-empty -m moved
+printf 'edit\n' > "$WT_SMC/sub/a.txt"
+git -C "$R_SMR" config submodule.sub.update '!false'
+V_SMK="$(git -C "$WT_SMC" submodule status -- sub | cut -c1)"
+smc_run "$SM_ALLOW" >/dev/null
+V_SMK="$V_SMK/warned=$(printf '%s\n' "$sc_err" | grep -Fc "submodule init failed for 'sub'")"
+expect "submodules-ready: a failed update leaves a checkout that was there before alone" \
+  "-/warned=1/edit/git-file" "$V_SMK/$(cat "$WT_SMC/sub/a.txt")/$([ -f "$WT_SMC/sub/.git" ] && echo git-file || echo no-git-file)"
+
+# The twin of the two-submodule fresh cut above, both sources removed: neither top-level path inits, so the
 # marker joins both `-` paths in status order.
 FX_SMT="$(sm_fixture)"; R_SMT="${FX_SMT%% *}"; SRC_SMT="${FX_SMT##* }"
 MS_SMT="$(new_repo)"
