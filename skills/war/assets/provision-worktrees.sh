@@ -144,15 +144,19 @@ phys() {
 }
 
 # worktree_registered <abs-path> -> 0 if <abs-path> is a registered worktree of
-# this repo (present in `git worktree list`, dir-on-disk or stale alike). Both
-# sides go through phys, so symlinked temp dirs compare equal, and so do the two
-# Windows spellings of one directory: git prints `C:/repo` where Git Bash `pwd -P`
-# prints `/c/repo` (#2944). Only an entry with the same leaf name costs a phys call.
+# this repo (present in `git worktree list`, dir-on-disk or stale alike). Never
+# compare the two as text: git prints `C:/repo` where Git Bash `pwd -P` prints
+# `/c/repo` (#2944), and a temp dir can be a symlink. Each run has a `_refinery`,
+# so many entries can share a leaf name: `-ef` compares two directories on disk
+# with no fork, and only two missing ones cost a phys call.
 worktree_registered() {
   want="$(phys "$1")"
   while IFS= read -r wt_line; do
     case "$wt_line" in
-      "worktree "*"/${want##*/}") [ "$(phys "${wt_line#worktree }")" != "$want" ] || return 0 ;;
+      "worktree "*"/${want##*/}")
+        wt_p="${wt_line#worktree }"
+        if [ -d "$want" ]; then [ "$wt_p" -ef "$want" ] && return 0
+        elif [ ! -d "$wt_p" ]; then [ "$(phys "$wt_p")" != "$want" ] || return 0; fi ;;
     esac
   done <<EOF
 $(git worktree list --porcelain 2>/dev/null)
