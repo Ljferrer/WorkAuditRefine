@@ -19,10 +19,10 @@ first-parent merge commit in the phase history whose parsed `WAR-Task: <task bra
 task and whose second parent equals the task tip (merge-commit provenance, ADR 0054). The engine writes
 that commit, so worker commits need no trailer, and the committed provenance survives cloning and
 rebasing. Unchanged task content at that merge commit across the paths it changed (`M^1..M^2`) is also
-required, and each later first-parent change to those paths must be another task's merge commit (#2571),
-with stable input refs. A fast-forward-only, zero-commit or sibling-only branch has no such
+required, and each later first-parent change to those paths must be another task's merge commit (#2571)
+or a late-fix commit (#2949), with stable input refs. A fast-forward-only, zero-commit or sibling-only branch has no such
 merge commit and cannot establish that attribution. Later reverts or removals outside another task's
-merge commit cannot count as completed
+merge commit or a late-fix commit cannot count as completed
 work merely because ancestry remains. Each probe uses its own repository and base (submodule
 targetRepo/targetBase). Untagged legacy, cancelled-owned and unattributed-change branches take ordinary
 work/audit; a shared commit count or local marker cannot establish task ownership (#2196).
@@ -53,3 +53,4 @@ work/audit; a shared commit count or local marker cannot establish task ownershi
   sibling-only, empty-tagged and untagged legacy branches cannot be marked complete (#2196).
 - 2026-10-30 · The recovery auto-skip proof moved from a worker-written `WAR-Task` commit trailer to the engine's first-parent task merge commit; git stays the source of truth and the repair direction is unchanged · plan `docs/plans/2026-10-28-blocked-ace-and-merge-provenance.md` D8, D14, Task 5.2 · [ADR 0054](0054-merge-commit-provenance-and-the-blocked-ace-tip-probe.md).
 - 2026-11-02 · The recovery content proof moved from the task tip against the integration tip to the task tip against merge commit `M`, and each later first-parent change to an owned path must be another task's merge commit (#2571).
+- 2026-12-30 · The recovery content proof also accepts a late-fix commit on an owned path, whichever task its `Late-Fix` trailer names. It is an engine-made, audited change like a sibling's merge commit · #2949.

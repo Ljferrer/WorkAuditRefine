@@ -49,4 +49,4 @@ The branch stays unmerged and the pre-fix tip lands. No branch is force-moved. T
 
 ## A relaunch
 
-On a sanctioned recovery relaunch the barrier reads the `Late-Fix` trailers on the first-parent, single-parent commits after each preMerged task's merge commit. It returns the highest index as `lateFixCharges`, which seeds that task's `fixRounds`. `task-integrated.sh` accepts such a commit on an owned path when its trailer names the task. See [refiner-recovery.md](refiner-recovery.md) § Recovery task provenance.
+On a sanctioned recovery relaunch the barrier reads the `Late-Fix` trailers on the first-parent, single-parent commits after each preMerged task's merge commit. It returns the highest index as `lateFixCharges`, which seeds that task's `fixRounds`. `task-integrated.sh` accepts such a commit on an owned path, whichever task its trailer names (#2949). See [refiner-recovery.md](refiner-recovery.md) § Recovery task provenance.

@@ -126,6 +126,7 @@ first-parent merge commit. It is a commit on the integration branch's first-pare
 `WAR-Task: <task branch>` trailer names the task, and its second parent is the task tip. A
 positive shared-phase commit count cannot prove ownership, and a fast-forward-only branch has no
 merge commit, so it never proves. Task content must match at the merge commit across its own change
-set. Each later first-parent change to those paths must be another task's merge commit (#2571).
+set. Each later first-parent change to those paths must be another task's merge commit (#2571) or a
+late-fix commit (#2949).
 Any other later change refuses, even when it restores the bytes. Cancelled owned work runs through
 work/audit again, and so do fast-forward-only and untagged legacy branches (#2196, #2485).
