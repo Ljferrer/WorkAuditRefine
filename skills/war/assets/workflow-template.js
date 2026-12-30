@@ -1652,15 +1652,18 @@ for (const s of (Array.isArray(A.seededPhaseClose) ? A.seededPhaseClose : [])) {
 // above) becomes one task: Files: the defect's file, the slice the defect and its fix, requiresTest true,
 // the origin task's roster (the row's stamped roster, else the origin task's when it is in this phase,
 // else audit.roster, logged; none refuses the launch). A task already in the phase that owns the file —
-// a plan task or an earlier seed — takes the defect into its slice instead, so the phase stays
-// file-disjoint. A fileless row (the baseline row) never collides. The id is the row's seedId (#2641: the
+// a plan task or an earlier seed — takes the defect onto its foldedSeeds instead, so the phase stays
+// file-disjoint. The fold loop before the wave loop writes that row into the owner's slice, or sends it
+// to the late-fix pass when the barrier proved the owner pre-merged (#2948). A fileless row (the
+// baseline row) never collides. The id is the row's seedId (#2641: the
 // stamp on a soft record), else its 1-based index, so a relaunch derives the same branches. t.seed keeps
 // the row for the cap rule below.
 const seedRel = p => typeof p === 'string' && p ? p.replace(/^(?:\.\/)+/, '') : null
+const carriedText = s => 'the carried late defect [' + s.severity + '] "' + s.title + '" of task ' + s.task + ' (' + (seedRel(s.file) || 'no file') + '): ' + (s.rationale || '') + ' Fix: ' + (s.suggested_fix || 'none carried, derive it from the defect')
 for (const [i, s] of (A.seededTasks || []).entries()) {
   const file = seedRel(s.file), owner = file && tasks.find(t => (Array.isArray(t.files) ? t.files : []).some(p => seedRel(p) === file))
-  const text = 'the carried late defect [' + s.severity + '] "' + s.title + '" of task ' + s.task + ' (' + (file || 'no file') + '): ' + (s.rationale || '') + ' Fix: ' + (s.suggested_fix || 'none carried, derive it from the defect')
-  if (owner) { owner.planSlice += '\nCARRIED DEFECT (PIN-9): fix ' + text; (owner.foldedSeeds = owner.foldedSeeds || []).push(s); log('seeded task: ' + text + ' joins task ' + owner.id + ', which owns the file (PIN-9).'); continue }
+  const text = carriedText(s)
+  if (owner) { (owner.foldedSeeds = owner.foldedSeeds || []).push(s); log('seeded task: ' + text + ' joins task ' + owner.id + ', which owns the file (PIN-9).'); continue }
   let id = s.seedId || 'seed-' + (i + 1), host = tasks.find(t => t.id === s.task), roster = s.roster || host && host.roster || defaultRoster.length && defaultRoster
   while (tasks.some(t => t.id === id)) id += '-1'
   if (!roster) throw new Error('workflow-template: args.seededTasks[' + i + '] has no roster, and no audit.roster to fall back to (D9)')
@@ -4677,8 +4680,8 @@ const queuedFindingRow = (f, i) => pt`${i + 1}. [${f.severity}] ${f.title ?? ''}
 // pseudo id that lateOriginOf resolves). A gate-audit-family seat's Critical/Major with a suggested_fix
 // that names a fix (noFixText false, D1) joins it; a fix-less one, or an `escalate` verdict, keeps the gate-evidence hold. The
 // behavior-row sort adds each behavior phaseCloseQueue row on a stacked-owned or unowned file (PIN-21).
-// The wave-side pre-ace probe (PIN-3/PIN-11) and the per-task baseline row (PIN-12) add rows too, so
-// this block sits before the wave loop, out of the temporal dead zone.
+// The wave-side pre-ace probe (PIN-3/PIN-11), the per-task baseline row (PIN-12) and the fold loop below
+// (#2948) add rows too, so this block sits before the wave loop, out of the temporal dead zone.
 const lateFixQueue = []
 const gateHardOf = v => v.verdict === 'escalate' || (v.findings || []).some(f => (f.severity === 'Critical' || f.severity === 'Major') && noFixText(f.suggested_fix))
 // One defect, one late fix: the queue key is remintKey with the task blanked, because the per-task,
@@ -4709,6 +4712,14 @@ const queueLateRow = (f, task, seat, sha, why) => {
 }
 const queueLateFix = (v, task, seat) => {
   for (const f of v.findings || []) if (f.severity === 'Critical' || f.severity === 'Major') queueLateRow(f, task, seat, auditShaOrSentinel(v.audit_sha), 'a blocker with a fix, never a straight hold (PIN-5)')
+}
+// Fold loop (PIN-9, #2948): the rows the seed intake folded onto the task that owns their file. An owner
+// that runs takes each row into its slice. A pre-merged owner gets no worker, so its rows join the
+// late-fix pass under the owner's id, roster and fix budget. A row the held attempt already fixed costs
+// one re-audit there (D42).
+for (const t of tasks) for (const s of t.foldedSeeds || []) {
+  if (recoveredIds.includes(t.id)) queueLateRow(s, t.id, s.seat || 'carried', null, 'task ' + t.id + ' owns the file, is pre-merged and gets no worker (#2948)')
+  else t.planSlice += '\nCARRIED DEFECT (PIN-9): fix ' + carriedText(s)
 }
 // Shared ace-diff-files charge (#1913, D3/PIN-18): every ace-family worker prompt, and the terminal
 // pass (D38), asks for the git-derived changed-file list of its single commit. Since #2485 D7 it is a
