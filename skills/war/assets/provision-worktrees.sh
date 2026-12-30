@@ -196,6 +196,7 @@ branch_holder_path() {
 # assert_paths_fit <worktree-path> <ref>... : die if Git for Windows cannot write a
 # file of a <ref> under <worktree-path> (#2944). Unless core.longpaths is true, it
 # refuses a file path of 260 characters or more and a directory path of 248 or more.
+# It does not see files inside a submodule: submodules_ready only warns for those.
 # Check first: `git switch` exits 0 and moves HEAD when it cannot write a file.
 # Never pass `-c core.longpaths=true` to one command here. A later `git add -A`
 # without it can read the long files as deleted, and the commit then drops them.
@@ -760,7 +761,7 @@ submodules_ready() {
       sr_dir="$sr_wt"; sr_rel="$sr_p"
     fi
     GIT_TERMINAL_PROMPT=0 GIT_LITERAL_PATHSPECS=1 git -C "$sr_dir" submodule update --init --recursive -- "$sr_rel" </dev/null >/dev/null 2>&1 \
-      || warn "submodule init failed for '$sr_p' in '$sr_wt' (an unreachable URL, or a remote that needs credentials)."
+      || warn "submodule init failed for '$sr_p' in '$sr_wt' (an unreachable URL, a remote that needs credentials, or on Windows a long path that needs 'git config --global core.longpaths true')."
   done <<EOF
 $sr_missing
 EOF
@@ -787,7 +788,7 @@ cmd_assert_submodules_ready() {
   as_missing="$(printf '%s\n' "$as_status" | awk '/^-/ { sub(/^-[0-9a-f]+ /, ""); printf "%s%s", sep, $0; sep = " " }')"
   [ -n "$as_missing" ] || return 0
   printf 'SUBMODULES_UNINITIALIZED %s\n' "$as_missing" >&2
-  die "assert-submodules-ready: '$as_wt' has uninitialized submodules: $as_missing. Run 'git -C $as_wt submodule update --init --recursive -- <path>' for each path above, and fix any URL or credential error it prints. A path under an initialized submodule runs from that parent: 'git -C $as_wt/<parent> submodule update --init --recursive -- <path relative to parent>'." "$EX_SUBMODULES"
+  die "assert-submodules-ready: '$as_wt' has uninitialized submodules: $as_missing. Run 'git -C $as_wt submodule update --init --recursive -- <path>' for each path above, and fix any URL or credential error it prints. If it prints 'Filename too long' on Windows, the operator must run 'git config --global core.longpaths true' once. A path under an initialized submodule runs from that parent: 'git -C $as_wt/<parent> submodule update --init --recursive -- <path relative to parent>'." "$EX_SUBMODULES"
 }
 
 # catch_up_reused_branch <path> <branch> <integration-tip> : on the existing-branch

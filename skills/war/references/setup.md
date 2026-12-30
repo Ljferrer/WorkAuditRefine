@@ -29,7 +29,8 @@ If any read fails, stop: never fall back to the cwd or to a guessed path.
   `core.longpaths` is not true, and a path under `worktreeRoot` is long. `provision-worktrees.sh` then
   stops and names the path. Ask the operator to run `git config --global core.longpaths true` once,
   then retry. Never pass `git -c core.longpaths=true` to one command: a later `git add -A` without it
-  can stage the long files as deleted.
+  can stage the long files as deleted. The check does not see files inside a submodule. For those
+  the script only warns `submodule init failed` and continues, so set it before the first launch.
 - **Run folder.** The manifest is `<run root>/.claude/war/runs/<runId>.json`. The staged scripts and
   the args files live in the sibling directory `<run root>/.claude/war/runs/<runId>/`.
 - **Untracked-ness.** Thread `mainCheckout` as `$MAIN`, never the run root. `ensure-exclude` then

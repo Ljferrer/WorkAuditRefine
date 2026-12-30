@@ -644,6 +644,8 @@ V_SM2="$C_SM2/$(grep -Fxq 'SUBMODULES_UNINITIALIZED sub' "$ERRF_SM2" && echo mar
 V_SM2="$V_SM2/$(grep -Fq "assert-submodules-ready: '" "$ERRF_SM2" && echo die-text || echo no-die-text)/stdout=$OUT_SM2"
 expect "assert-submodules-ready: unreachable URL exits 9 with SUBMODULES_UNINITIALIZED on stderr" \
   "9/marker/die-text/stdout=" "$V_SM2"
+expect "assert-submodules-ready: the init warning and the die text both name the long-path fix" \
+  "2" "$(grep -Fc "'git config --global core.longpaths true'" "$ERRF_SM2")"
 
 FX_SM3="$(sm_fixture)"; R_SM3="${FX_SM3%% *}"
 WT_SM3="$(new_wt_path)"

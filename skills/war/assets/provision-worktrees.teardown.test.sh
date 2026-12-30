@@ -1936,6 +1936,7 @@ expect "WIN: teardown-phase leaves another run's phase worktree" \
 # can write these paths, so without the check no stop row names the setting.
 # ---------------------------------------------------------------------------
 LR="$(new_repo)"
+git -C "$LR" config core.longpaths false   # the host can set it to true globally
 LR_BASE="$(git -C "$LR" rev-parse HEAD)"
 LONG_WT="$LR/.claude/wt"
 LONG_SHIM="$(dirname "$(new_wt_path)")"
@@ -1980,6 +1981,10 @@ expect "LONG: a 260-character file path stops the task worktree" \
   "1/named" "$(long_run ensure-worktree "$LONG_WT" war/myplan/p1-t2 dev/long-file)"
 expect "LONG: the stop leaves no worktree and no branch" \
   "no/no" "$([ -e "$LONG_WT" ] && echo yes || echo no)/$(branch_exists_in "$LR" war/myplan/p1-t2)"
+LONG_FILE="$(git -C "$LR" diff --name-only "$LR_BASE" dev/long-file)"
+LONG_MSG="$( PATH="$LONG_SHIM:$PATH"; export PATH; run_in_msg "$LR" ensure-worktree "$LONG_WT" war/myplan/p1-t2 dev/long-file )"
+expect "LONG: the stop names the file and the worktree" \
+  "yes" "$(printf '%s' "$LONG_MSG" | grep -qF "cannot write '$LONG_FILE' under '$LONG_WT'" && echo yes || echo no)"
 expect "LONG: a 248-character directory path stops the task worktree" \
   "1/named" "$(long_run ensure-worktree "$LONG_WT" war/myplan/p1-t2 dev/long-dir)"
 git -C "$LR" branch war/myplan/p1-t3 dev/long-file
