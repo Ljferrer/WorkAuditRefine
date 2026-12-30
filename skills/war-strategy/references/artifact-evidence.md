@@ -90,7 +90,7 @@ section carries a row that names one (a file path with a digest). With no trigge
 
 1. Resolve the main checkout:
    `MAIN=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")`.
-2. Run `bash ${CLAUDE_PLUGIN_ROOT}/skills/war/assets/provision-worktrees.sh ensure-exclude $MAIN`.
+2. Run `bash "${CLAUDE_PLUGIN_ROOT}/skills/war/assets/provision-worktrees.sh" ensure-exclude "$MAIN"`.
    No bundle byte lands before the exclude line exists.
 3. Measure the digest with `shasum -a 256 <path>`.
 4. Only then create `$MAIN/.claude/war/evidence/<plan-slug>/`. The order is the rule: the

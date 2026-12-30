@@ -6,7 +6,7 @@
 // floor; a refused row holds at entry with zero spawns. Each row becomes one task (Files: the defect's
 // file, the slice the defect and its fix, requiresTest true, the origin task's roster), unless another
 // task in the phase owns the file: then the defect joins that task's slice, so the phase stays
-// file-disjoint. A seeded task that runs out of fix rounds follows the late-fix cap rule (PIN-20).
+// file-disjoint, or the late-fix pass when that task is pre-merged (#2948). A seeded task that runs out of fix rounds follows the late-fix cap rule (PIN-20).
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
@@ -122,6 +122,38 @@ test('late-defect: carry fold — a seeded row whose file another task owns join
   assert.ok(workerOf(mutated.calls, 'seed-1') && workerOf(mutated.calls, 'seed-2'), 'the mutant makes two tasks on one file')
 })
 
+// #2948: a sanctioned recovery relaunch can find the file's owner already merged. That owner gets no
+// worker, so a row folded into it takes the late-fix pass under the owner's id, roster and fix budget.
+test('late-defect: carry fold — a row on a pre-merged owner file takes the late-fix pass, never a silent drop (#2948)', async () => {
+  const ruled = file => ROW({ file, title: 'ruled fix-now on ' + file, suggested_fix: 'repair ' + file, task: 't0', seat: undefined, fixRounds: undefined })
+  const T1 = { id: 't1', issue: 101, title: 'Task one', planSlice: 'slice 1', roster: [{ lens: 'correctness' }], files: ['src/a.js'] }
+  const run = (over, lf = {}, source) => runPhase(NEXT([ruled('src/a.js'), ruled('src/z.js')], { tasks: [T1, T9()], recovery: { sanctioned: true }, ...over }),
+    (p, o) => o.dispatchKind === 'provision-barrier' ? { ok: true, preMerged: ['t1'], integrationTip: 'a'.repeat(40) }
+      : lateFixImpl({ gaFindings: [], gaVerdict: 'approve', ...lf })(p, o), {}, source)
+  const saw = (calls, file) => calls.filter(c => (c.prompt || '').includes('repair ' + file)).map(labelOf)
+  const { out, calls, logs } = await run()
+  assert.ok(!workerOf(calls, 't1'), 'presence guard: the pre-merged owner gets no worker')
+  const lf = calls.filter(c => /^late-fix:/.test(labelOf(c)))
+  assert.deepEqual(lf.map(labelOf), ['late-fix:t1:r1'], 'one late fix runs, under the owner id and budget')
+  assert.ok(lf[0].prompt.includes('ruled fix-now on src/a.js') && lf[0].prompt.includes('repair src/a.js'), 'its worker gets the defect and its fix')
+  assert.ok(!calls.some(c => (c.prompt || '').includes('CARRIED DEFECT (PIN-9): fix the carried late defect [Major] "ruled fix-now on src/a.js"')), 'the row never joins the slice of a task that will not run')
+  assert.ok(calls.some(c => labelOf(c) === 'merge:p4-latefix-1'), 'the fix merges')
+  assert.ok(logs.some(l => l.includes('queued [Major] "ruled fix-now on src/a.js"') && l.includes('pre-merged')), 'the route is logged')
+  assert.deepEqual([out.landDecision, out.carriedTasks, out.escalated], ['landed', [], []])
+  assert.ok(workerOf(calls, 't9').prompt.includes('CARRIED DEFECT (PIN-9)') && workerOf(calls, 't9').prompt.includes('repair src/z.js'), 'control: an owner that runs still takes the row into its slice')
+  // A spent budget carries the row, or holds the final phase: never lost (PIN-1).
+  const spent = { run: { roundLimit: 1 } }, rejects = { rejects: 99 }
+  const carry = await run({ ...spent, finalPhase: false }, rejects)
+  assert.deepEqual(carry.out.carriedTasks.map(t => [t.title, t.task]), [['ruled fix-now on src/a.js', 't1']])
+  const hold = await run({ ...spent, finalPhase: true }, rejects)
+  assert.deepEqual(hold.out.escalated.map(e => [e.task, e.reason]), [['t1', 'late-defect']])
+  // Red proof by mutation: when every fold rides the slice, no agent sees the row on the merged owner's file.
+  const check = 'if (recoveredIds.includes(t.id)) queueLateRow('
+  assert.ok(src.includes(check), 'the mutation target is the live owner check')
+  const lost = await run({}, {}, src.replace(check, 'if (false) queueLateRow('))
+  assert.deepEqual([saw(lost.calls, 'src/a.js').filter(l => /^(work|late-fix):/.test(l)), lost.out.carriedTasks, lost.out.escalated], [[], [], []], 'the mutant loses the row')
+})
+
 test('late-defect: carry entry — a malformed seededTasks row holds at entry with zero spawns', async () => {
   const good = ROW()
   for (const [bad, msg, over] of [
@@ -200,7 +232,7 @@ test('late-defect: carry cap — a seeded task out of fix rounds carries again o
   // The seed hold is recorded before the late-fix pass: with a gate-audit Major queued on t9, the
   // final phase dispatches no late fix, and the Major still holds late-defect (never dropped, PIN-1).
   const capRule = src.slice(src.indexOf('// Seeded-task cap rule'), src.indexOf('// ---- BEHAVIOR-ROW SORT'))
-  assert.ok(capRule.includes('for (const { task: t, why } of seedCapped) {'), 'the cap-rule loop sits directly above the sort')
+  assert.ok(capRule.includes('for (const { task: t, why } of seedCapped) '), 'the cap-rule loop sits directly above the sort')
   const gaArm = source => {
     const cap = capImpl(), ga = lateFixImpl()
     return runPhase(NEXT([ROW()], { run: { roundLimit: 2 } }), (p, o) => /^(gate-audit|late-fix):/.test(labelOf({ opts: o })) ? ga(p, o) : cap(p, o), {}, source)
@@ -219,6 +251,12 @@ test('late-defect: carry cap — a seeded task out of fix rounds carries again o
   const both = await runPhase(NEXT([ROW()], { run: { roundLimit: 2 }, finalPhase: false }), capImpl({ t9: 'escalate' }))
   assert.equal(holdsOf(both.out, 'late-defect').length, 1, 'held, not carried away from the Lead')
   assert.deepEqual(both.out.carriedTasks, [])
+  // Two carried rows on one file share one seeded task: at the cap each row carries, or holds, on its own.
+  const twoRows = () => [ROW({ fixRounds: 0 }), ROW({ fixRounds: 0, title: 'second defect', task: 't2' })]
+  const pair = await runPhase(NEXT(twoRows(), { run: { roundLimit: 2 }, finalPhase: false }), capImpl())
+  assert.deepEqual(pair.out.carriedTasks.map(r => [r.title, r.task, r.fixRounds]), [[GA_MAJOR().title, 't1', 2], ['second defect', 't2', 2]], 'the folded row carries too (PIN-1)')
+  const pairHeld = await runPhase(NEXT(twoRows(), { run: { roundLimit: 2 } }), capImpl())
+  assert.deepEqual(holdsOf(pairHeld.out, 'late-defect').map(e => /on "(.*?)" of task/.exec(e.detail)[1]), [GA_MAJOR().title, 'second defect'], 'the hold names each row')
   // Control: an ordinary task at the cap keeps its audit-blocked hold.
   const plain = await runPhase(NEXT(undefined, { tasks: [{ ...T9(), id: 'seed-1', roster: [{ lens: 'correctness' }] }], run: { roundLimit: 2 }, finalPhase: false }), capImpl())
   assert.equal(holdsOf(plain.out, 'audit-blocked').length, 1, 'a plan task still holds audit-blocked')

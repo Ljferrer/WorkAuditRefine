@@ -22,8 +22,8 @@
 #  24-25. owned content at the merge commit differs from the task tip -> NO_TASK_PROOF ... at its merge commit
 #  16, 26-27. a later change off the owned paths, including a glob-shaped name     -> TASK_INTEGRATED
 #  28-30b. a failed walk, parent read, trailer read (task or late-fix) or content compare -> exit 2, no marker
-#  31. a single-parent late-fix commit whose Late-Fix trailer names this task      -> TASK_INTEGRATED
-#  31b-31e. a Late-Fix naming another task, a near-miss id, a bad index, or on a merge -> NO_TASK_PROOF
+#  31-31b. a single-parent late-fix commit of this task, or of another task (#2949) -> TASK_INTEGRATED
+#  31c-31e. a Late-Fix trailer with no task id, a bad index, or on a merge          -> NO_TASK_PROOF
 #
 # Exit 0 = all cases passed; non-zero = at least one failed.
 set -u
@@ -380,7 +380,7 @@ expect 'case 27: a glob-shaped owned path matches only itself' \
   "0 TASK_INTEGRATED $TASK $M $(tip)" "$(probe "$TASK" integration working)"
 
 # Case 31 (late-defects PIN-25): the late-fix pass fast-forwards a one-parent commit onto an owned path,
-# with the trailer `Late-Fix: <bare task id>:<n>`; the bare id is the branch leaf after `p3-`.
+# with the trailer `Late-Fix: <task id>:<n>`.
 task_a c31
 put feature 'late fix'; g commit -m 'late fix
 
@@ -392,21 +392,25 @@ Late-Fix: 3.1:2'
 expect 'case 31: a single-parent late-fix commit naming this task leaves the task proved' \
   "0 TASK_INTEGRATED $TASK $M $(tip)" "$(probe "$TASK" integration working)"
 
-# Case 31b: a late-fix commit that names another task is not this task's.
+# Case 31b (#2949): another task's late fix counts like that task's merge commit. A seeded task's id is not
+# a plan task id.
 task_a c31b
 put feature 'late fix'; g commit -m 'late fix
 
-Late-Fix: 3.2:1'
-expect 'case 31b: a late-fix commit naming another task refuses' "$REFUSED" "$(probe "$TASK" integration working)"
+Late-Fix: seed-1:1'
+expect 'case 31b: a late-fix commit naming another task leaves the task proved' \
+  "0 TASK_INTEGRATED $TASK $M $(tip)" "$(probe "$TASK" integration working)"
 
-# Case 31c: ids that only contain this task's id, or a dot-as-wildcard spelling, never match it.
-task_a c31c
-put feature 'late fix'; g commit -m 'late fix
+# Case 31c: a trailer that names no task is no late fix.
+k=0
+for value in '1' ':1'; do
+  k=$((k + 1))
+  task_a "c31c$k"
+  put feature 'late fix'; g commit -m "late fix
 
-Late-Fix: 13.1:1
-Late-Fix: 3.1.1:1
-Late-Fix: 3x1:1'
-expect 'case 31c: a near-miss Late-Fix id refuses' "$REFUSED" "$(probe "$TASK" integration working)"
+Late-Fix: $value"
+  expect "case 31c: a Late-Fix trailer with no task id refuses [$value]" "$REFUSED" "$(probe "$TASK" integration working)"
+done
 
 # Case 31d: the index must be an integer.
 task_a c31d

@@ -125,14 +125,14 @@ function claimedVerbs(skillText, moduleName) {
   const out = []
   const push = tok => { const v = normalizeVerb(tok); if (v) out.push(v) }
   const mod = escapeRe(moduleName)
-  const verbRe = new RegExp(mod + '\\s+(\\S+)', 'g')
+  const verbRe = new RegExp(mod + '"?\\s+(\\S+)', 'g')
   const scanSpan = inner => { for (const m of inner.matchAll(verbRe)) push(m[1]) }
   for (const fence of skillText.match(FENCE_RE) || []) scanSpan(fence.slice(3, -3))
   let prose = stripFences(skillText)
   const stray = prose.indexOf('```')
   if (stray >= 0) { scanSpan(prose.slice(stray + 3)); prose = prose.slice(0, stray) }
   for (const span of prose.match(/`[^`]+`/g) || []) scanSpan(span.slice(1, -1))
-  for (const m of skillText.matchAll(new RegExp('shell out to\\s+`?(?:node\\s+)?\\S*?' + mod + '\\s+`?(\\S+)', 'gi'))) push(m[1])
+  for (const m of skillText.matchAll(new RegExp('shell out to\\s+`?(?:node\\s+)?\\S*?' + mod + '"?\\s+`?(\\S+)', 'gi'))) push(m[1])
   return out
 }
 
@@ -458,6 +458,7 @@ test('delete-and-trace: an injected fake verb fails resolution; real verbs do no
 test('claimedVerbs is fence-aware: fenced verbs are scanned, and a fence never flips the inline-span pairing', () => {
   const cases = dispatchCases()
   // (a) a verb inside a fence is scanned as one span — real and fake alike
+  assert.deepEqual(claimedVerbs('Run `bash "${CLAUDE_PLUGIN_ROOT}/x/safe-swap.sh" stage x`.', 'safe-swap.sh'), ['stage'], 'a verb after a quoted path must be scanned (#2941)')
   const fenced = 'Run:\n```sh\nbash safe-swap.sh stage x\n```\nthen `campaign-ledger.mjs sweep`.'
   assert.deepEqual(claimedVerbs(fenced, 'safe-swap.sh'), ['stage'], 'a fenced verb must be scanned')
   assert.ok(unresolved([{ path: 'FIXTURE', text: 'see\n```\nsafe-swap.sh frobnicate\n```\n' }], cases).some(b => b.verb === 'frobnicate'), 'a fake fenced verb must be flagged')

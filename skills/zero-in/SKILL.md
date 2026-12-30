@@ -13,7 +13,7 @@ You take one issue or bug from brief to a PR that an audit settles to Nits. Only
 Grammar: `/zero-in <issue or bug description> [--rounds X] [--size Y] [--seats <auto or lens[,lens...]>]`. Flag text from a bug description goes in backticks. A lone `--seats` lens must be a catalog lens. For another lens, write `<lens>,auto`. Write the raw text to a scratch file with the Write tool, then read the JSON:
 
 ```
-node ${CLAUDE_PLUGIN_ROOT}/skills/zero-in/assets/zero-in-args.mjs --config .claude/war/config.json < <args file>
+node "${CLAUDE_PLUGIN_ROOT}/skills/zero-in/assets/zero-in-args.mjs" --config .claude/war/config.json < <args file>
 ```
 
 It returns `{ brief, issues, rounds, size, named, autoCount, tier, tiers, roundCap, errors }`. If `errors` is not empty, print them and stop. `--rounds` defaults to 3 and stops at `roundCap`. `--size` defaults to 3 and is the most seats any round uses. Each entry in `issues` is a form `gh issue view` reads.
@@ -49,7 +49,7 @@ Read only: no branch, no commit, no seat. `<origin repo>` is the owner/repo from
 Run the card through the guard:
 
 ```
-node ${CLAUDE_PLUGIN_ROOT}/skills/zero-in/assets/zero-in-args.mjs --assess < <card file>
+node "${CLAUDE_PLUGIN_ROOT}/skills/zero-in/assets/zero-in-args.mjs" --assess < <card file>
 ```
 
 `--assess` is a floor: it checks that each request has one home, and that each row covers a request and has its fields. You hold the judgment above. If the verdict is `hold`, print each reason and stop. Name what the operator needs to add. This `held` close leaves no branch and no commit. If the verdict is `go`, print the card and continue.
@@ -58,10 +58,10 @@ node ${CLAUDE_PLUGIN_ROOT}/skills/zero-in/assets/zero-in-args.mjs --assess < <ca
 
 1. Cut a branch from `origin/<default>` with `--no-track`. `<merge-base>` is `git merge-base HEAD origin/<default>`. Name it from the issue number or a `[a-z0-9-]` slug. If `git ls-remote --heads origin <branch>` returns a row, pick another name. If the tree is dirty, use a new worktree. If you work in a worktree, use an absolute path.
 2. Make the change. Write a test for each end state that a test can prove, and prove each new test red before the fix.
-3. Run the repository gate: pass `overrides.gate` from `.claude/war/config.json` through `node ${CLAUDE_PLUGIN_ROOT}/skills/war/assets/war-config.mjs --resolve-gate`, or run the project's own test command if that key is empty. Then run each `check`.
+3. Run the repository gate: pass `overrides.gate` from `.claude/war/config.json` through `node "${CLAUDE_PLUGIN_ROOT}/skills/war/assets/war-config.mjs" --resolve-gate`, or run the project's own test command if that key is empty. Then run each `check`.
 4. If the gate or a `check` stays red, stop and close as `held`. If a new test cannot go red, or the fix needs no change, stop, close as `held`, and report what the code already does.
 5. Commit. Stage each file by name, and stage only files this run changed on purpose. Then run the diff check: read `git diff --no-renames --ignore-submodules=none --no-relative --name-only <merge-base>..HEAD`. If the diff touches a risky path and the operator's brief does not state that change, do not push. Close as `held` and name the path.
-6. Push with `git push origin HEAD:refs/heads/<branch>`, and open one PR with `gh pr create --repo <origin repo> --base <default> --head <branch>`. If a push is rejected, close as `held`. The invocation is the operator's request for these three steps on this branch. If `overrides.ghUser` is set, run `bash ${CLAUDE_PLUGIN_ROOT}/skills/_shared/gh-preflight.sh "<overrides.ghUser>"` before each gh write. If the preflight exits non-zero, make no gh write and close as `held`.
+6. Push with `git push origin HEAD:refs/heads/<branch>`, and open one PR with `gh pr create --repo <origin repo> --base <default> --head <branch>`. If a push is rejected, close as `held`. The invocation is the operator's request for these three steps on this branch. If `overrides.ghUser` is set, run `bash "${CLAUDE_PLUGIN_ROOT}/skills/_shared/gh-preflight.sh" "<overrides.ghUser>"` before each gh write. If the preflight exits non-zero, make no gh write and close as `held`.
 
 Pass a commit message with `git commit -F <file>`, and PR text with a plain title you write and `--body-file <file>`. Refer to the issues with `Refs`, and keep closing keywords out of commit and PR text.
 

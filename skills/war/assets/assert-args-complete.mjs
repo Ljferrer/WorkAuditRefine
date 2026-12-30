@@ -9,7 +9,9 @@
 // field it reads, and checks the supplied args object for every mapped field. It then checks that
 // each staged End state `check` and task `doneWhen` parses as shell (`bash -n`), that no `doneWhen`
 // is the plan's `None — …` prose, that each staged `doneWhen` string equals its plan `Done when:`
-// bullet byte for byte, and runs the template's own provenance floor (#1896) over the args.
+// bullet byte for byte, that an intent with a `(source: …)` line holds text of plan.file, that a
+// plan an `(operator answer for …)` line stands in for has no intent section (#2655),
+// and runs the template's own provenance floor (#1896) over the args.
 //
 // Usage:
 //   node assert-args-complete.mjs [--template <path>] [--prior-manifest <path>] [<args-file.json>|-]
@@ -31,10 +33,11 @@
 //       manifest's (stderr prints both values and the `claude --plugin-dir <prior root>` form); a
 //       missing required field; a refused task routing field (routingRefusals: a bad class or
 //       workerTier, or a lite or opusFloor task with no opus seat); an End state `check` or task `doneWhen` that does not parse as shell, or a
-//       `None — …` doneWhen; a staged doneWhen string that equals no plan `Done when:` bullet; a
-//       provenance floor refusal, printed verbatim from the template plus one line telling the
+//       `None — …` doneWhen; a staged doneWhen string that equals no plan `Done when:` bullet; an
+//       intent source line over text that plan.file does not hold; an operator answer line for a plan
+//       that has its own intent section; a provenance floor refusal, printed verbatim from the template plus one line telling the
 //       Lead to fix the row at its ledger source, not the launch copy (provenanceRemedies names
-//       the per-surface remedy: a planFile or planSlug stamp, the intent text, or a dropped
+//       the per-surface remedy: a planFile or planSlug stamp, the intent source line, or a dropped
 //       foreign row).
 //   A boundary warning (#2545 part 3, boundaryWarnings below) goes to stderr and never changes the exit code.
 //   So does the identity warning for a prior manifest whose `pluginRoot` or `pluginVersion` is absent
@@ -44,7 +47,8 @@
 //       unreadable running `.claude-plugin/plugin.json`,
 //       a readable template that yields ZERO fallback-free interpolations (wrong template source —
 //       certifying against zero requirements would be a silent pass), a `bash` that cannot spawn,
-//       an unreadable plan.file while a doneWhen string is staged, or a provenance mirror that
+//       an unreadable plan.file while a doneWhen string, an intent source line or an operator answer
+//       line is staged, or a provenance mirror that
 //       cannot run (missing floor markers, a missing FLOOR_BINDINGS line, an uncompilable slice,
 //       or a throw from the slice that is not the floor's own refusal) — never reported as
 //       "missing field" and never a floor pass.
@@ -81,7 +85,7 @@
 // module's exports: any NEW fallback-free interpolation reds the census and forces an explicit
 // classification (required here, or exempt with a reason).
 
-import { readFileSync, realpathSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join, isAbsolute, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -555,11 +559,32 @@ export function checkDoneWhenText (args, bullets) {
   return out
 }
 
+// ---- Intent source line (#2655) ---------------------------------------------------------------
+// The Lead ends args.intent with its own line, `(source: <plan.file>)` or `(operator answer for <plan.file>)`.
+// The path in it passes the template's own-token floor, so each claim is checked against the plan. A
+// line counts anywhere in the intent, with any backticks or punctuation around it. The lookbehind lets a
+// match start only at the start of a run, so a long run of spaces in the plan costs linear time.
+const claimRe = label => new RegExp('(?<![\\s`\'"*_])[\\s`\'"*_]*\\(' + label + '\\s*((?:[^()\\n]|\\([^()\\n]*\\))*)\\)[\\s`\'"*_.,;]*', 'gi')
+const SOURCE_RE = claimRe('source:')
+const ANSWER_RE = claimRe('operator answer for')
+const INTENT_HEADING_RE = /^##\s+(?:AI-)?Commander's Intent/m
+const claims = (intent, re) => isStr(intent) ? [...intent.matchAll(re)] : []
+const flat = s => String(s).replace(SOURCE_RE, ' ').replace(/\s+/g, ' ').trim()
+// Returns the problem line, or null when each claim holds: the plan holds the text of a sourced intent
+// (whitespace folded, so a soft wrap or a CRLF plan still matches), and a plan that an operator answer
+// stands in for has no intent section.
+export function checkIntentSource (intent, planText) {
+  const source = claims(intent, SOURCE_RE)[0], answer = claims(intent, ANSWER_RE)[0]
+  if (source && !(flat(intent) && flat(planText).includes(flat(intent)))) return `args.intent names ${source[1]} as its source, but plan.file does not hold its text — extract the intent section again from this run's plan, never put this line under text from another plan`
+  if (answer && INTENT_HEADING_RE.test(planText)) return `args.intent claims an operator answer for ${answer[1]}, but plan.file has its own intent section — extract that section and end it with (source: <plan.file>), the operator's answer counts only when the plan has none`
+  return null
+}
+
 // One remedy clause per refused surface, keyed by the template's own refusal wording. A foreign
 // stamp or a foreign docs/plans id is a cross-plan leak: the row is dropped, never restamped.
 // An own-token miss is stamped by the surface's own field: planFile on backstops and
 // adjudications, planSlug on ruledAsks, seededPhaseClose and seededTasks; intent has no row to
-// stamp, so its text is fixed at its source.
+// stamp, so it takes a last line that names the plan.
 const SLUG_STAMPED = new Set(['ruledAsks', 'seededPhaseClose', 'seededTasks'])
 export function provenanceRemedies (problems, args) {
   const a = (args && typeof args === 'object' && !Array.isArray(args)) ? args : {}
@@ -572,7 +597,7 @@ export function provenanceRemedies (problems, args) {
     const name = (/^workflow-template: args\.(\w+) /.exec(p) || [])[1] || '?'
     let clause
     if (/provenance stamp naming a foreign plan|foreign docs\/plans identifier/.test(p)) clause = `drop the foreign args.${name} row, never restamp it with this run's plan`
-    else if (name === 'intent') clause = 'fix the args.intent text so it names this run\'s plan'
+    else if (name === 'intent') clause = `end args.intent with its own line (source: ${file}) when its text comes from that plan, or (operator answer for ${file}) when the operator gave it`
     else if (SLUG_STAMPED.has(name)) clause = `set each refused args.${name} row's planSlug field to ${slug}`
     else clause = `stamp each refused args.${name} row with planFile: ${file}`
     if (!out.includes(clause)) out.push(clause)
@@ -705,18 +730,25 @@ if (invokedDirectly) {
     for (const line of shapes) process.stderr.write(`  - ${line}\n`)
     process.exit(1)
   }
-  // The Done-when compare reads plan.file only when some task stages a command string.
+  // The plan compares read plan.file only when a task stages a command string or the intent claims a source or an answer.
   const tasks = Array.isArray(parsed.tasks) ? parsed.tasks : []
-  if (tasks.some(t => t && isStr(t.doneWhen) && !NONE_ARM.test(t.doneWhen))) {
+  if (tasks.some(t => t && isStr(t.doneWhen) && !NONE_ARM.test(t.doneWhen)) || claims(parsed.intent, SOURCE_RE).length || claims(parsed.intent, ANSWER_RE).length) {
     const file = parsed.plan && typeof parsed.plan === 'object' ? parsed.plan.file : undefined
-    if (!isStr(file)) tooling(new PreflightToolingError('a task stages a doneWhen string but plan.file is absent — cannot read the plan Done when bullets'))
-    const planPath = (isStr(parsed.mainCheckout) && isAbsolute(parsed.mainCheckout)) ? resolve(parsed.mainCheckout, file) : resolve(file)
+    if (!isStr(file)) tooling(new PreflightToolingError('a task stages a doneWhen string or the intent has a source or operator answer line, but plan.file is absent — cannot read the plan to compare them'))
+    // The launch checkout (cwd) first: a linked worktree launch keeps mainCheckout = $MAIN (ADR 0059), and
+    // the plan can be only on the launch branch.
+    const planPath = (isStr(parsed.mainCheckout) && isAbsolute(parsed.mainCheckout) && !existsSync(resolve(file))) ? resolve(parsed.mainCheckout, file) : resolve(file)
     let planText
-    try { planText = readFileSync(planPath, 'utf8') } catch (err) { tooling(new PreflightToolingError(`cannot read plan ${planPath} for the Done when compare: ${err.message}`)) }
+    try { planText = readFileSync(planPath, 'utf8') } catch (err) { tooling(new PreflightToolingError(`cannot read plan ${planPath} for the Done when and intent compares: ${err.message}`)) }
     const drift = checkDoneWhenText(parsed, planDoneWhenBullets(planText))
     if (drift.length) {
       process.stderr.write(`assert-args-complete: ${drift.length} staged doneWhen string(s) differ from the plan:\n`)
       for (const line of drift) process.stderr.write(`  - ${line}\n`)
+      process.exit(1)
+    }
+    const foreign = checkIntentSource(parsed.intent, planText)
+    if (foreign) {
+      process.stderr.write(`assert-args-complete: ${foreign}\n`)
       process.exit(1)
     }
   }

@@ -1415,8 +1415,8 @@ by construction).
 only a file whose sidecar matches; the override flag `--discard-injections` skips the check.
 
 **Provenance stamp**:
-The D4 stamp key `planFile` on an args row, which passes the #1413 own-token floor; the red-team
-string form: `schemas.md`'s provenance-floor row.
+The D4 stamp key `planFile` on an args row, which passes the #1413 own-token floor; the intent and
+red-team string forms: `schemas.md`'s provenance-floor row.
 
 ### Memory
 

@@ -41,7 +41,7 @@ becomes a land or escalation enum member.**
    the working branch, `git merge-base <adopted tip> <working branch>`, not the adopted tip of item 1 —
    holds a merge commit whose parsed `WAR-Task` trailer names the task branch and whose second parent equals
    the task tip, with the task's content across that merge's changed paths intact at that merge and changed
-   later only by other tasks' merge commits (#2571). Worker
+   later only by other tasks' merge commits (#2571) or by late-fix commits (#2949). Worker
    commits need no trailer, so untrailered floor-fix, ace and revert commits prove through the merge commit.
    A zero-commit branch, a fast-forward-only branch and a sibling's merge commit never prove the task: a
    zero-commit branch is vacuously an ancestor but has no merge commit naming it, so it takes the ordinary
@@ -165,3 +165,4 @@ becomes a land or escalation enum member.**
 ## Decision log
 
 - 2026-11-11 · adopted under the living-ADR law; item 6 states that the doctrine operates inside ADR 0005 and ADR 0008 without the stale no-amendment-needed claim (ADR 0008 has since gained in-place Decision-log lines) · #1850 (ADR 0063)
+- 2026-12-30 · item 2's content proof also accepts a late-fix commit on an owned path, whichever task its `Late-Fix` trailer names · #2949 (ADR 0008)

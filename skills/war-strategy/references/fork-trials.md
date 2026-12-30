@@ -68,9 +68,9 @@ check list and the triage rules. Run it on the real checkout, once before and on
 each trial, with an absolute scratch file outside the tree:
 
 ```
-bash ${CLAUDE_PLUGIN_ROOT}/skills/red-team/assets/assert-no-repo-escape.sh --repo <repo> --snapshot <scratchpad>/guard-<n>.txt
+bash "${CLAUDE_PLUGIN_ROOT}/skills/red-team/assets/assert-no-repo-escape.sh" --repo <repo> --snapshot <scratchpad>/guard-<n>.txt
 # the trial runs here
-bash ${CLAUDE_PLUGIN_ROOT}/skills/red-team/assets/assert-no-repo-escape.sh --repo <repo> --baseline <scratchpad>/guard-<n>.txt
+bash "${CLAUDE_PLUGIN_ROOT}/skills/red-team/assets/assert-no-repo-escape.sh" --repo <repo> --baseline <scratchpad>/guard-<n>.txt
 ```
 
 The guard is fail-closed on the row, never on the interview. Snapshot exit 1 naming a
@@ -263,7 +263,7 @@ configurable; their defaults live in `war-config.mjs` and are never restated her
 them by pointer:
 
 ```
-printf '{}' | node ${CLAUDE_PLUGIN_ROOT}/skills/war/assets/war-config.mjs --stdin --fill-defaults
+printf '{}' | node "${CLAUDE_PLUGIN_ROOT}/skills/war/assets/war-config.mjs" --stdin --fill-defaults
 ```
 
 and read the `interview` section: `trialWallSeconds` (the wall cap per trial, written into
@@ -276,7 +276,7 @@ count is doctrine, not config: fixed at 1, only on `infra-failed`.
 reads `agents.redteam`:
 
 ```
-node ${CLAUDE_PLUGIN_ROOT}/skills/war/assets/war-config.mjs <repo>/.claude/war/config.json --fill-defaults
+node "${CLAUDE_PLUGIN_ROOT}/skills/war/assets/war-config.mjs" <repo>/.claude/war/config.json --fill-defaults
 ```
 
 A nonzero exit (missing file, invalid JSON, a config that fails validation) is

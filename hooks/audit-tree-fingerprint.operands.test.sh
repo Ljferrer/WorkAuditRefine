@@ -529,6 +529,65 @@ printf 'o2\n' >> "$TMP/outside"
 run "$(mk_verdict "$AUD" c14)"
 if [ "$RC" = 0 ] && [ -z "$OUT" ]; then pass "a symlink whose out-of-worktree target changes passes (symlink target is never read)"; else fail "symlink target was read (rc=$RC out=|$OUT| err=|$ERR|)"; fi
 
+# --- WD: Windows drive paths ---------------------------------------------------
+# On a Windows host a tool call names a path as `C:\repo\f` or `C:/repo/f`, which
+# Git Bash mounts at /c/repo/f. A test cannot create /c, so these rows run a copy
+# of the hook whose drives are mounted under $TMP/mnt, where `c` is $TMP.
+mkdir "$TMP/mnt"
+ln -s "$TMP" "$TMP/mnt/c"
+HOOK_POSIX="$HOOK"
+HOOK="$TMP/hook-win.sh"
+sed "s#np_p=\"/\$np_d#np_p=\"$TMP/mnt/\$np_d#" "$HOOK_POSIX" > "$HOOK"
+if ! cmp -s "$HOOK" "$HOOK_POSIX"; then pass "WD: the drive mount is moved in the hook copy"; else fail "WD: the drive mount sed changed nothing"; fi
+PCWD='C:\main'
+# wd <id> <row name> <payload builder> <argument>: the call touches wtB alone.
+wd() {
+  run "$(mk_start "$AUD" "$1")"
+  run "$("$3" "$AUD" "$1" "$4")"
+  if touched_is "$1" "$WTB"; then pass "WD: $2"; else fail "WD: $2 (touched=|$(cat "$FP_ROOT/$1/touched" 2>/dev/null)| err=|$ERR|)"; fi
+}
+mk_glob_pat() { mk_tool "$1" "$2" Glob "$(jq -nc --arg p "$3" '{pattern:$p}')"; }
+wd wd1 "Read of a backslash drive path" mk_read 'C:\wtB\f'
+wd wd2 "Read of a slash drive path" mk_read 'c:/wtB/f'
+wd wd3 "Grep path" mk_grep 'C:\wtB'
+wd wd4 "Glob path" mk_glob 'C:\wtB'
+wd wd5 "Glob pattern" mk_glob_pat 'C:\wtB\**\*.md'
+wd wd6 "Bash git -C" mk_bash 'git -C C:/wtB show HEAD'
+wd wd7 "Bash attached git -C" mk_bash 'git -CC:/wtB show HEAD'
+wd wd8 "Bash operand" mk_bash 'git diff --no-index C:/wtB/f /dev/null'
+wd wd9 "Bash --opt=<path>" mk_bash 'git blame --contents=C:/wtB/f f'
+wd wd10 "Bash attached short option" mk_bash 'git diff -OC:/wtB/f'
+wd wd11 "Bash short-option cluster" mk_bash 'git diff -pOC:/wtB/f'
+run "$(mk_start "$AUD" wd12)"
+run "$(mk_grep "$AUD" wd12 'C:/')"
+if touched_has wd12 "$WTA" && touched_has wd12 "$WTB"; then pass "WD: a Grep above the worktrees walks down into them"; else fail "WD: Grep walk-down (touched=|$(cat "$FP_ROOT/wd12/touched" 2>/dev/null)|)"; fi
+run "$(mk_start "$AUD" wd13)"
+run "$(mk_read "$AUD" wd13 'C:\wtB\f')"
+printf 'wd\n' >> "$TMP/wtB/f"
+if escalates_on wd13 "$WTB"; then pass "WD: an edit to a worktree read by its drive path escalates"; else fail "WD: the edit passed (rc=$RC out=|$OUT| err=|$ERR|)"; fi
+# A gitfile names the main checkout by its drive path too (main_find, when git fails).
+mkdir "$TMP/shimwd"
+printf '#!/bin/bash\ncase "$*" in *--git-common-dir*) exit 128 ;; esac\nexec "%s" "$@"\n' "$(command -v git)" > "$TMP/shimwd/git"
+chmod +x "$TMP/shimwd/git"
+cp "$TMP/wtB/.git" "$TMP/gitfile"
+printf 'gitdir: C:/main/.git/worktrees/wtB\n' > "$TMP/wtB/.git"
+PCWD='C:\wtB'
+_p="$(mk_bash "$AUD" wd16 'git log')"
+PCWD='C:\main'
+OUT="$(printf '%s' "$_p" | PATH="$TMP/shimwd:$PATH" bash "$HOOK" 2>/dev/null)"
+cp "$TMP/gitfile" "$TMP/wtB/.git"
+if touched_is wd16 '!no git common dir on a Bash call'; then pass "WD: a drive-form gitfile leads a failed probe to the main checkout"; else fail "WD: the mark was lost (touched=|$(cat "$FP_ROOT/wd16/touched" 2>/dev/null)|)"; fi
+# Without a drive in the cwd, bash itself names the Windows host.
+PCWD="$MAIN"
+export OSTYPE=msys
+wd wd14 "a POSIX cwd under a Windows bash still converts" mk_read 'C:\wtB\f'
+unset OSTYPE
+# Elsewhere `C:` is a file name, so the path stays relative to the cwd.
+PCWD="$TMP/wtB"
+wd wd15 "a drive name on a POSIX host stays relative to the cwd" mk_read 'C:/main/f'
+PCWD="$MAIN"
+HOOK="$HOOK_POSIX"
+
 
 # ---------------------------------------------------------------------------
 finish audit-tree-fingerprint.operands.test.sh
