@@ -9,7 +9,8 @@
 // field it reads, and checks the supplied args object for every mapped field. It then checks that
 // each staged End state `check` and task `doneWhen` parses as shell (`bash -n`), that no `doneWhen`
 // is the plan's `None — …` prose, that each staged `doneWhen` string equals its plan `Done when:`
-// bullet byte for byte, that an intent ending in a `(source: …)` line holds text of plan.file (#2655),
+// bullet byte for byte, that an intent with a `(source: …)` line holds text of plan.file, that a
+// plan an `(operator answer for …)` line stands in for has no intent section (#2655),
 // and runs the template's own provenance floor (#1896) over the args.
 //
 // Usage:
@@ -561,8 +562,9 @@ export function checkDoneWhenText (args, bullets) {
 // ---- Intent source line (#2655) ---------------------------------------------------------------
 // The Lead ends args.intent with its own line, `(source: <plan.file>)` or `(operator answer for <plan.file>)`.
 // The path in it passes the template's own-token floor, so each claim is checked against the plan. A
-// line counts anywhere in the intent, with any backticks or punctuation around it.
-const claimRe = label => new RegExp('[\\s`\'"*_]*\\(' + label + '\\s*((?:[^()\\n]|\\([^()\\n]*\\))*)\\)[\\s`\'"*_.,;]*', 'gi')
+// line counts anywhere in the intent, with any backticks or punctuation around it. The lookbehind lets a
+// match start only at the start of a run, so a long run of spaces in the plan costs linear time.
+const claimRe = label => new RegExp('(?<![\\s`\'"*_])[\\s`\'"*_]*\\(' + label + '\\s*((?:[^()\\n]|\\([^()\\n]*\\))*)\\)[\\s`\'"*_.,;]*', 'gi')
 const SOURCE_RE = claimRe('source:')
 const ANSWER_RE = claimRe('operator answer for')
 const INTENT_HEADING_RE = /^##\s+(?:AI-)?Commander's Intent/m
