@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync, mkdtempSync, rmSync, symlinkSync, realpathSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync, symlinkSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -565,11 +565,39 @@ test('provenance remedy: each own-token arm names its own stamp field, in one li
   const stampLines = r.stderr.split('\n').filter((l) => STAMP_LINE.test(l))
   assert.equal(stampLines.length, 1, `exactly one remedy line — got ${JSON.stringify(stampLines)}`)
   const line = stampLines[0]
-  assert.match(line, /fix the args\.intent text so it names this run's plan/, 'intent has no row to stamp')
+  assert.ok(line.includes(`end args.intent with its own line (source: ${PLAN_FILE})`), `intent takes the source line — got ${line}`)
   assert.ok(line.includes(`stamp each refused args.backstops row with planFile: ${PLAN_FILE}`), `backstops take the planFile stamp — got ${line}`)
   assert.ok(line.includes(`set each refused args.ruledAsks row's planSlug field to ${SLUG}`), `ruledAsks take the planSlug field — got ${line}`)
   assert.doesNotMatch(line, /args\.ruledAsks row with planFile/, 'the planFile remedy never names a planSlug-stamped surface')
   assert.doesNotMatch(line, /drop the foreign/, 'no foreign arm fired')
+})
+
+// #2655: a plan's own intent can hold no word of the plan's name. The source line carries the plan path,
+// which passes the own-token floor, so the preflight checks the claim against plan.file.
+test('intent source line: the plan\'s own intent launches, and text the plan does not hold is refused (#2655)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'aac-intent-'))
+  try {
+    const section = "## Commander's Intent\n\n**Purpose:** a learner talks with a partner.\n\n1. The learner hears a reply within\n   two seconds."
+    mkdirSync(join(dir, 'docs/plans'), { recursive: true })
+    writeFileSync(join(dir, PLAN_FILE), `# Tutor\n\n${section}\n\n## Build order\n`.replace(/\n/g, '\r\n'))
+    const run = (intent, over = {}) => runCli([], JSON.stringify(PROV({ mainCheckout: dir, intent, ...over })))
+    const bare = run(section)
+    assert.equal(bare.status, 1, `an unstamped intent with no slug word still refuses — stderr: ${bare.stderr}`)
+    const own = run(`${section}\n\n(source: ${PLAN_FILE})`)
+    assert.equal(own.status, 0, `the plan's own section passes, CRLF plan included — stderr: ${own.stderr}`)
+    for (const [name, text] of [['text from another plan', '## Commander\'s Intent\n\n**Purpose:** cut the bill.'], ['a source line with no text', '']]) {
+      for (const sep of ['\n\n', ' ']) {
+        const r = run(`${text}${sep}(source: ${PLAN_FILE})`)
+        assert.equal(r.status, 1, `${name} refuses — stderr: ${r.stderr}`)
+        assert.match(r.stderr, /args\.intent names .* as its source, but plan\.file does not hold its text/)
+        assert.match(r.stderr, /never put this line under text from another plan/)
+      }
+    }
+    const answer = run(`Ship the tutor.\n\n(operator answer for ${PLAN_FILE})`, { mainCheckout: join(dir, 'absent') })
+    assert.equal(answer.status, 0, `an operator's answer claims no plan text, so no compare runs — stderr: ${answer.stderr}`)
+    const unread = run(`${section}\n\n(source: ${PLAN_FILE})`, { mainCheckout: join(dir, 'absent') })
+    assert.equal(unread.status, 2, `an unreadable plan is a tooling error, never a pass — stderr: ${unread.stderr}`)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
 test('provenance remedy: a coordinate-less ruledAsks record takes the planSlug clause', () => {
