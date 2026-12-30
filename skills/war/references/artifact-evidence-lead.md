@@ -36,7 +36,7 @@ If `rea --version` differs from it, print one loud line: re-derive the allowlist
 on the evidence seat.
 
 When rows exist and both hold, run
-`bash "${CLAUDE_PLUGIN_ROOT}/skills/war/assets/provision-worktrees.sh" ensure-exclude $MAIN`
+`bash "${CLAUDE_PLUGIN_ROOT}/skills/war/assets/provision-worktrees.sh" ensure-exclude "$MAIN"`
 (`$MAIN` the main checkout) before launch. A bundle REA exports during the run then lands under
 the excluded `$MAIN/.claude/war/evidence/<plan-slug>/` and never in a diff (G2).
 
