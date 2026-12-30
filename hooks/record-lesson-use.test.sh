@@ -81,7 +81,7 @@ ok 'a worktree-launched session logs to the main checkout root' "$(jq -r .slug "
 HOOKS="$HERE/hooks.json"
 ok 'the hook file is executable' "$([ -x "$HOOK" ] && echo yes)" yes
 for matcher in StructuredOutput Read; do
-  count="$(jq --arg m "$matcher" '[.hooks.PreToolUse[] | select(.matcher == $m) | .hooks[] | select(.command | endswith("/hooks/record-lesson-use.sh"))] | length' "$HOOKS")"
+  count="$(jq --arg m "$matcher" '[.hooks.PreToolUse[] | select(.matcher == $m) | .hooks[] | select(.command | contains("/hooks/record-lesson-use.sh"))] | length' "$HOOKS")"
   ok "PreToolUse registers the hook under $matcher" "$count" 1
 done
 ok 'the Read entry carries no if filter' "$(jq '[.hooks.PreToolUse[] | select(.matcher == "Read") | .hooks[] | select(has("if"))] | length' "$HOOKS")" 0

@@ -606,6 +606,57 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# HC: every registered hook command starts from a plugin root with a space in
+# its path (#2941). Claude Code hands the hooks.json string to a shell, so an
+# unquoted ${CLAUDE_PLUGIN_ROOT} splits at the space and exits 127. Only exit 2
+# denies a call, so that guard is off and nothing reports it. Each row runs the
+# registered string itself, against a copy of hooks/ under such a directory. HOME
+# and CLAUDE_PROJECT_DIR are temp dirs, so no hook touches this checkout's state.
+# ---------------------------------------------------------------------------
+HC_ROOT="$TMP/plugin root"
+mkdir -p "$HC_ROOT" "$TMP/hc-home" "$TMP/hc-project"
+cp -R "$REPO/hooks" "$HC_ROOT/hooks"
+hc_run() { # <registered command> <payload>
+  printf '%s' "$2" | (cd "$TMP/hc-project" && CLAUDE_PLUGIN_ROOT="$HC_ROOT" HOME="$TMP/hc-home" \
+    CLAUDE_PROJECT_DIR="$TMP/hc-project" sh -c "$1") >/dev/null 2>&1
+}
+HC_CMDS="$(jq -r '.hooks[][] | .hooks[].command' "$HC_ROOT/hooks/hooks.json")"
+hc_seen=0
+hc_bad=""
+while IFS= read -r _c; do
+  [ -z "$_c" ] && continue
+  hc_seen=$((hc_seen + 1))
+  hc_run "$_c" '{}'
+  _rc=$?
+  [ "$_rc" -eq 0 ] || hc_bad="$hc_bad  exit $_rc: $_c"$'\n'
+done <<EOF
+$HC_CMDS
+EOF
+if [ "$hc_seen" -gt 0 ] && [ -z "$hc_bad" ]; then
+  pass "HC1: all $hc_seen registered hook commands start from a plugin root with a space"
+else
+  fail "HC1: of $hc_seen registered hook commands, these do not start from a plugin root with a space:"$'\n'"$hc_bad"
+fi
+# HC2 proves the started guard still denies. HC3 strips the quotes from the same
+# command, which must exit 127, so HC1 and HC2 can fail.
+HC_GUARD="$(printf '%s\n' "$HC_CMDS" | awk '/validate-auditor-git\.sh/')"
+HC_PUSH='{"agent_type":"work-audit-refine:war-auditor","tool_name":"Bash","tool_input":{"command":"git push origin master"}}'
+hc_run "$HC_GUARD" "$HC_PUSH"
+_rc=$?
+if [ "$_rc" -eq 2 ]; then
+  pass "HC2: the registered auditor guard denies a push from a plugin root with a space"
+else
+  fail "HC2: the registered auditor guard exits $_rc on a push, not 2"
+fi
+hc_run "$(printf '%s' "$HC_GUARD" | tr -d '"')" "$HC_PUSH"
+_rc=$?
+if [ "$_rc" -eq 127 ]; then
+  pass "HC3: the same command without its quotes exits 127"
+else
+  fail "HC3: the same command without its quotes exits $_rc, not 127"
+fi
+
+# ---------------------------------------------------------------------------
 printf '\n%d/%d cases passed\n' "$((n - fails))" "$n"
 [ "$fails" -eq 0 ] || { printf '%d FAILED\n' "$fails"; exit 1; }
 echo "guard-conventions.test.sh: PASS"
