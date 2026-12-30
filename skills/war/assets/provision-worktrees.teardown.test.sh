@@ -1175,16 +1175,18 @@ expect "detached+dirty: worktree tree still dirty (modification not lost)" \
   "dirty" "$([ -n "$(git -C "$WTP4" status --porcelain -uno 2>/dev/null)" ] && echo dirty || echo clean)"
 
 # ---------------------------------------------------------------------------
-# Case (P.5) Non-empty unregistered dir -> fail loud (D7).
+# Case (P.5) Non-empty unregistered dir -> fail loud (D7). A registered worktree
+# with the same leaf name elsewhere never makes it read as registered.
 # ---------------------------------------------------------------------------
 RP5="$(new_repo)"
 git -C "$RP5" branch "$WORKB" HEAD
 WTP5="$(new_wt_path)"
 mkdir -p "$WTP5"
 printf 'precious publication data\n' > "$WTP5/PRECIOUS"
+git -C "$RP5" worktree add -q --detach "$(dirname "$(new_wt_path)")/other/$(basename "$WTP5")"
 code="$(run_in "$RP5" ensure-publication-worktree "$WTP5" "$WORKB")"
 expect "ensure-publication-worktree non-empty unregistered dir fails loud" \
-  "nonzero" "$([ "$code" -ne 0 ] && echo nonzero || echo zero)"
+  "4" "$code"
 expect "non-empty unregistered dir: precious file NOT deleted" \
   "yes" "$([ -f "$WTP5/PRECIOUS" ] && echo yes || echo no)"
 
