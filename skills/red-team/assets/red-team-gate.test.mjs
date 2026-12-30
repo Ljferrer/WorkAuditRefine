@@ -1089,7 +1089,7 @@ test('pst T1.1: both Route upstream templates carry the Budget spent line after 
 test('pst T1.1: Step 3 runs ensure-exclude "$MAIN" on the main checkout before the scaffold copy', () => {
   const step3 = skillStep(3)
   const main = step3.indexOf('MAIN=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")')
-  const exclude = step3.indexOf('provision-worktrees.sh ensure-exclude "$MAIN"')
+  const exclude = step3.indexOf('provision-worktrees.sh" ensure-exclude "$MAIN"')
   const copy = step3.search(/copy `assets\/workflow-scaffold\.js`/i)
   assert.ok(main >= 0, 'Step 3 must resolve MAIN from --git-common-dir')
   assert.ok(exclude > main, 'Step 3 must run ensure-exclude "$MAIN" after resolving MAIN')

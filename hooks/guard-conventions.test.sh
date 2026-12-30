@@ -573,7 +573,7 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# NP: the three norm_path copies are byte-equal (plan 2026-11-08 PIN-13,
+# NP: the four norm_path copies are byte-equal (plan 2026-11-08 PIN-13,
 # PIN-20). np_body prints one file's norm_path function, from its
 # `norm_path() {` line to the first column-0 `}`. np_same passes only when
 # every body is non-empty and equal to the first. A one-byte mutant of one
@@ -588,10 +588,10 @@ np_same() {
   done
   return 0
 }
-NP_FILES="$REPO/hooks/validate-worktree-scope.sh $REPO/hooks/validate-servitor-provenance.sh $REPO/hooks/validate-evidence-auditor-mcp.sh"
+NP_FILES="$REPO/hooks/validate-worktree-scope.sh $REPO/hooks/validate-servitor-provenance.sh $REPO/hooks/validate-evidence-auditor-mcp.sh $REPO/hooks/audit-tree-fingerprint.sh"
 # shellcheck disable=SC2086
 if np_same $NP_FILES; then
-  pass "NP1: the three norm_path bodies are byte-equal and non-empty"
+  pass "NP1: the four norm_path bodies are byte-equal and non-empty"
 else
   fail "NP1: the norm_path bodies differ or one is missing"
 fi

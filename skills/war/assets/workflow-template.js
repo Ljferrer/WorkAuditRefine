@@ -76,7 +76,8 @@ export const meta = {
 //     seededPhaseClose?,              // optional [finding rows] — a prior phase return's carriedPhaseClose, threaded by the Lead at a
 //                                     // relaunch (D3b, PIN-5); entry-validated + #1413 provenance-floored; drains into this phase's sweep queue.
 //     seededTasks?,                   // optional [carried rows] — the prior phase return's carriedTasks (late-defects D9, PIN-9), or a soft record's seed and foldedSeeds rows at a landed phase's relaunch (#2641);
-//                                     // entry-validated + #1413 provenance-floored; each row becomes a task or joins its file owner's slice.
+//                                     // entry-validated + #1413 provenance-floored; each row becomes a task, joins its file owner's slice,
+//                                     // or joins the late-fix pass when that owner is pre-merged (#2948).
 //     finalPhase?,                    // optional boolean — the terminal pass's finality signal (D3a): false ⇒ a terminal-born absorb
 //                                     // rides carriedPhaseClose; true/absent ⇒ it demotes (absent reads as FINAL); non-boolean refused at entry.
 //     evidence?,                      // optional boolean (REA artifact evidence D8/D10) — the Lead-resolved presence half of the evidence
@@ -1008,7 +1009,8 @@ const spawnRefinerTier = key => {
 }
 // PROVISION_SCRIPT (#2549 D35, PIN-35): the plugin path of the provision script. Every refiner prompt that
 // runs it gives this path once (the barrier's SCRIPT, tipWorktreeProvision, and the land CAS steps).
-const PROVISION_SCRIPT = '${CLAUDE_PLUGIN_ROOT}/skills/war/assets/provision-worktrees.sh'
+// The double quotes keep a plugin root with a space one shell word.
+const PROVISION_SCRIPT = '"${CLAUDE_PLUGIN_ROOT}/skills/war/assets/provision-worktrees.sh"'
 // Roster seat agent types (REA artifact evidence D3/D18): inline copy of the war-config.mjs export, bound by
 // the SEAT_AGENT_TYPES registry row in workflow-template.engine-1.test.mjs. 'war-evidence-auditor' is the evidence seat.
 const SEAT_AGENT_TYPES = ['war-auditor', 'war-evidence-auditor']
@@ -4716,7 +4718,8 @@ const queueLateFix = (v, task, seat) => {
 // Fold loop (PIN-9, #2948): the rows the seed intake folded onto the task that owns their file. An owner
 // that runs takes each row into its slice. A pre-merged owner gets no worker, so its rows join the
 // late-fix pass under the owner's id, roster and fix budget. A row the held attempt already fixed costs
-// one re-audit there (D42).
+// one re-audit there (D42), unless the owner's fix budget is spent: then no round runs, and the row
+// holds or carries.
 for (const t of tasks) for (const s of t.foldedSeeds || []) {
   if (recoveredIds.includes(t.id)) queueLateRow(s, t.id, s.seat || 'carried', null, 'task ' + t.id + ' owns the file, is pre-merged and gets no worker (#2948)')
   else t.planSlice += '\nCARRIED DEFECT (PIN-9): fix ' + carriedText(s)
@@ -7801,15 +7804,16 @@ const lateFixPass = async () => {
 // Seeded-task cap rule (late-defects D9/D20, PIN-9/PIN-20): a seeded task out of fix rounds follows the
 // late-fix pass's cap rule. On the final phase, or a phase another hard escalation holds, it holds
 // 'late-defect' for a Lead ruling; else its row carries again on carriedTasks with the spent fixRounds.
+// Each row folded onto the task (foldedSeeds) follows the same rule as a row of its own.
 // The origin `task` stays the row's own, so the next round trip seeds it the same way. Never dropped (PIN-1).
 // It runs before the behavior-row sort and the late-fix pass, so a final-phase seed hold reaches both:
 // the sort skips, and the pass never dispatches a fix on a phase that holds anyway (Phase 3's cap rule).
-for (const { task: t, why } of seedCapped) {
-  const n = spentOf(t.fixRounds), detail = 'seeded task ' + t.id + ' ran out of fix rounds (fixRounds ' + n + ') on "' + t.seed.title + '" of task ' + t.seed.task + ': ' + why
+for (const { task: t, why } of seedCapped) for (const s of [t.seed, ...(t.foldedSeeds || [])]) {
+  const n = spentOf(t.fixRounds), detail = 'seeded task ' + t.id + ' ran out of fix rounds (fixRounds ' + n + ') on "' + s.title + '" of task ' + s.task + ': ' + why
   const hold = finalPhase || escalated.some(e => e && HARD_ESCALATION_REASONS.includes(e.reason))
   log('seeded task: ' + detail + (hold ? ', held (late-defect).' : ', carried on carriedTasks.'))
   if (hold) escalated.push({ task: t.id, reason: 'late-defect', fixRounds: n, detail })
-  else carriedTasks.push({ ...t.seed, fixRounds: n, roster: t.roster, planSlug: planSlug ?? null, carriedFrom: { phase: phaseId, reason: detail } })
+  else carriedTasks.push({ ...s, fixRounds: n, roster: t.roster, planSlug: planSlug ?? null, carriedFrom: { phase: phaseId, reason: detail } })
 }
 // ---- BEHAVIOR-ROW SORT (late-defects D19/D21, PIN-19/PIN-21) — before the late-fix pass and the land ----
 // decision. Each `behavior` row on phaseCloseQueue is judged by the owner of its file. No owner, or
@@ -8953,10 +8957,10 @@ if ((landDecision === 'landed' || landDecision === 'held:escalation' || landDeci
   // Agent-resolved '${CLAUDE_PLUGIN_ROOT}' literal idiom (the provision barrier's SCRIPT const
   // precedent): the single quotes on this line are JS STRING DELIMITERS — they are what keep the
   // ${...} literal out of the #931 untagged-backtick census, and they are never part of the string's
-  // value. The prompt line below interpolates the path BARE (the canonical SKILL.md form) so the
-  // dispatched refiner's shell expands $CLAUDE_PLUGIN_ROOT — emitting POSIX single quotes around the
-  // path would suppress that expansion and 127 the preflight on a literal filename.
-  const PREFLIGHT = '${CLAUDE_PLUGIN_ROOT}/skills/_shared/gh-preflight.sh'
+  // value. The value carries DOUBLE quotes (the canonical SKILL.md form), so the dispatched refiner's
+  // shell expands $CLAUDE_PLUGIN_ROOT and a root with a space stays one word. POSIX single quotes
+  // around the path would suppress that expansion and 127 the preflight on a literal filename.
+  const PREFLIGHT = '"${CLAUDE_PLUGIN_ROOT}/skills/_shared/gh-preflight.sh"'
   // ---- EVIDENCE ARTIFACTS (Task 3.2, PIN-14, #1658): per-task audit evidence rendered into the
   // candidate rows so each filed issue can carry its `## Evidence artifacts` section (the issue-side
   // evidence duty, ADR 0044 amendment) — all read from the auditLog already in hand at filing time:

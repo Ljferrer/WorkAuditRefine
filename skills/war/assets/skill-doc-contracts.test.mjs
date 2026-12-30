@@ -313,6 +313,16 @@ const assertRefCensus = (scan, scanName, exempt) => {
   )
 }
 
+// #2941: the plugin root can hold a space (a Windows user name), so a command must quote it. An unquoted
+// path is one after an interpreter word, or after another quoted plugin path.
+test('every skill and agent command puts the ${CLAUDE_PLUGIN_ROOT} path in double quotes (#2941)', () => {
+  const root = join(HERE, '../../..')
+  const docs = ['skills', 'agents'].flatMap(d => readdirSync(join(root, d), { recursive: true }).filter(f => f.endsWith('.md')).map(f => join(d, f)))
+  const bare = /(?:\b(?:bash|node|sh|source|cat|cp)|\$\{CLAUDE_PLUGIN_ROOT\}[^" `]*") \$\{CLAUDE_PLUGIN_ROOT\}/
+  assert.ok(docs.length > 50, 'presence guard: the walk reads the skill docs')
+  assert.deepEqual(docs.filter(f => bare.test(readFileSync(join(root, f), 'utf8'))), [])
+})
+
 // (D13) Every `.sh` asset invoked in SKILL.md or any skills/war/references/ doc (the D13_SCAN list,
 // census-bound above) must run under `bash`, never `node` — the scripts are
 // `#!/usr/bin/env bash`, so a `node <script>.sh` invocation SyntaxErrors on every Setup, Gate-2, and
@@ -4847,7 +4857,7 @@ test('D20 — release-slot eligibility by literal: eligibility absorb block (its
 test('#2300: canonical launch surfaces use the fresh-ID producer and never waive identity for explicit paths', () => {
   const skill = readFileSync(join(HERE, '../SKILL.md'), 'utf8')
   const identity = readFileSync(join(HERE, '../references/launch-identity.md'), 'utf8')
-  assert.match(skill, /node \$\{CLAUDE_PLUGIN_ROOT\}\/skills\/war\/assets\/new-run-id\.mjs/)
+  assert.match(skill, /node "\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/war\/assets\/new-run-id\.mjs"/)
   assert.match(identity, /new-run-id\.mjs/)
   assert.match(identity, /same-journal.*retains both ID and staged bytes/)
   assert.match(skill, /Explicit `branch`\+`worktree` waives only path derivation.*never `runId` or numeric `phase.id`/)
@@ -4928,7 +4938,7 @@ test('#2545: the boundary list has one home, design.md, and step 2 does not rest
 // ---- #1776: the assert-args-complete cold prose ----
 test('#1776: SKILL.md keeps the preflight invocation and a trigger pointer, and staged-script.md holds the cold prose', () => {
   const staged = readFileSync(join(HERE, '../references/staged-script.md'), 'utf8')
-  assert.match(skillMd, /Run `node \$\{CLAUDE_PLUGIN_ROOT\}\/skills\/war\/assets\/assert-args-complete\.mjs <args-file>`/,
+  assert.match(skillMd, /Run `node "\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/war\/assets\/assert-args-complete\.mjs" <args-file>`/,
     'SKILL.md must keep the preflight invocation')
   assert.match(skillMd, /Dispatch only on exit 0; when it exits non-zero or you injected an approved stage into the staged script, read \[references\/staged-script\.md\]\(references\/staged-script\.md\)/,
     'SKILL.md must keep the stop rule and the trigger pointer')
@@ -5111,11 +5121,12 @@ test('late-defect: doctrine ADR — ADR 0058 records the in-run fix and amends A
 // Re-pinned for #2713 (plan 2026-11-08-doc-truth-drift-and-adr-hygiene T3.5, PIN-33): § Promotion
 // steps gained the compare-before-the-copy bullet (the stale-local hold) and the copy and lint
 // bullets name it, a disclosed post-eviction edit (the file header's `Post-eviction edits:`).
+// Re-pinned for #2941: the provision bullet puts the plugin path in double quotes.
 const PUBLICATION_EVICTIONS = [
   {
     section: '## Promotion steps (Gate 2 step 2)',
-    bytes: 6637,
-    sha256: 'c7750bb604391817ae6c32a03128423878d1b5e8320f0c6aa82fe0324b47a3ac',
+    bytes: 6639,
+    sha256: 'cdf1e56803e079417768d60bdfd7cf223a27a35fdbc499170f2d9fb9e1cb1cbb',
     gone: ['Provision a transient publication worktree', 'Pre-push staged-file check', 'Neutralized-pair exemption', 'stamp each promoted local original'],
   },
   {

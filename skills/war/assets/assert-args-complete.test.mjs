@@ -565,7 +565,7 @@ test('provenance remedy: each own-token arm names its own stamp field, in one li
   const stampLines = r.stderr.split('\n').filter((l) => STAMP_LINE.test(l))
   assert.equal(stampLines.length, 1, `exactly one remedy line — got ${JSON.stringify(stampLines)}`)
   const line = stampLines[0]
-  assert.ok(line.includes(`end args.intent with its own line (source: ${PLAN_FILE})`), `intent takes the source line — got ${line}`)
+  assert.ok(line.includes(`end args.intent with its own line (source: ${PLAN_FILE}) when its text comes from that plan, or (operator answer for ${PLAN_FILE}) when the operator gave it`), `intent takes the source line or the answer line — got ${line}`)
   assert.ok(line.includes(`stamp each refused args.backstops row with planFile: ${PLAN_FILE}`), `backstops take the planFile stamp — got ${line}`)
   assert.ok(line.includes(`set each refused args.ruledAsks row's planSlug field to ${SLUG}`), `ruledAsks take the planSlug field — got ${line}`)
   assert.doesNotMatch(line, /args\.ruledAsks row with planFile/, 'the planFile remedy never names a planSlug-stamped surface')
@@ -583,7 +583,12 @@ test('intent source line: the plan\'s own intent launches, and text the plan doe
     const run = (intent, over = {}) => runCli([], JSON.stringify(PROV({ mainCheckout: dir, intent, ...over })))
     const bare = run(section)
     assert.equal(bare.status, 1, `an unstamped intent with no slug word still refuses — stderr: ${bare.stderr}`)
-    const own = run(`${section}\n\n(source: ${PLAN_FILE})`)
+    // The line is built from the Lead's own instruction, so a reworded SKILL.md step reds here.
+    const skill = readFileSync(join(here, '../SKILL.md'), 'utf8')
+    const lineOf = (re) => { const m = re.exec(skill); assert.ok(m, `SKILL.md step 1 holds ${re}`); return m[1].replace('<plan.file>', PLAN_FILE) }
+    const sourceLine = lineOf(/\*\*verbatim\*\*, end it with its own line `(\([^`]*\))`/)
+    const answerLine = lineOf(/transcribe the operator's answer, ended with its own line `(\([^`]*\))`/)
+    const own = run(`${section}\n\n${sourceLine}`)
     assert.equal(own.status, 0, `the plan's own section passes, CRLF plan included — stderr: ${own.stderr}`)
     for (const [name, text] of [['text from another plan', '## Commander\'s Intent\n\n**Purpose:** cut the bill.'], ['a source line with no text', '']]) {
       for (const sep of ['\n\n', ' ']) {
@@ -593,10 +598,28 @@ test('intent source line: the plan\'s own intent launches, and text the plan doe
         assert.match(r.stderr, /never put this line under text from another plan/)
       }
     }
-    const answer = run(`Ship the tutor.\n\n(operator answer for ${PLAN_FILE})`, { mainCheckout: join(dir, 'absent') })
-    assert.equal(answer.status, 0, `an operator's answer claims no plan text, so no compare runs — stderr: ${answer.stderr}`)
-    const unread = run(`${section}\n\n(source: ${PLAN_FILE})`, { mainCheckout: join(dir, 'absent') })
-    assert.equal(unread.status, 2, `an unreadable plan is a tooling error, never a pass — stderr: ${unread.stderr}`)
+    // Each spelling of the line is a claim: decoration around it never skips the compare.
+    const foreign = '**Purpose:** cut the bill.'
+    for (const text of [`${foreign}\n\n\`${sourceLine}\``, `${foreign}\n\n${sourceLine}.`, `${sourceLine}\n\n${foreign}`, `${foreign}\n\n(Source:${PLAN_FILE})`]) {
+      const r = run(text)
+      assert.equal(r.status, 1, `another plan's text refuses under ${JSON.stringify(text)} — stderr: ${r.stderr}`)
+      assert.match(r.stderr, /plan\.file does not hold its text/)
+    }
+    for (const text of [`${section}\n\n\`${sourceLine}\``, `${sourceLine}\n\n${section}`]) assert.equal(run(text).status, 0, `the plan's own section passes under ${JSON.stringify(text)}`)
+    // An operator answer stands in for a missing intent section, never for one the plan has.
+    const answer = `Ship the tutor.\n\n${answerLine}`
+    const beside = run(answer)
+    assert.equal(beside.status, 1, `the plan has its own intent section — stderr: ${beside.stderr}`)
+    assert.match(beside.stderr, /plan\.file has its own intent section/)
+    const bareDir = join(dir, 'bare')
+    mkdirSync(join(bareDir, 'docs/plans'), { recursive: true })
+    writeFileSync(join(bareDir, PLAN_FILE), '# Tutor\n\n## Build order\n')
+    const answered = run(answer, { mainCheckout: bareDir })
+    assert.equal(answered.status, 0, `a plan with no intent section takes the operator's answer — stderr: ${answered.stderr}`)
+    for (const text of [`${section}\n\n${sourceLine}`, answer]) assert.equal(run(text, { mainCheckout: join(dir, 'absent') }).status, 2, 'an unreadable plan is a tooling error, never a pass')
+    // ADR 0059: a linked worktree launch keeps mainCheckout = $MAIN, and the plan can be only in the launch checkout.
+    const fromLaunch = spawnSync(process.execPath, [CLI], { cwd: dir, encoding: 'utf8', input: JSON.stringify(PROV({ mainCheckout: join(dir, 'absent'), intent: `${section}\n\n${sourceLine}` })) })
+    assert.equal(fromLaunch.status, 0, `the launch checkout's plan is read first — stderr: ${fromLaunch.stderr}`)
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 

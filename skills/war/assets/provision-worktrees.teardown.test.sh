@@ -1175,16 +1175,18 @@ expect "detached+dirty: worktree tree still dirty (modification not lost)" \
   "dirty" "$([ -n "$(git -C "$WTP4" status --porcelain -uno 2>/dev/null)" ] && echo dirty || echo clean)"
 
 # ---------------------------------------------------------------------------
-# Case (P.5) Non-empty unregistered dir -> fail loud (D7).
+# Case (P.5) Non-empty unregistered dir -> fail loud (D7). A registered worktree
+# with the same leaf name elsewhere never makes it read as registered.
 # ---------------------------------------------------------------------------
 RP5="$(new_repo)"
 git -C "$RP5" branch "$WORKB" HEAD
 WTP5="$(new_wt_path)"
 mkdir -p "$WTP5"
 printf 'precious publication data\n' > "$WTP5/PRECIOUS"
+git -C "$RP5" worktree add -q --detach "$(dirname "$(new_wt_path)")/other/$(basename "$WTP5")"
 code="$(run_in "$RP5" ensure-publication-worktree "$WTP5" "$WORKB")"
 expect "ensure-publication-worktree non-empty unregistered dir fails loud" \
-  "nonzero" "$([ "$code" -ne 0 ] && echo nonzero || echo zero)"
+  "4" "$code"
 expect "non-empty unregistered dir: precious file NOT deleted" \
   "yes" "$([ -f "$WTP5/PRECIOUS" ] && echo yes || echo no)"
 
@@ -1867,24 +1869,31 @@ expect "PIPE [rejected]: bare letters of the token stay a plain push error (exit
 # ---------------------------------------------------------------------------
 # Case (WIN) drive-letter paths (#2944). Git for Windows prints `C:/repo` where
 # Git Bash `pwd -P` prints `/c/repo`, so a string compare reads a registered
-# worktree as unregistered. A shim rewrites the paths `git worktree list` prints
-# to a `C:` form, and a `C:` link in the repo makes that form name the same
-# directory, as it does on Windows.
+# worktree as unregistered, and a `/*` test reads an absolute git dir as relative.
+# A shim rewrites the paths that `git worktree list` and `git rev-parse
+# --git-dir|--git-common-dir` print to a `C:` form, and a `C:` link in the repo
+# makes that form name the same directory, as it does on Windows.
 # ---------------------------------------------------------------------------
 WR="$(new_repo)"
 WR_PHYS="$(phys_path "$WR")"
 ln -s . "$WR/C:"
 printf 'C:\n.claude/\n' >> "$WR/.git/info/exclude"
 WIN_SHIM="$(dirname "$(new_wt_path)")"
-printf '#!/usr/bin/env bash\n' > "$WIN_SHIM/git"
-printf '[ "$1 ${2:-}" != "worktree list" ] || { "%s" "$@" | sed "s#^worktree %s#worktree C:#"; exit; }\n' \
-  "$(command -v git)" "$WR_PHYS" >> "$WIN_SHIM/git"
-printf 'exec "%s" "$@"\n' "$(command -v git)" >> "$WIN_SHIM/git"
+cat > "$WIN_SHIM/git" <<SHIM
+#!/usr/bin/env bash
+case " \$* " in
+  *" worktree list "*) "$(command -v git)" "\$@" | sed "s#^worktree $WR_PHYS#worktree C:#"; exit "\${PIPESTATUS[0]}" ;;
+  *" rev-parse --git-common-dir "*|*" rev-parse --git-dir "*) "$(command -v git)" "\$@" | sed "s#^$WR_PHYS#C:#"; exit "\${PIPESTATUS[0]}" ;;
+esac
+exec "$(command -v git)" "\$@"
+SHIM
 chmod +x "$WIN_SHIM/git"
 run_win() { ( PATH="$WIN_SHIM:$PATH"; export PATH; run_in "$WR" "$@" ); }
 
 WIN_RD="$(mk_run_dir "$WR" run-win)"
 WIN_WT="$WR/.claude/worktrees/run-win"
+git -C "$WR" -c protocol.file.allow=always submodule add -q "$(new_repo)" sub >/dev/null 2>&1
+git -C "$WR" commit -qm "declare submodule"
 WIN_TIP="$(git -C "$WR" rev-parse HEAD)"
 git -C "$WR" branch integration/myplan/phase-1
 git -C "$WR" branch integration/myplan/phase-2
@@ -1895,10 +1904,19 @@ expect "WIN: the shim prints a drive-letter path for the main checkout" \
 
 expect "WIN: phase 1 creates _refinery" \
   "0" "$(run_win ensure-refinery-worktree "$WIN_WT/_refinery" integration/myplan/phase-1)"
+expect "WIN: the marker is excluded, so a new _refinery is clean" \
+  "" "$(git -C "$WIN_WT/_refinery" status --porcelain)"
+expect "WIN: ensure-exclude writes to the git dir of a linked worktree" \
+  "0 1" "$(run_win ensure-exclude "$WIN_WT/_refinery") $(grep -cxF '.claude/' "$(git -C "$WIN_WT/_refinery" rev-parse --git-dir)/info/exclude")"
 expect "WIN: phase 2 reuses the registered _refinery" \
   "0" "$(run_win ensure-refinery-worktree "$WIN_WT/_refinery" integration/myplan/phase-2)"
 expect "WIN: phase 2 leaves _refinery on its own integration branch" \
   "integration/myplan/phase-2" "$(wt_on_branch "$WR" "$WIN_WT/_refinery")"
+git -C "$WIN_WT/_refinery" -c protocol.file.allow=always submodule update -q --init sub >/dev/null 2>&1
+git -C "$WIN_WT/_refinery/sub" read-tree --empty
+touch "$(git -C "$WIN_WT/_refinery/sub" rev-parse --git-dir)/index.lock"
+expect "WIN: _refinery reuse removes a stale submodule index.lock and repairs" \
+  "yes" "$( ( cd "$WR" && PATH="$WIN_SHIM:$PATH" bash "$SCRIPT" ensure-refinery-worktree "$WIN_WT/_refinery" integration/myplan/phase-2 2>&1 >/dev/null ) | grep -Fq 'WORKTREE_HYGIENE path=sub action=repaired' && echo yes || echo no)"
 
 expect "WIN: a task worktree is created" \
   "0" "$(run_win ensure-worktree "$WIN_WT/p2-t1" war/myplan/p2-t1 "$WIN_TIP")"
@@ -1907,6 +1925,11 @@ expect "WIN: a registered task worktree is reused" \
 rm -rf "$WIN_WT/p2-t1"
 expect "WIN: a stale task worktree entry heals" \
   "0" "$(run_win ensure-worktree "$WIN_WT/p2-t1" war/myplan/p2-t1 "$WIN_TIP")"
+rm -rf "$WIN_WT"
+expect "WIN: a stale entry heals when its run directory is gone too" \
+  "0" "$(run_win ensure-worktree "$WIN_WT/p2-t1" war/myplan/p2-t1 "$WIN_TIP")"
+expect "WIN: the _refinery entry heals in a new run directory" \
+  "0" "$(run_win ensure-refinery-worktree "$WIN_WT/_refinery" integration/myplan/phase-2)"
 
 expect "WIN: the publication worktree is created" \
   "0" "$(run_win ensure-publication-worktree "$WIN_WT/p1-publication" dev/win)"

@@ -225,6 +225,32 @@ infra() { echo "WAR: audit tree fingerprint: $1" >&2; exit 2; }
 
 MAIN=""; aid=""; aid_raw=""; cwd="$PWD"
 
+# norm_path <path>: prints <path> with `/` separators and a leading drive `X:`
+# as `/x`, the form Git Bash uses. Byte-equal to the copy in
+# validate-worktree-scope.sh (guard-conventions.test.sh row NP1).
+norm_path() {
+  np_p="${1//\\//}"
+  case "$np_p" in
+    [a-zA-Z]:|[a-zA-Z]:/*)
+      np_d="$(printf '%s' "${np_p%"${np_p#?}"}" | tr '[:upper:]' '[:lower:]')"
+      np_p="/$np_d${np_p#??}" ;;
+  esac
+  printf '%s' "$np_p"
+}
+
+# drive <path>: sets _np to the norm_path form of a path that starts with a
+# drive `X:`, else to <path> unchanged. Without it `C:/repo/wt/f` reads as
+# relative to the cwd, and the worktree it names is never touched. It converts
+# only on a Windows host (DRIVES: bash was built for Windows, or the payload cwd
+# has a drive), since `C:` and a backslash are filename bytes everywhere else.
+DRIVES=0
+case "${OSTYPE-}" in msys*|cygwin*) DRIVES=1 ;; esac
+drive() {
+  _np="$1"
+  [ "$DRIVES" = 1 ] || return 0
+  case "$1" in [A-Za-z]:|[A-Za-z]:[\\/]*) _np="$(norm_path "$1")" ;; esac
+}
+
 # safe_aid: agent_id keys the state dir: one path segment, no separators or
 # traversal. aid_raw keeps the payload value so the verdict arm can tell a
 # rejected id from an absent one. `--prune` checks each record name with it.
@@ -378,7 +404,7 @@ main_find() {
   while [ -n "$_md" ]; do
     if [ -d "$_md/.git" ]; then MAIN="$_md"; return 0; fi
     if [ -f "$_md/.git" ]; then
-      _mg="$(cat "$_md/.git" 2>/dev/null)"; _mg="${_mg#gitdir: }"
+      _mg="$(cat "$_md/.git" 2>/dev/null)"; drive "${_mg#gitdir: }"; _mg="$_np"
       case "$_mg" in /*/.git/worktrees/*) MAIN="${_mg%%/.git/worktrees/*}" ;; esac
       return 0
     fi
@@ -482,6 +508,8 @@ esac
 event="$(get '.hook_event_name')"
 tool="$(get '.tool_name')"
 cwd="$(get '.cwd')"
+case "$cwd" in [A-Za-z]:[\\/]*) DRIVES=1 ;; esac
+drive "$cwd"; cwd="$_np"
 # get drops jq's exit status, so an empty event, tool or cwd is a failed read,
 # and a later arm would pass it. raw_mark acts only on a seat's Bash post event.
 [ -n "$event" ] && [ -n "$tool" ] && [ -n "$cwd" ] || raw_mark "jq failed on a Bash call"
@@ -811,7 +839,7 @@ link_roots() {
 # directory jumps past its own folder, so link_roots adds the roots along the
 # chain, on both readings.
 task_worktree_of() {
-  _p="$1"
+  drive "$1"; _p="$_np"
   case "$_p" in /*) ;; *) _p="$cwd/$_p" ;; esac
   link_roots "$_p"
   fold_path "$_p"
@@ -1116,7 +1144,8 @@ ignored_dir() {
 # backstop B1.
 grep_walk() {
   [ -n "$STATE" ] || return 0
-  case "$1" in /*) _gr0="$1" ;; *) _gr0="$cwd/$1" ;; esac
+  drive "$1"
+  case "$_np" in /*) _gr0="$_np" ;; *) _gr0="$cwd/$_np" ;; esac
   _gp=""; [ -d "$_gr0" ] && { _gp="$(canon "$_gr0")" || _gp=""; }
   fold_path "$_gr0"
   _gl=""; [ -d "$_lo" ] && { _gl="$(canon "$_lo")" || _gl=""; }
@@ -1179,13 +1208,14 @@ quote_words() {
 word_of() { _w="${1//$QSP/ }"; _w="${_w//$QTB/$TB}"; }
 
 # unquote <token>: sets _t to the token with one pair of outer quotes
-# (double or single) stripped.
+# (double or single) stripped, and a drive path converted (see drive).
 unquote() {
   case "$1" in
     \"*) _t="${1#\"}"; _t="${_t%\"}" ;;
     \'*) _t="${1#\'}"; _t="${_t%\'}" ;;
     *) _t="$1" ;;
   esac
+  drive "$_t"; _t="$_np"
 }
 
 # tilde <token>: sets _t to the token with an unquoted word-initial `~`
@@ -1203,6 +1233,7 @@ tilde() {
     "~+"|"~+/"*) _t="$cwd${_t#\~+}" ;;
     "~"*) return 1 ;;
   esac
+  drive "$_t"; _t="$_np"
   return 0
 }
 
@@ -1390,7 +1421,7 @@ case "$event" in
         # touch the prefix up to the first glob metacharacter (`*`, `?`, `[`,
         # `{`), the literal directory the pattern walks.
         if [ "$tool" = Glob ]; then
-          _pat="$(get '.tool_input.pattern')"
+          drive "$(get '.tool_input.pattern')"; _pat="$_np"
           case "$_pat" in /*) touch_path "${_pat%%[*?\[{]*}" ;; esac
         fi
         exit 0 ;;
@@ -1546,12 +1577,12 @@ case "$event" in
         \"*|\'*) unquote "$_tok" ;;
         *) if tilde "$_tok"; then :; else touch_line "$_tok"; continue; fi ;;
       esac
-      case "$_t" in --*=*) _t="${_t#*=}" ;; esac
+      case "$_t" in --*=*) drive "${_t#*=}"; _t="$_np" ;; esac
       case "$_t" in
         /*) touch_operand "$_t" ;;
         -[!-]?*) _tq="$_t"; unquote "${_t#-?}"; _v="$_t"; _t="$_tq"
            case "$_v" in /*) touch_path "$_v" ;; *) [ -n "$_base" ] && touch_path "$_base/$_v" ;; esac
-           case "$_t" in -[!OXS]*[OXS]?*) _v2="${_t#-*[OXS]}"
+           case "$_t" in -[!OXS]*[OXS]?*) drive "${_t#-*[OXS]}"; _v2="$_np"
              case "$_v2" in /*) touch_path "$_v2" ;; *) [ -n "$_base" ] && touch_path "$_base/$_v2" ;; esac ;;
            esac ;;
         -*) ;;

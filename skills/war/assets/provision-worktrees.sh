@@ -130,20 +130,17 @@ branch_exists() {
 }
 
 # phys <path> -> echo the physical (symlink-resolved) absolute path. If <path>
-# does not exist yet, resolve its existing parent and re-attach the leaf, so a
-# not-yet-created worktree path still normalizes the way `git worktree list`
-# reports it (macOS /var -> /private/var).
+# does not exist yet, resolve its nearest existing ancestor and re-attach the
+# rest, so a worktree path whose parents are gone too still normalizes the way
+# `git worktree list` reports it (macOS /var -> /private/var, Windows C:/ -> /c/).
 phys() {
-  if [ -d "$1" ]; then
-    ( cd "$1" && pwd -P )
-  else
-    p="${1%/}"; base="$(basename "$p")"; parent="$(dirname "$p")"
-    if [ -d "$parent" ]; then
-      printf '%s/%s\n' "$( cd "$parent" && pwd -P )" "$base"
-    else
-      printf '%s\n' "$1"
-    fi
-  fi
+  p="$1"; rest=""
+  while [ ! -d "$p" ]; do
+    rest="/$(basename "$p")$rest"; p="$(dirname "$p")"
+  done
+  p="$(cd "$p" && pwd -P)"
+  [ -z "$rest" ] || p="${p%/}$rest"
+  printf '%s\n' "$p"
 }
 
 # worktree_registered <abs-path> -> 0 if <abs-path> is a registered worktree of
@@ -245,7 +242,7 @@ write_marker() {
   printf 'WAR task worktree — provisioned by provision-worktrees.sh (do not delete).\nbranch=%s\n' \
     "${2:-}" > "$1/.war-task"
   common="$(git -C "$1" rev-parse --git-common-dir 2>/dev/null)" || return 0
-  case "$common" in /*) ;; *) common="$1/$common" ;; esac   # resolve relative
+  case "$common" in /*|[A-Za-z]:/*) ;; *) common="$1/$common" ;; esac   # resolve relative
   exclude_line "$common/info/exclude" '.war-task'
   exclude_line "$common/info/exclude" '.war/'
 }
@@ -569,7 +566,7 @@ cmd_ensure_exclude() {
       || die "ensure-exclude: '$1' is not inside a git repository"
     # rev-parse --git-dir yields a path relative to <repo-dir>; anchor it so the
     # write lands in <repo-dir>'s git dir regardless of the caller's cwd.
-    case "$gdir" in /*) ;; *) gdir="$1/$gdir" ;; esac
+    case "$gdir" in /*|[A-Za-z]:/*) ;; *) gdir="$1/$gdir" ;; esac
   else
     gdir="$(git_dir)"
   fi
@@ -1025,7 +1022,7 @@ reuse_hygiene_one() {
   # failed or signal-killed read classifies as `env-error:*`, never as a
   # hygiene finding.
   h_gd="$(git -C "$h_wt/$h_sub" rev-parse --git-dir 2>/dev/null || true)"
-  case "$h_gd" in ''|/*) ;; *) h_gd="$h_wt/$h_sub/$h_gd" ;; esac   # anchor relative
+  case "$h_gd" in ''|/*|[A-Za-z]:/*) ;; *) h_gd="$h_wt/$h_sub/$h_gd" ;; esac   # anchor relative
   h_lock=""
   if [ -n "$h_gd" ] && [ -f "$h_gd/index.lock" ]; then h_lock=1; fi
   h_rc=0
