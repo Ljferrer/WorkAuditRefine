@@ -40,8 +40,8 @@ deny() { printf 'WAR provenance: %s\n' "$1" >&2; exit 2; }
 # drive `X:` (alone or before `/`) becomes `/x` in lower case, so
 # `C:\Users\me\x` prints `/c/Users/me/x`. A path in any other form prints
 # unchanged. The copy is byte-equal in validate-worktree-scope.sh,
-# validate-servitor-provenance.sh and validate-evidence-auditor-mcp.sh
-# (guard-conventions.test.sh row NP1). Normalizing first only adds denials on
+# validate-servitor-provenance.sh, validate-evidence-auditor-mcp.sh and
+# audit-tree-fingerprint.sh (guard-conventions.test.sh row NP1). Normalizing first only adds denials on
 # the `..` checks: a backslash `..` segment becomes a `/..` segment.
 norm_path() {
   np_p="${1//\\//}"

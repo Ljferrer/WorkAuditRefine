@@ -27,6 +27,8 @@ metadata:
     - PostToolUse
     - seat_mark
     - audit-no-agent-id
+    - Windows drive path
+    - norm_path
   provenance: code-verified
   slug: audit-tree-fingerprint-hook-landed-with-known-fail-open-residuals
   phase: 2026-10-20-rea-artifact-evidence/phase-6 task 6.2, updated at phase-7 task 7.2, p7-polish, phase-8 (tasks 8.1, 8.2, p8-polish) and 2026-10-26-fingerprint-hook-followups/phase-1 task 1.1, phase-2 task 2.1 (read at the phase-3 release)
@@ -72,6 +74,8 @@ Item numbers stay stable, so older notes that cite an item still resolve.
 20. **A failed `.gitmodules` read on a walk leaves no mark.** `task_worktrees` pipes `git config` into a loop and drops its status, so a malformed file makes a directory walk skip every submodule task worktree. A direct path touch still finds its marker.
 21. **A directory link in the middle of a path touches only the target's worktree.** `link_roots` tests the whole path, so a Read of `wtA/lnk/f` with `lnk -> ../wtB/sub` touches wtB and not wtA. A hop through such a link in a middle worktree goes the same way. This needs a planted link, and a seat normally touches wtA through other calls.
 
+22. **On Windows, a relative path with a backslash is not converted.** `drive` converts only a path that starts with a drive `X:`. A Grep `path` such as `..\wtB\f` keeps its backslashes, and the walk up to the nearest directory can end at the cwd's worktree. A drive path in another letter case than git prints can read `no start record`, which escalates. The drive rows (WD) run on a hook copy with a moved mount, and nothing ran on Windows yet.
+
 ## Issues filed from phase 2 of the 2026-10-26 plan
 
 Only #2472 is still OPEN (`grep_walk` cache hits run in no row). #2470, #2471, #2473, #2474, #2475, #2476, #2477 and #2438 to #2441 are CLOSED.
@@ -105,6 +109,7 @@ Fixed in phase 8 (rulings of 2026-10-24) and in plan 2026-10-26-fingerprint-hook
 - **Item 1: `rev-parse` and `worktree list`.** `fingerprint` runs `git -C "$1" rev-parse HEAD` under `bounded`, and `marked_worktrees_of` runs `worktree list --porcelain` under `bcap`.
 - **Item 9: pruning.** The `--prune <name>...` and `--prune --stale` argument modes remove record dirs under `$MAIN/.claude/war/audit-fingerprints/`, behind a `cd -P` real-record-tree guard.
 - **Item 13: `check-ignore`.** `ignored_dir` runs `check-ignore -q --no-index` under `bounded`.
+- **Windows drive paths (0.21.49).** The hook read `C:\repo\f` and `C:/repo/f` as relative to the cwd, so it never touched the worktree they name, and an edit there passed. `drive` now converts each such path to `/c/repo/f` on a Windows host: the payload cwd has a drive, or bash's `OSTYPE` is `msys` or `cygwin`. Elsewhere `C:` stays a file name.
 - **`grep_walk` takes both readings of the root (#2475).** The canon reading and the folded reading each walk if they name a directory. A missing root walks nothing, because its nearest ancestor would touch sibling worktrees.
 
 ## Why they shipped
