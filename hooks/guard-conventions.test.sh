@@ -604,6 +604,15 @@ if [ "$(np_body "$NP_MUT")" != "$(np_body "$REPO/hooks/validate-servitor-provena
 else
   fail "NP2: the byte-equality check missed a one-byte norm_path mutant"
 fi
+# A case-insensitive disk hides an upper-case drive letter from every path row.
+eval "$(np_body "$REPO/hooks/validate-worktree-scope.sh")"
+np_out=""
+for np_c in A B C D E F G H I J K L M N O P Q R S T U V W X Y Z; do np_out="$np_out$(norm_path "$np_c:\\r")"; done
+if [ "$np_out" = "$(printf '/%s/r' a b c d e f g h i j k l m n o p q r s t u v w x y z)" ] && [ "$(norm_path 'c:/R')" = /c/R ]; then
+  pass "NP3: norm_path lower-cases each drive letter and nothing else"
+else
+  fail "NP3: norm_path drive letters (got $np_out)"
+fi
 
 # ---------------------------------------------------------------------------
 # HC: every registered hook command starts from a plugin root with a space in

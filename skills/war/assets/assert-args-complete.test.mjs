@@ -606,6 +606,10 @@ test('intent source line: the plan\'s own intent launches, and text the plan doe
       assert.match(r.stderr, /plan\.file does not hold its text/)
     }
     for (const text of [`${section}\n\n\`${sourceLine}\``, `${sourceLine}\n\n${section}`]) assert.equal(run(text).status, 0, `the plan's own section passes under ${JSON.stringify(text)}`)
+    // Quadratic backtracking took 6.7 s on this input.
+    const began = performance.now()
+    assert.equal(aac.checkIntentSource('a b\n\n(source: x)', 'a' + ' '.repeat(64000) + 'b'), null, 'a long run of spaces folds')
+    assert.ok(performance.now() - began < 2000, 'a long run of spaces in the plan costs linear time')
     // An operator answer stands in for a missing intent section, never for one the plan has.
     const answer = `Ship the tutor.\n\n${answerLine}`
     const beside = run(answer)

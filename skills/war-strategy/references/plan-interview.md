@@ -39,7 +39,7 @@ node skills/_shared/war-memory.mjs query --queries <file> --local <local root> -
 4. Artifact recon lane — marker **Target artifacts** — fires only when the invocation names
    an artifact path or a cited issue's `## Evidence artifacts` row names one. Measure the
    artifact with REA, bundle the evidence under `$MAIN/.claude/war/evidence/<plan-slug>/`
-   only after `provision-worktrees.sh ensure-exclude $MAIN` has run, and draft the block
+   only after `provision-worktrees.sh ensure-exclude "$MAIN"` has run, and draft the block
    rows (path, sha256, provider). An artifact first named at Stage 2 gets the same pass
    mid-interview.
 

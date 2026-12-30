@@ -321,6 +321,9 @@ test('every skill and agent command puts the ${CLAUDE_PLUGIN_ROOT} path in doubl
   const bare = /(?:\b(?:bash|node|sh|source|cat|cp)|\$\{CLAUDE_PLUGIN_ROOT\}[^" `]*") \$\{CLAUDE_PLUGIN_ROOT\}/
   assert.ok(docs.length > 50, 'presence guard: the walk reads the skill docs')
   assert.deepEqual(docs.filter(f => bare.test(readFileSync(join(root, f), 'utf8'))), [])
+  // A `$MAIN` or `$RUN` argument of such a command splits at the same space.
+  const bareArg = /\$\{CLAUDE_PLUGIN_ROOT\}[^"`\n]*"(?: "[^"`\n]*"| [^ $"`\n]+)* \$[A-Za-z_]/
+  assert.deepEqual(docs.filter(f => bareArg.test(readFileSync(join(root, f), 'utf8'))), [], 'a path variable after the script path is quoted too')
 })
 
 // (D13) Every `.sh` asset invoked in SKILL.md or any skills/war/references/ doc (the D13_SCAN list,

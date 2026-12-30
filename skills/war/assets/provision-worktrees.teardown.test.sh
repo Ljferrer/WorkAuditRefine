@@ -1928,8 +1928,12 @@ expect "WIN: a stale task worktree entry heals" \
 rm -rf "$WIN_WT"
 expect "WIN: a stale entry heals when its run directory is gone too" \
   "0" "$(run_win ensure-worktree "$WIN_WT/p2-t1" war/myplan/p2-t1 "$WIN_TIP")"
-expect "WIN: the _refinery entry heals in a new run directory" \
+expect "WIN: the _refinery worktree is created in a new run directory" \
   "0" "$(run_win ensure-refinery-worktree "$WIN_WT/_refinery" integration/myplan/phase-2)"
+rm -rf "$WIN_WT"
+expect "WIN: a stale _refinery entry heals when its run directory is gone too" \
+  "0" "$(run_win ensure-refinery-worktree "$WIN_WT/_refinery" integration/myplan/phase-2)"
+run_win ensure-worktree "$WIN_WT/p2-t1" war/myplan/p2-t1 "$WIN_TIP" >/dev/null
 
 expect "WIN: the publication worktree is created" \
   "0" "$(run_win ensure-publication-worktree "$WIN_WT/p1-publication" dev/win)"
