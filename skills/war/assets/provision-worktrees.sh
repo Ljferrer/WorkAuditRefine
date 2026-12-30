@@ -147,14 +147,20 @@ phys() {
 }
 
 # worktree_registered <abs-path> -> 0 if <abs-path> is a registered worktree of
-# this repo (present in `git worktree list`, dir-on-disk or stale alike). Matches
-# on the physical path so symlinked temp dirs compare equal.
+# this repo (present in `git worktree list`, dir-on-disk or stale alike). Both
+# sides go through phys, so symlinked temp dirs compare equal, and so do the two
+# Windows spellings of one directory: git prints `C:/repo` where Git Bash `pwd -P`
+# prints `/c/repo` (#2944). Only an entry with the same leaf name costs a phys call.
 worktree_registered() {
   want="$(phys "$1")"
-  git worktree list --porcelain 2>/dev/null | awk -v want="$want" '
-    /^worktree / { if (substr($0, 10) == want) { found = 1 } }
-    END { exit (found ? 0 : 1) }
-  '
+  while IFS= read -r wt_line; do
+    case "$wt_line" in
+      "worktree "*"/${want##*/}") [ "$(phys "${wt_line#worktree }")" != "$want" ] || return 0 ;;
+    esac
+  done <<EOF
+$(git worktree list --porcelain 2>/dev/null)
+EOF
+  return 1
 }
 
 # branch_checked_out_anywhere <ref> -> 0 if <ref> is the checked-out branch of
@@ -1300,8 +1306,6 @@ cmd_teardown_phase() {
     fi
   fi
 
-  rd_phys="$(phys "$run_dir")"; rd_phys="${rd_phys%/}"
-
   # --- Reap _refinery by path (before the integration branch delete) --------
   # _refinery lives at <worktreeRoot>/<runId>/_refinery where <runId> is the
   # basename of --run-dir. The reap is path-based (branch-agnostic): works
@@ -1331,16 +1335,17 @@ cmd_teardown_phase() {
   # war/<slug>/p<N>-* branch, or on a run-scoped late-fix branch
   # war/<slug>/<runIdShort>/p<N>-latefix-<k> (a branch under war/<slug>/ whose
   # last path segment starts with p<N>-latefix-). We read the porcelain once,
-  # pairing each `worktree <path>` with its following `branch <ref>`.
+  # pairing each `worktree <path>` with its following `branch <ref>`. The awk
+  # tests (b). The loop tests (a) with path_under, which resolves git's spelling
+  # of the path as well as ours (#2944).
   wt_prefix="refs/heads/war/$slug/p$num-"
   lf_base="refs/heads/war/$slug/"
   lf_seg="p$num-latefix-"
   phase_paths="$(
-    git worktree list --porcelain 2>/dev/null | awk -v want="$rd_phys/" -v pref="$wt_prefix" -v lfbase="$lf_base" -v lfseg="$lf_seg" '
+    git worktree list --porcelain 2>/dev/null | awk -v pref="$wt_prefix" -v lfbase="$lf_base" -v lfseg="$lf_seg" '
       /^worktree / { wt = substr($0, 10); br = "" }
       /^branch /   {
         br = substr($0, 8)
-        if (index(wt, want) != 1) next
         if (index(br, pref) == 1) { print wt; next }
         if (index(br, lfbase) == 1) {
           last = br; sub(/.*\//, "", last)
@@ -1350,9 +1355,9 @@ cmd_teardown_phase() {
     '
   )"
 
-  # Remove each phase worktree (already proven in-run by the awk filter).
+  # Remove each phase worktree of this run.
   printf '%s\n' "$phase_paths" | while IFS= read -r wt; do
-    [ -n "$wt" ] || continue
+    [ -n "$wt" ] && path_under "$wt" "$run_dir" || continue
     remove_worktree "$wt"
   done
 

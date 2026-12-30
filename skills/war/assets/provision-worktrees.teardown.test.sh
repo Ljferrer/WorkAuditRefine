@@ -1865,4 +1865,69 @@ expect "PIPE [rejected]: bare letters of the token stay a plain push error (exit
 
 
 # ---------------------------------------------------------------------------
+# Case (WIN) drive-letter paths (#2944). Git for Windows prints `C:/repo` where
+# Git Bash `pwd -P` prints `/c/repo`, so a string compare reads a registered
+# worktree as unregistered. A shim rewrites the paths `git worktree list` prints
+# to a `C:` form, and a `C:` link in the repo makes that form name the same
+# directory, as it does on Windows.
+# ---------------------------------------------------------------------------
+WR="$(new_repo)"
+WR_PHYS="$(phys_path "$WR")"
+ln -s . "$WR/C:"
+printf 'C:\n.claude/\n' >> "$WR/.git/info/exclude"
+WIN_SHIM="$(dirname "$(new_wt_path)")"
+printf '#!/usr/bin/env bash\n' > "$WIN_SHIM/git"
+printf '[ "$1 ${2:-}" != "worktree list" ] || { "%s" "$@" | sed "s#^worktree %s#worktree C:#"; exit; }\n' \
+  "$(command -v git)" "$WR_PHYS" >> "$WIN_SHIM/git"
+printf 'exec "%s" "$@"\n' "$(command -v git)" >> "$WIN_SHIM/git"
+chmod +x "$WIN_SHIM/git"
+run_win() { ( PATH="$WIN_SHIM:$PATH"; export PATH; run_in "$WR" "$@" ); }
+
+WIN_RD="$(mk_run_dir "$WR" run-win)"
+WIN_WT="$WR/.claude/worktrees/run-win"
+WIN_TIP="$(git -C "$WR" rev-parse HEAD)"
+git -C "$WR" branch integration/myplan/phase-1
+git -C "$WR" branch integration/myplan/phase-2
+git -C "$WR" branch dev/win
+printf 'integration/myplan/phase-2\n' > "$WIN_RD/owned.txt"
+expect "WIN: the shim prints a drive-letter path for the main checkout" \
+  "worktree C:" "$( cd "$WR" && PATH="$WIN_SHIM:$PATH" git worktree list --porcelain | sed -n 1p )"
+
+expect "WIN: phase 1 creates _refinery" \
+  "0" "$(run_win ensure-refinery-worktree "$WIN_WT/_refinery" integration/myplan/phase-1)"
+expect "WIN: phase 2 reuses the registered _refinery" \
+  "0" "$(run_win ensure-refinery-worktree "$WIN_WT/_refinery" integration/myplan/phase-2)"
+expect "WIN: phase 2 leaves _refinery on its own integration branch" \
+  "integration/myplan/phase-2" "$(wt_on_branch "$WR" "$WIN_WT/_refinery")"
+
+expect "WIN: a task worktree is created" \
+  "0" "$(run_win ensure-worktree "$WIN_WT/p2-t1" war/myplan/p2-t1 "$WIN_TIP")"
+expect "WIN: a registered task worktree is reused" \
+  "0" "$(run_win ensure-worktree "$WIN_WT/p2-t1" war/myplan/p2-t1 "$WIN_TIP")"
+rm -rf "$WIN_WT/p2-t1"
+expect "WIN: a stale task worktree entry heals" \
+  "0" "$(run_win ensure-worktree "$WIN_WT/p2-t1" war/myplan/p2-t1 "$WIN_TIP")"
+
+expect "WIN: the publication worktree is created" \
+  "0" "$(run_win ensure-publication-worktree "$WIN_WT/p1-publication" dev/win)"
+expect "WIN: remove-publication-worktree exits 0" \
+  "0" "$(run_win remove-publication-worktree "$WIN_WT/p1-publication")"
+expect "WIN: remove-publication-worktree removed it" \
+  "" "$(wt_on_branch "$WR" "$WIN_WT/p1-publication")"
+
+# teardown-phase reaps by the run scope, so a second run's worktree stays.
+WIN_OTHER="$(mk_run_dir "$WR" run-win-other)"
+git -C "$WR" worktree add -q -b war/myplan/p2-t2 "$WIN_RD/worktrees/p2-t2"
+git -C "$WR" worktree add -q -b war/myplan/p2-t3 "$WIN_OTHER/worktrees/p2-t3"
+expect "WIN: teardown-phase exits 0" \
+  "0" "$(run_win teardown-phase --owned-file "$WIN_RD/owned.txt" --run-dir "$WIN_RD" --worktree-root "$WR/.claude/worktrees" myplan 2)"
+expect "WIN: teardown-phase reaps _refinery" \
+  "" "$(wt_on_branch "$WR" "$WIN_WT/_refinery")"
+expect "WIN: teardown-phase reaps this run's phase worktree" \
+  "" "$(wt_on_branch "$WR" "$WIN_RD/worktrees/p2-t2")"
+expect "WIN: teardown-phase leaves another run's phase worktree" \
+  "war/myplan/p2-t3" "$(wt_on_branch "$WR" "$WIN_OTHER/worktrees/p2-t3")"
+
+
+# ---------------------------------------------------------------------------
 finish provision-worktrees.teardown.test.sh
