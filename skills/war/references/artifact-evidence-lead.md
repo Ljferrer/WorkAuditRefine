@@ -10,7 +10,7 @@ those exports. The presence tool literal is guarded against the hook allowlist b
 
 ## Run the parser at Decompose
 
-Run `node ${CLAUDE_PLUGIN_ROOT}/skills/war/assets/target-artifacts.mjs <plan.md>` once at the
+Run `node "${CLAUDE_PLUGIN_ROOT}/skills/war/assets/target-artifacts.mjs" <plan.md>` once at the
 Decompose gate. It prints `{ rows, citingTasks }`: `rows` are the Target artifacts block rows
 (the marker is `TARGET_ARTIFACTS_MARKER` in `target-artifacts.mjs`; path, sha256, provider),
 `citingTasks` the task ids whose `Plan slice:` cites a `rea:` tag.
@@ -36,7 +36,7 @@ If `rea --version` differs from it, print one loud line: re-derive the allowlist
 on the evidence seat.
 
 When rows exist and both hold, run
-`bash ${CLAUDE_PLUGIN_ROOT}/skills/war/assets/provision-worktrees.sh ensure-exclude $MAIN`
+`bash "${CLAUDE_PLUGIN_ROOT}/skills/war/assets/provision-worktrees.sh" ensure-exclude "$MAIN"`
 (`$MAIN` the main checkout) before launch. A bundle REA exports during the run then lands under
 the excluded `$MAIN/.claude/war/evidence/<plan-slug>/` and never in a diff (G2).
 

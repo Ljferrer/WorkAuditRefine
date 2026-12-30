@@ -11,5 +11,5 @@ Only when the verdict is **friction found**:
 3. **Show the drafted issue and the resolved target**, then file **only on explicit confirmation**.
    No confirmation → nothing is filed.
 4. **gh-preflight before the write.** Before filing, run
-   `bash ${CLAUDE_PLUGIN_ROOT}/skills/_shared/gh-preflight.sh "<overrides.ghUser>"` (from the run
+   `bash "${CLAUDE_PLUGIN_ROOT}/skills/_shared/gh-preflight.sh" "<overrides.ghUser>"` (from the run
    config's `overrides.ghUser`; empty/unset ⇒ no-op exit 0).

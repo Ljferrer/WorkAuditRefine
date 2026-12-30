@@ -573,7 +573,7 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# NP: the three norm_path copies are byte-equal (plan 2026-11-08 PIN-13,
+# NP: the four norm_path copies are byte-equal (plan 2026-11-08 PIN-13,
 # PIN-20). np_body prints one file's norm_path function, from its
 # `norm_path() {` line to the first column-0 `}`. np_same passes only when
 # every body is non-empty and equal to the first. A one-byte mutant of one
@@ -588,10 +588,10 @@ np_same() {
   done
   return 0
 }
-NP_FILES="$REPO/hooks/validate-worktree-scope.sh $REPO/hooks/validate-servitor-provenance.sh $REPO/hooks/validate-evidence-auditor-mcp.sh"
+NP_FILES="$REPO/hooks/validate-worktree-scope.sh $REPO/hooks/validate-servitor-provenance.sh $REPO/hooks/validate-evidence-auditor-mcp.sh $REPO/hooks/audit-tree-fingerprint.sh"
 # shellcheck disable=SC2086
 if np_same $NP_FILES; then
-  pass "NP1: the three norm_path bodies are byte-equal and non-empty"
+  pass "NP1: the four norm_path bodies are byte-equal and non-empty"
 else
   fail "NP1: the norm_path bodies differ or one is missing"
 fi
@@ -603,6 +603,66 @@ if [ "$(np_body "$NP_MUT")" != "$(np_body "$REPO/hooks/validate-servitor-provena
   pass "NP2: a one-byte norm_path mutant fails the byte-equality check"
 else
   fail "NP2: the byte-equality check missed a one-byte norm_path mutant"
+fi
+# A case-insensitive disk hides an upper-case drive letter from every path row.
+eval "$(np_body "$REPO/hooks/validate-worktree-scope.sh")"
+np_out=""
+for np_c in A B C D E F G H I J K L M N O P Q R S T U V W X Y Z; do np_out="$np_out$(norm_path "$np_c:\\r")"; done
+if [ "$np_out" = "$(printf '/%s/r' a b c d e f g h i j k l m n o p q r s t u v w x y z)" ] && [ "$(norm_path 'c:/R')" = /c/R ]; then
+  pass "NP3: norm_path lower-cases each drive letter and nothing else"
+else
+  fail "NP3: norm_path drive letters (got $np_out)"
+fi
+
+# ---------------------------------------------------------------------------
+# HC: every registered hook command starts from a plugin root with a space in
+# its path (#2941). Claude Code hands the hooks.json string to a shell, so an
+# unquoted ${CLAUDE_PLUGIN_ROOT} splits at the space and exits 127. Only exit 2
+# denies a call, so that guard is off and nothing reports it. Each row runs the
+# registered string itself, against a copy of hooks/ under such a directory. HOME
+# and CLAUDE_PROJECT_DIR are temp dirs, so no hook touches this checkout's state.
+# ---------------------------------------------------------------------------
+HC_ROOT="$TMP/plugin root"
+mkdir -p "$HC_ROOT" "$TMP/hc-home" "$TMP/hc-project"
+cp -R "$REPO/hooks" "$HC_ROOT/hooks"
+hc_run() { # <registered command> <payload>
+  printf '%s' "$2" | (cd "$TMP/hc-project" && CLAUDE_PLUGIN_ROOT="$HC_ROOT" HOME="$TMP/hc-home" \
+    CLAUDE_PROJECT_DIR="$TMP/hc-project" sh -c "$1") >/dev/null 2>&1
+}
+HC_CMDS="$(jq -r '.hooks[][] | .hooks[].command' "$HC_ROOT/hooks/hooks.json")"
+hc_seen=0
+hc_bad=""
+while IFS= read -r _c; do
+  [ -z "$_c" ] && continue
+  hc_seen=$((hc_seen + 1))
+  hc_run "$_c" '{}'
+  _rc=$?
+  [ "$_rc" -eq 0 ] || hc_bad="$hc_bad  exit $_rc: $_c"$'\n'
+done <<EOF
+$HC_CMDS
+EOF
+if [ "$hc_seen" -gt 0 ] && [ -z "$hc_bad" ]; then
+  pass "HC1: all $hc_seen registered hook commands start from a plugin root with a space"
+else
+  fail "HC1: of $hc_seen registered hook commands, these do not start from a plugin root with a space:"$'\n'"$hc_bad"
+fi
+# HC2 proves the started guard still denies. HC3 strips the quotes from the same
+# command, which must exit 127, so HC1 and HC2 can fail.
+HC_GUARD="$(printf '%s\n' "$HC_CMDS" | awk '/validate-auditor-git\.sh/')"
+HC_PUSH='{"agent_type":"work-audit-refine:war-auditor","tool_name":"Bash","tool_input":{"command":"git push origin master"}}'
+hc_run "$HC_GUARD" "$HC_PUSH"
+_rc=$?
+if [ "$_rc" -eq 2 ]; then
+  pass "HC2: the registered auditor guard denies a push from a plugin root with a space"
+else
+  fail "HC2: the registered auditor guard exits $_rc on a push, not 2"
+fi
+hc_run "$(printf '%s' "$HC_GUARD" | tr -d '"')" "$HC_PUSH"
+_rc=$?
+if [ "$_rc" -eq 127 ]; then
+  pass "HC3: the same command without its quotes exits 127"
+else
+  fail "HC3: the same command without its quotes exits $_rc, not 127"
 fi
 
 # ---------------------------------------------------------------------------

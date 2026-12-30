@@ -1175,16 +1175,18 @@ expect "detached+dirty: worktree tree still dirty (modification not lost)" \
   "dirty" "$([ -n "$(git -C "$WTP4" status --porcelain -uno 2>/dev/null)" ] && echo dirty || echo clean)"
 
 # ---------------------------------------------------------------------------
-# Case (P.5) Non-empty unregistered dir -> fail loud (D7).
+# Case (P.5) Non-empty unregistered dir -> fail loud (D7). A registered worktree
+# with the same leaf name elsewhere never makes it read as registered.
 # ---------------------------------------------------------------------------
 RP5="$(new_repo)"
 git -C "$RP5" branch "$WORKB" HEAD
 WTP5="$(new_wt_path)"
 mkdir -p "$WTP5"
 printf 'precious publication data\n' > "$WTP5/PRECIOUS"
+git -C "$RP5" worktree add -q --detach "$(dirname "$(new_wt_path)")/other/$(basename "$WTP5")"
 code="$(run_in "$RP5" ensure-publication-worktree "$WTP5" "$WORKB")"
 expect "ensure-publication-worktree non-empty unregistered dir fails loud" \
-  "nonzero" "$([ "$code" -ne 0 ] && echo nonzero || echo zero)"
+  "4" "$code"
 expect "non-empty unregistered dir: precious file NOT deleted" \
   "yes" "$([ -f "$WTP5/PRECIOUS" ] && echo yes || echo no)"
 
@@ -1862,6 +1864,174 @@ expect "PIPE [rejected]: a first-line token reads as a reland (exit 2)" \
   "2" "$(run_shimmed " ! [rejected] HEAD -> working/pipe (fetch first)" "$PIPE_C1" land-advance working/pipe "$PIPE_NEW")"
 expect "PIPE [rejected]: bare letters of the token stay a plain push error (exit 3)" \
   "3" "$(run_shimmed "rejected by the remote" "$PIPE_C1" land-advance working/pipe "$PIPE_NEW")"
+
+
+# ---------------------------------------------------------------------------
+# Case (WIN) drive-letter paths (#2944). Git for Windows prints `C:/repo` where
+# Git Bash `pwd -P` prints `/c/repo`, so a string compare reads a registered
+# worktree as unregistered, and a `/*` test reads an absolute git dir as relative.
+# A shim rewrites the paths that `git worktree list` and `git rev-parse
+# --git-dir|--git-common-dir` print to a `C:` form, and a `C:` link in the repo
+# makes that form name the same directory, as it does on Windows.
+# ---------------------------------------------------------------------------
+WR="$(new_repo)"
+WR_PHYS="$(phys_path "$WR")"
+ln -s . "$WR/C:"
+printf 'C:\n.claude/\n' >> "$WR/.git/info/exclude"
+WIN_SHIM="$(dirname "$(new_wt_path)")"
+cat > "$WIN_SHIM/git" <<SHIM
+#!/usr/bin/env bash
+case " \$* " in
+  *" worktree list "*) "$(command -v git)" "\$@" | sed "s#^worktree $WR_PHYS#worktree C:#"; exit "\${PIPESTATUS[0]}" ;;
+  *" rev-parse --git-common-dir "*|*" rev-parse --git-dir "*) "$(command -v git)" "\$@" | sed "s#^$WR_PHYS#C:#"; exit "\${PIPESTATUS[0]}" ;;
+esac
+exec "$(command -v git)" "\$@"
+SHIM
+chmod +x "$WIN_SHIM/git"
+run_win() { ( PATH="$WIN_SHIM:$PATH"; export PATH; run_in "$WR" "$@" ); }
+
+WIN_RD="$(mk_run_dir "$WR" run-win)"
+WIN_WT="$WR/.claude/worktrees/run-win"
+git -C "$WR" -c protocol.file.allow=always submodule add -q "$(new_repo)" sub >/dev/null 2>&1
+git -C "$WR" commit -qm "declare submodule"
+WIN_TIP="$(git -C "$WR" rev-parse HEAD)"
+git -C "$WR" branch integration/myplan/phase-1
+git -C "$WR" branch integration/myplan/phase-2
+git -C "$WR" branch dev/win
+printf 'integration/myplan/phase-2\n' > "$WIN_RD/owned.txt"
+expect "WIN: the shim prints a drive-letter path for the main checkout" \
+  "worktree C:" "$( cd "$WR" && PATH="$WIN_SHIM:$PATH" git worktree list --porcelain | sed -n 1p )"
+
+expect "WIN: phase 1 creates _refinery" \
+  "0" "$(run_win ensure-refinery-worktree "$WIN_WT/_refinery" integration/myplan/phase-1)"
+expect "WIN: the marker is excluded, so a new _refinery is clean" \
+  "" "$(git -C "$WIN_WT/_refinery" status --porcelain)"
+expect "WIN: ensure-exclude writes to the git dir of a linked worktree" \
+  "0 1" "$(run_win ensure-exclude "$WIN_WT/_refinery") $(grep -cxF '.claude/' "$(git -C "$WIN_WT/_refinery" rev-parse --git-dir)/info/exclude")"
+expect "WIN: phase 2 reuses the registered _refinery" \
+  "0" "$(run_win ensure-refinery-worktree "$WIN_WT/_refinery" integration/myplan/phase-2)"
+expect "WIN: phase 2 leaves _refinery on its own integration branch" \
+  "integration/myplan/phase-2" "$(wt_on_branch "$WR" "$WIN_WT/_refinery")"
+git -C "$WIN_WT/_refinery" -c protocol.file.allow=always submodule update -q --init sub >/dev/null 2>&1
+git -C "$WIN_WT/_refinery/sub" read-tree --empty
+touch "$(git -C "$WIN_WT/_refinery/sub" rev-parse --git-dir)/index.lock"
+expect "WIN: _refinery reuse removes a stale submodule index.lock and repairs" \
+  "yes" "$( ( cd "$WR" && PATH="$WIN_SHIM:$PATH" bash "$SCRIPT" ensure-refinery-worktree "$WIN_WT/_refinery" integration/myplan/phase-2 2>&1 >/dev/null ) | grep -Fq 'WORKTREE_HYGIENE path=sub action=repaired' && echo yes || echo no)"
+
+expect "WIN: a task worktree is created" \
+  "0" "$(run_win ensure-worktree "$WIN_WT/p2-t1" war/myplan/p2-t1 "$WIN_TIP")"
+expect "WIN: a registered task worktree is reused" \
+  "0" "$(run_win ensure-worktree "$WIN_WT/p2-t1" war/myplan/p2-t1 "$WIN_TIP")"
+rm -rf "$WIN_WT/p2-t1"
+expect "WIN: a stale task worktree entry heals" \
+  "0" "$(run_win ensure-worktree "$WIN_WT/p2-t1" war/myplan/p2-t1 "$WIN_TIP")"
+rm -rf "$WIN_WT"
+expect "WIN: a stale entry heals when its run directory is gone too" \
+  "0" "$(run_win ensure-worktree "$WIN_WT/p2-t1" war/myplan/p2-t1 "$WIN_TIP")"
+expect "WIN: the _refinery worktree is created in a new run directory" \
+  "0" "$(run_win ensure-refinery-worktree "$WIN_WT/_refinery" integration/myplan/phase-2)"
+rm -rf "$WIN_WT"
+expect "WIN: a stale _refinery entry heals when its run directory is gone too" \
+  "0" "$(run_win ensure-refinery-worktree "$WIN_WT/_refinery" integration/myplan/phase-2)"
+run_win ensure-worktree "$WIN_WT/p2-t1" war/myplan/p2-t1 "$WIN_TIP" >/dev/null
+
+expect "WIN: the publication worktree is created" \
+  "0" "$(run_win ensure-publication-worktree "$WIN_WT/p1-publication" dev/win)"
+expect "WIN: remove-publication-worktree exits 0" \
+  "0" "$(run_win remove-publication-worktree "$WIN_WT/p1-publication")"
+expect "WIN: remove-publication-worktree removed it" \
+  "" "$(wt_on_branch "$WR" "$WIN_WT/p1-publication")"
+
+# teardown-phase reaps by the run scope, so a second run's worktree stays.
+WIN_OTHER="$(mk_run_dir "$WR" run-win-other)"
+git -C "$WR" worktree add -q -b war/myplan/p2-t2 "$WIN_RD/worktrees/p2-t2"
+git -C "$WR" worktree add -q -b war/myplan/p2-t3 "$WIN_OTHER/worktrees/p2-t3"
+expect "WIN: teardown-phase exits 0" \
+  "0" "$(run_win teardown-phase --owned-file "$WIN_RD/owned.txt" --run-dir "$WIN_RD" --worktree-root "$WR/.claude/worktrees" myplan 2)"
+expect "WIN: teardown-phase reaps _refinery" \
+  "" "$(wt_on_branch "$WR" "$WIN_WT/_refinery")"
+expect "WIN: teardown-phase reaps this run's phase worktree" \
+  "" "$(wt_on_branch "$WR" "$WIN_RD/worktrees/p2-t2")"
+expect "WIN: teardown-phase leaves another run's phase worktree" \
+  "war/myplan/p2-t3" "$(wt_on_branch "$WR" "$WIN_OTHER/worktrees/p2-t3")"
+
+
+# ---------------------------------------------------------------------------
+# Case (LONG) paths that Git for Windows refuses (#2944). Unless core.longpaths
+# is true, it refuses a file path of 260 characters or more and a directory path
+# of 248 or more. A shim makes `git version` name Git for Windows. macOS and Linux
+# can write these paths, so without the check no stop row names the setting.
+# ---------------------------------------------------------------------------
+LR="$(new_repo)"
+git -C "$LR" config core.longpaths false   # the host can set it to true globally
+LR_BASE="$(git -C "$LR" rev-parse HEAD)"
+LONG_WT="$LR/.claude/wt"
+LONG_SHIM="$(dirname "$(new_wt_path)")"
+printf '#!/usr/bin/env bash\n[ "$1" != version ] || { echo "git version 2.49.0.windows.1"; exit; }\nexec "%s" "$@"\n' \
+  "$(command -v git)" > "$LONG_SHIM/git"
+chmod +x "$LONG_SHIM/git"
+
+# long_branch <branch> <directory length> <file length> [<file name>]: cut <branch>
+# with one more file. Both lengths are of the full path in a worktree at LONG_WT.
+long_branch() {
+  lb_dir="$LR/$(printf "%0$(( $2 - ${#LONG_WT} - 1 ))d" 0)"
+  git -C "$LR" switch -q -c "$1" "$LR_BASE"
+  mkdir "$lb_dir"
+  : > "$lb_dir/${4:-$(printf "%0$(( $3 - $2 - 1 ))d" 0)}"
+  git -C "$LR" add -A
+  git -C "$LR" commit -qm "$1"
+  git -C "$LR" switch -q --detach "$LR_BASE"
+}
+long_branch dev/fits 247 259
+long_branch dev/long-file 240 260
+long_branch dev/long-dir 248 250
+long_branch dev/accents 240 250 ééééééééé
+mkdir "$LR/sub"
+
+# long_run <args...> -> "<exit code>/<named|silent>": does the output name the fix?
+# It runs in a subdirectory, where a plain `git ls-tree` lists that directory only.
+long_run() {
+  lo_out="$( PATH="$LONG_SHIM:$PATH"; export PATH; run_in_msg "$LR/sub" "$@" )"; lo_rc=$?
+  case "$lo_out" in
+    *"git config --global core.longpaths true"*) echo "$lo_rc/named" ;;
+    *) echo "$lo_rc/silent" ;;
+  esac
+}
+
+expect "LONG: a task worktree at both limits is created" \
+  "0/silent" "$(long_run ensure-worktree "$LONG_WT" war/myplan/p1-t1 dev/fits)"
+git -C "$LR" worktree remove --force "$LONG_WT"
+expect "LONG: a name that git quotes as octal is not counted as longer" \
+  "0/silent" "$(long_run ensure-worktree "$LONG_WT" war/myplan/p1-t4 dev/accents)"
+git -C "$LR" worktree remove --force "$LONG_WT"
+expect "LONG: a 260-character file path stops the task worktree" \
+  "1/named" "$(long_run ensure-worktree "$LONG_WT" war/myplan/p1-t2 dev/long-file)"
+expect "LONG: the stop leaves no worktree and no branch" \
+  "no/no" "$([ -e "$LONG_WT" ] && echo yes || echo no)/$(branch_exists_in "$LR" war/myplan/p1-t2)"
+LONG_FILE="$(git -C "$LR" diff --name-only "$LR_BASE" dev/long-file)"
+LONG_MSG="$( PATH="$LONG_SHIM:$PATH"; export PATH; run_in_msg "$LR" ensure-worktree "$LONG_WT" war/myplan/p1-t2 dev/long-file )"
+expect "LONG: the stop names the file and the worktree" \
+  "yes" "$(printf '%s' "$LONG_MSG" | grep -qF "cannot write '$LONG_FILE' under '$LONG_WT'" && echo yes || echo no)"
+expect "LONG: a 248-character directory path stops the task worktree" \
+  "1/named" "$(long_run ensure-worktree "$LONG_WT" war/myplan/p1-t2 dev/long-dir)"
+git -C "$LR" branch war/myplan/p1-t3 dev/long-file
+expect "LONG: a long path that only the existing task branch holds stops too" \
+  "1/named" "$(long_run ensure-worktree "$LONG_WT" war/myplan/p1-t3 dev/fits)"
+expect "LONG: a long path stops the publication worktree" \
+  "1/named" "$(long_run ensure-publication-worktree "$LONG_WT" dev/long-file)"
+
+# `git switch` exits 0 when it cannot write a file, so the re-attach must stop first.
+expect "LONG: _refinery is created on a branch that fits" \
+  "0/silent" "$(long_run ensure-refinery-worktree "$LONG_WT" dev/fits)"
+expect "LONG: a long path stops the _refinery re-attach" \
+  "1/named" "$(long_run ensure-refinery-worktree "$LONG_WT" dev/long-file)"
+expect "LONG: the stopped re-attach leaves _refinery on its branch" \
+  "dev/fits" "$(wt_on_branch "$LR" "$LONG_WT")"
+expect "LONG: a git other than Git for Windows is never stopped" \
+  "0" "$(run_in "$LR" ensure-refinery-worktree "$LONG_WT" dev/long-file)"
+git -C "$LR" config core.longpaths true
+expect "LONG: core.longpaths=true lets Git for Windows through" \
+  "0/silent" "$(long_run ensure-refinery-worktree "$LONG_WT" dev/long-file)"
 
 
 # ---------------------------------------------------------------------------

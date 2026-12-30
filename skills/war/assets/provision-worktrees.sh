@@ -130,31 +130,38 @@ branch_exists() {
 }
 
 # phys <path> -> echo the physical (symlink-resolved) absolute path. If <path>
-# does not exist yet, resolve its existing parent and re-attach the leaf, so a
-# not-yet-created worktree path still normalizes the way `git worktree list`
-# reports it (macOS /var -> /private/var).
+# does not exist yet, resolve its nearest existing ancestor and re-attach the
+# rest, so a worktree path whose parents are gone too still normalizes the way
+# `git worktree list` reports it (macOS /var -> /private/var, Windows C:/ -> /c/).
 phys() {
-  if [ -d "$1" ]; then
-    ( cd "$1" && pwd -P )
-  else
-    p="${1%/}"; base="$(basename "$p")"; parent="$(dirname "$p")"
-    if [ -d "$parent" ]; then
-      printf '%s/%s\n' "$( cd "$parent" && pwd -P )" "$base"
-    else
-      printf '%s\n' "$1"
-    fi
-  fi
+  p="$1"; rest=""
+  while [ ! -d "$p" ]; do
+    rest="/$(basename "$p")$rest"; p="$(dirname "$p")"
+  done
+  p="$(cd "$p" && pwd -P)"
+  [ -z "$rest" ] || p="${p%/}$rest"
+  printf '%s\n' "$p"
 }
 
 # worktree_registered <abs-path> -> 0 if <abs-path> is a registered worktree of
-# this repo (present in `git worktree list`, dir-on-disk or stale alike). Matches
-# on the physical path so symlinked temp dirs compare equal.
+# this repo (present in `git worktree list`, dir-on-disk or stale alike). Never
+# compare the two as text: git prints `C:/repo` where Git Bash `pwd -P` prints
+# `/c/repo` (#2944), and a temp dir can be a symlink. Each run has a `_refinery`,
+# so many entries can share a leaf name: `-ef` compares two directories on disk
+# with no fork, and only two missing ones cost a phys call.
 worktree_registered() {
   want="$(phys "$1")"
-  git worktree list --porcelain 2>/dev/null | awk -v want="$want" '
-    /^worktree / { if (substr($0, 10) == want) { found = 1 } }
-    END { exit (found ? 0 : 1) }
-  '
+  while IFS= read -r wt_line; do
+    case "$wt_line" in
+      "worktree "*"/${want##*/}")
+        wt_p="${wt_line#worktree }"
+        if [ -d "$want" ]; then [ "$wt_p" -ef "$want" ] && return 0
+        elif [ ! -d "$wt_p" ]; then [ "$(phys "$wt_p")" != "$want" ] || return 0; fi ;;
+    esac
+  done <<EOF
+$(git worktree list --porcelain 2>/dev/null)
+EOF
+  return 1
 }
 
 # branch_checked_out_anywhere <ref> -> 0 if <ref> is the checked-out branch of
@@ -187,6 +194,30 @@ branch_holder_path() {
   '
 }
 
+# assert_paths_fit <worktree-path> <ref>... : die if Git for Windows cannot write a
+# file of a <ref> under <worktree-path> (#2944). Unless core.longpaths is true, it
+# refuses a file path of 260 characters or more and a directory path of 248 or more.
+# It does not see files inside a submodule: submodules_ready stops for those.
+# Check first: `git switch` exits 0 and moves HEAD when it cannot write a file.
+# Never pass `-c core.longpaths=true` to one command here. A later `git add -A`
+# without it can read the long files as deleted, and the commit then drops them.
+assert_paths_fit() {
+  pf_root="$1"; shift
+  case "$(git version)" in *.windows.*) ;; *) return 0 ;; esac
+  [ "$(git config --bool core.longpaths 2>/dev/null || true)" != true ] || return 0
+  # An unreadable ref lists nothing: the caller's own git command reports it.
+  pf_long="$(
+    for pf_ref in "$@"; do
+      git -c core.quotePath=false ls-tree -r --full-tree --name-only "$pf_ref" 2>/dev/null || true
+    done | awk -v root="${#pf_root}" '
+      { dir = $0; sub(/[^\/]*$/, "", dir) }   # keeps the trailing slash
+      root + 1 + length($0) >= 260 || root + length(dir) >= 248 { long = $0 }
+      END { print long }
+    '
+  )"
+  [ -z "$pf_long" ] || die "Git for Windows cannot write '$pf_long' under '$pf_root': the path is too long while core.longpaths is not true. This step changed nothing. The operator must run 'git config --global core.longpaths true' once, then retry. Do not pass it to one command with 'git -c': a later git command without it can stage the long files as deleted."
+}
+
 # exclude_line <exclude-file> <pattern> : append <pattern> to <exclude-file>
 # exactly once (idempotent), creating the file and its dir as needed and keeping
 # a clean line boundary if the file lacked a trailing newline.
@@ -215,7 +246,7 @@ write_marker() {
   printf 'WAR task worktree — provisioned by provision-worktrees.sh (do not delete).\nbranch=%s\n' \
     "${2:-}" > "$1/.war-task"
   common="$(git -C "$1" rev-parse --git-common-dir 2>/dev/null)" || return 0
-  case "$common" in /*) ;; *) common="$1/$common" ;; esac   # resolve relative
+  case "$common" in /*|[A-Za-z]:/*) ;; *) common="$1/$common" ;; esac   # resolve relative
   exclude_line "$common/info/exclude" '.war-task'
   exclude_line "$common/info/exclude" '.war/'
 }
@@ -539,7 +570,7 @@ cmd_ensure_exclude() {
       || die "ensure-exclude: '$1' is not inside a git repository"
     # rev-parse --git-dir yields a path relative to <repo-dir>; anchor it so the
     # write lands in <repo-dir>'s git dir regardless of the caller's cwd.
-    case "$gdir" in /*) ;; *) gdir="$1/$gdir" ;; esac
+    case "$gdir" in /*|[A-Za-z]:/*) ;; *) gdir="$1/$gdir" ;; esac
   else
     gdir="$(git_dir)"
   fi
@@ -620,6 +651,7 @@ cmd_ensure_worktree() {
 
   # Must be inside a working tree (git dir resolves) before we mutate anything.
   git_dir >/dev/null
+  assert_paths_fit "$path" "$tip" "refs/heads/$branch"
 
   if worktree_registered "$path"; then
     if [ -d "$path" ]; then
@@ -706,6 +738,10 @@ cmd_ensure_worktree() {
 # prompt is ssh's own and is not covered. A failed init only warns here. The
 # assert-submodules-ready call that follows then dies EX_SUBMODULES, and the
 # barrier routes the task env-blocked. Writes nothing to stdout.
+# A checkout that fails after the clone leaves files out, but the status then shows
+# no `-`. So remove each `.git` file that the failed init made: the path reads `-`
+# again, the assert dies, and a retry checks every file out. A path that had a
+# checkout before the init keeps it, because that retry would overwrite its edits.
 # Only the `-` paths are passed as the update pathspec (operator ruling
 # 2026-11-13), so an initialized sibling is never moved to its recorded commit.
 # A nested `-` path under an initialized parent is updated from inside its
@@ -729,8 +765,12 @@ submodules_ready() {
     else
       sr_dir="$sr_wt"; sr_rel="$sr_p"
     fi
+    sr_had=""; [ ! -e "$sr_wt/$sr_p/.git" ] || sr_had=1
     GIT_TERMINAL_PROMPT=0 GIT_LITERAL_PATHSPECS=1 git -C "$sr_dir" submodule update --init --recursive -- "$sr_rel" </dev/null >/dev/null 2>&1 \
-      || warn "submodule init failed for '$sr_p' in '$sr_wt' (an unreachable URL, or a remote that needs credentials)."
+      || {
+        warn "submodule init failed for '$sr_p' in '$sr_wt' (an unreachable URL, a remote that needs credentials, a failed checkout, or on Windows a long path that needs 'git config --global core.longpaths true')."
+        [ -n "$sr_had" ] || [ ! -d "$sr_wt/$sr_p" ] || find "$sr_wt/$sr_p" -name .git -type f -exec rm -f {} +
+      }
   done <<EOF
 $sr_missing
 EOF
@@ -757,7 +797,7 @@ cmd_assert_submodules_ready() {
   as_missing="$(printf '%s\n' "$as_status" | awk '/^-/ { sub(/^-[0-9a-f]+ /, ""); printf "%s%s", sep, $0; sep = " " }')"
   [ -n "$as_missing" ] || return 0
   printf 'SUBMODULES_UNINITIALIZED %s\n' "$as_missing" >&2
-  die "assert-submodules-ready: '$as_wt' has uninitialized submodules: $as_missing. Run 'git -C $as_wt submodule update --init --recursive -- <path>' for each path above, and fix any URL or credential error it prints. A path under an initialized submodule runs from that parent: 'git -C $as_wt/<parent> submodule update --init --recursive -- <path relative to parent>'." "$EX_SUBMODULES"
+  die "assert-submodules-ready: '$as_wt' has uninitialized submodules: $as_missing. Run 'git -C $as_wt submodule update --init --recursive -- <path>' for each path above, and fix any URL, credential or checkout error it prints. If it prints 'Filename too long' on Windows, the operator must run 'git config --global core.longpaths true' once. After a failed checkout, add --force to the next update, or git skips the files it left out. A path under an initialized submodule runs from that parent: 'git -C $as_wt/<parent> submodule update --init --recursive -- <path relative to parent>'." "$EX_SUBMODULES"
 }
 
 # catch_up_reused_branch <path> <branch> <integration-tip> : on the existing-branch
@@ -986,7 +1026,7 @@ reuse_hygiene_one() {
   # failed or signal-killed read classifies as `env-error:*`, never as a
   # hygiene finding.
   h_gd="$(git -C "$h_wt/$h_sub" rev-parse --git-dir 2>/dev/null || true)"
-  case "$h_gd" in ''|/*) ;; *) h_gd="$h_wt/$h_sub/$h_gd" ;; esac   # anchor relative
+  case "$h_gd" in ''|/*|[A-Za-z]:/*) ;; *) h_gd="$h_wt/$h_sub/$h_gd" ;; esac   # anchor relative
   h_lock=""
   if [ -n "$h_gd" ] && [ -f "$h_gd/index.lock" ]; then h_lock=1; fi
   h_rc=0
@@ -1300,8 +1340,6 @@ cmd_teardown_phase() {
     fi
   fi
 
-  rd_phys="$(phys "$run_dir")"; rd_phys="${rd_phys%/}"
-
   # --- Reap _refinery by path (before the integration branch delete) --------
   # _refinery lives at <worktreeRoot>/<runId>/_refinery where <runId> is the
   # basename of --run-dir. The reap is path-based (branch-agnostic): works
@@ -1331,16 +1369,17 @@ cmd_teardown_phase() {
   # war/<slug>/p<N>-* branch, or on a run-scoped late-fix branch
   # war/<slug>/<runIdShort>/p<N>-latefix-<k> (a branch under war/<slug>/ whose
   # last path segment starts with p<N>-latefix-). We read the porcelain once,
-  # pairing each `worktree <path>` with its following `branch <ref>`.
+  # pairing each `worktree <path>` with its following `branch <ref>`. The awk
+  # tests (b). The loop tests (a) with path_under, which resolves git's spelling
+  # of the path as well as ours (#2944).
   wt_prefix="refs/heads/war/$slug/p$num-"
   lf_base="refs/heads/war/$slug/"
   lf_seg="p$num-latefix-"
   phase_paths="$(
-    git worktree list --porcelain 2>/dev/null | awk -v want="$rd_phys/" -v pref="$wt_prefix" -v lfbase="$lf_base" -v lfseg="$lf_seg" '
+    git worktree list --porcelain 2>/dev/null | awk -v pref="$wt_prefix" -v lfbase="$lf_base" -v lfseg="$lf_seg" '
       /^worktree / { wt = substr($0, 10); br = "" }
       /^branch /   {
         br = substr($0, 8)
-        if (index(wt, want) != 1) next
         if (index(br, pref) == 1) { print wt; next }
         if (index(br, lfbase) == 1) {
           last = br; sub(/.*\//, "", last)
@@ -1350,9 +1389,9 @@ cmd_teardown_phase() {
     '
   )"
 
-  # Remove each phase worktree (already proven in-run by the awk filter).
+  # Remove each phase worktree of this run.
   printf '%s\n' "$phase_paths" | while IFS= read -r wt; do
-    [ -n "$wt" ] || continue
+    [ -n "$wt" ] && path_under "$wt" "$run_dir" || continue
     remove_worktree "$wt"
   done
 
@@ -1748,6 +1787,7 @@ cmd_ensure_refinery_worktree() {
   [ -n "$int_branch" ] || die "ensure-refinery-worktree: empty <integration-branch>"
 
   git_dir >/dev/null
+  assert_paths_fit "$wt_path" "$int_branch"
 
   if worktree_registered "$wt_path"; then
     if [ -d "$wt_path" ]; then
@@ -1864,6 +1904,7 @@ cmd_ensure_publication_worktree() {
   [ -n "$work_branch" ] || die "ensure-publication-worktree: empty <working-branch>"
 
   git_dir >/dev/null
+  assert_paths_fit "$wt_path" "$work_branch"
 
   if worktree_registered "$wt_path"; then
     if [ -d "$wt_path" ]; then

@@ -63,14 +63,16 @@ deny() { echo "WAR: $1" >&2; exit 2; }
 # drive `X:` (alone or before `/`) becomes `/x` in lower case, so
 # `C:\Users\me\x` prints `/c/Users/me/x`. A path in any other form prints
 # unchanged. The copy is byte-equal in validate-worktree-scope.sh,
-# validate-servitor-provenance.sh and validate-evidence-auditor-mcp.sh
-# (guard-conventions.test.sh row NP1). Normalizing first only adds denials on
+# validate-servitor-provenance.sh, validate-evidence-auditor-mcp.sh and
+# audit-tree-fingerprint.sh (guard-conventions.test.sh row NP1). Normalizing first only adds denials on
 # the `..` checks: a backslash `..` segment becomes a `/..` segment.
 norm_path() {
   np_p="${1//\\//}"
   case "$np_p" in
     [a-zA-Z]:|[a-zA-Z]:/*)
-      np_d="$(printf '%s' "${np_p%"${np_p#?}"}" | tr '[:upper:]' '[:lower:]')"
+      np_u=ABCDEFGHIJKLMNOPQRSTUVWXYZ; np_l=abcdefghijklmnopqrstuvwxyz
+      np_d="${np_p%"${np_p#?}"}"; np_i="${np_u%%"$np_d"*}"
+      [ "${#np_i}" = 26 ] || np_d="${np_l:${#np_i}:1}"
       np_p="/$np_d${np_p#??}" ;;
   esac
   printf '%s' "$np_p"

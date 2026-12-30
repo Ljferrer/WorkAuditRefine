@@ -47,7 +47,7 @@ The stoplist now holds `when`.
 
 The refusal remedy depends on the arm (`provenanceRemedies`).
 A foreign stamp or a foreign docs/plans id means drop the row, never restamp it.
-Backstops and adjudications take `planFile`, and ruledAsks, seededPhaseClose and seededTasks take `planSlug`.
+Backstops and adjudications take `planFile`, and ruledAsks, seededPhaseClose and seededTasks take `planSlug`. Intent takes a last line `(source: <plan.file>)`, and the preflight checks that the plan holds the text above it (#2655).
 Fix the row at its ledger source, not the launch copy. See [[a-refusal-remedy-shared-by-every-arm-can-tell-the-user-to-launder-the-input-it-refused]].
 
 Verify still present before acting: found at `skills/war/assets/assert-args-complete.mjs` (`FLOOR_BINDINGS`, `provenanceProblems`, `provenanceRemedies`) and `skills/war/assets/workflow-template.js` (`tokenRe`, `PROVENANCE_TOKEN_STOPLIST`) at landed tip 608887813aa5 of phase 1.

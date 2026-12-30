@@ -173,7 +173,7 @@ test('a file redirect carries any line to the helper as data', () => {
   try {
     const file = join(dir, 'args.txt')
     writeFileSync(file, 'fix "it\'s" $(touch pwned)\nZERO_IN_ARGS\n`id` --size 2\n')
-    for (const form of [/zero-in-args\.mjs --config \.claude\/war\/config\.json < <args file>/, /zero-in-args\.mjs --assess < <card file>/]) assert.match(skill, form)
+    for (const form of [/zero-in-args\.mjs" --config \.claude\/war\/config\.json < <args file>/, /zero-in-args\.mjs" --assess < <card file>/]) assert.match(skill, form)
     const out = JSON.parse(execFileSync('bash', ['-c', `node '${helper}' --config /no/such.json < '${file}'`], { cwd: dir, encoding: 'utf8' }))
     assert.equal(out.size, 2)
     assert.match(out.brief, /ZERO_IN_ARGS/)
@@ -310,7 +310,7 @@ test('SKILL.md holds each guard rule, before any write', () => {
     /a design fork the brief leaves open goes in `asks`/,
     /When you doubt a row, put the doubt in `asks`/,
     /Run the card through the guard/,
-    /zero-in-args\.mjs --assess < <card file>/,
+    /zero-in-args\.mjs" --assess < <card file>/,
     /If the verdict is `hold`, print each reason and stop/,
     /If the verdict is `go`, print the card and continue/,
   ]) assert.match(guard, rule)

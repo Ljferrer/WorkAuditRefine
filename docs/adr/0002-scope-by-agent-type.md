@@ -139,14 +139,17 @@ is a filename byte, so the scope hook's worker and servitor arms and the memory 
 fence deny a raw value that holds a `\` and does not start with a drive `X:`.
 
 - **`norm_path`.** One shell function, byte-equal in `validate-worktree-scope.sh`,
-  `validate-servitor-provenance.sh` and `validate-evidence-auditor-mcp.sh`, turns every `\` into
+  `validate-servitor-provenance.sh`, `validate-evidence-auditor-mcp.sh` and
+  `audit-tree-fingerprint.sh`, turns every `\` into
   `/` and a leading drive `X:` into `/x` (lower case). It runs on the path and on `$HOME` before
   the `..` reject, before the servitor `$HOME` glob and its fallback, before the provenance
   classifier, and before the memory query `local` fence and the REA output-path `..` check
   (PIN-13, PIN-20). A Windows-form servitor path matches its memory root, and a backslash
-  `..` segment is denied. Normalizing first can only add a `..` denial, never remove one. The
+  `..` segment is denied. Normalizing first can only add a `..` denial, never remove one. In
+  `audit-tree-fingerprint.sh` it runs only on a Windows host, and only on a path that starts with
+  a drive `X:`, before the hook records the worktree that a tool call names. The
   unanchored memory glob still lives only in the two sanctioned places.
-  `hooks/guard-conventions.test.sh` row `NP1` fails when the three copies differ.
+  `hooks/guard-conventions.test.sh` row `NP1` fails when the four copies differ.
 - **Worker scratch place.** The worker deny names `<worktree>/.war/` as the place for scratch
   files (PIN-10). `write_marker` in `skills/war/assets/provision-worktrees.sh` adds `.war/` to the
   shared common-dir `info/exclude`, so a scratch file there is never staged.
