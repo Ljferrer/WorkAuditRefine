@@ -147,6 +147,30 @@ test('flame-fold: the coverage line says so when the run reached no changed file
   assert.equal(lines.at(-1), 'Coverage: the run reached 0 of 2 changed files. Not reached: src/cold.mjs, src/hot file.mjs')
 })
 
+test('flame-fold: --commit names the profiled commit and ends the range of changed files', (t) => {
+  const r = repo(t)
+  const input = file(r, 'in.folded', 'f (src/same.mjs:1) 5\n')
+  // The base commit differs from HEAD, so a range that ends at HEAD reports the changed files of HEAD.
+  for (const ref of [r.base, 'HEAD~1']) {
+    const lines = ranked(r, input, '--commit', ref)
+    assert.equal(lines[0], `Profiled commit: ${r.base}`, ref)
+    assert.equal(lines.at(-1), 'Coverage: the run reached 0 of 0 changed files.', ref)
+  }
+})
+
+test('flame-fold: --root names the repository when the script starts outside it', (t) => {
+  const r = repo(t)
+  const input = file(r, 'in.folded', 'f (src/same.mjs:1) 5\n')
+  const inside = ranked(r, input)
+  assert.equal(rowOf(inside, 'src/same.mjs:1').ms, 5)
+  // The relative frame path exists only under the root, so the same list shows that the root resolves it.
+  for (const root of [r.root, path.join(r.root, 'src')]) {
+    const p = spawnSync(process.execPath, [SCRIPT, input, '--base', r.base, '--out', r.out, '--root', root], { cwd: os.tmpdir(), encoding: 'utf8' })
+    assert.equal(p.status, 0, p.stderr)
+    assert.equal(p.stdout, inside.join('\n') + '\n', root)
+  }
+})
+
 test('flame-fold: unusable input exits 2 and writes nothing', (t) => {
   const r = repo(t)
   const bad = {
