@@ -493,6 +493,8 @@ function cmdWatch (o) {
       if (j.bad > bad) { bad = j.bad; process.stderr.write(`steer: ${bad} journal line(s) are not JSON rows and were skipped\n`) }
       // Print first, then record: a crash between the two shows a question twice, never zero times.
       const shown = editStatus(run, s => {
+        // `receipts` ended the launch and may have read the asks of its return, which the journal lacks.
+        if (launchOf(s, o.launch).endedAt) return 0
         const fresh = syncParked(s, o.launch, parkedQuestions(j.rows, o.launch))
         for (const q of fresh) { showQuestion(q); q.shownAt = now() }
         return fresh.length

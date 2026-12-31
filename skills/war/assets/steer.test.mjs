@@ -213,7 +213,8 @@ test('steer-watch: an audit round replaces nothing before the engine has read it
   assert.deepEqual(texts(late), kept, 'a seat that starts late repeats the question')
   for (let n = 3; n <= lateRows.length; n++) assert.deepEqual(parkedQuestions(lateRows.slice(0, n), 'L').map(q => q.question), ['one?'], `the question never leaves the list (row ${n})`)
   assert.deepEqual(sideBySide([one, PIN, fix(1), pair(quiet(again), [second, 'failed']), [second, 'failed'], [second]]), kept, 'the engine runs a dropped seat again')
-  assert.deepEqual(sideBySide([one, PIN, fix(1), pair(quiet(again), [second, 'failed']), [second, 'failed'], [second, 'failed'], PIN]), [], 'the engine gave a dropped seat up')
+  assert.deepEqual(sideBySide([one, PIN, fix(1), pair(quiet(again), [second, 'failed']), [second, 'failed'], [second, 'failed']]), kept, 'a round with a missing seat gets no pin')
+  assert.deepEqual(sideBySide([one, PIN, fix(1), pair(quiet(again), [second, 'failed']), [second, 'failed'], quiet(second), PIN]), [], 'a dropped seat returned on its retry')
   // A round where no seat returned.
   assert.deepEqual(texts([one, PIN, fix(1), [again, 'failed'], PIN]), kept, 'the re-audit seat failed')
   assert.deepEqual(texts([one, PIN, [rebut, 'failed'], PIN]), kept, 'the rebuttal seat failed')
@@ -374,6 +375,28 @@ test('steer-start: the close report lists each question that was not shown', t =
   assert.match(r.out, /not shown q\w{8}: who is right\?/)
   assert.deepEqual(p.status().closeReports[0].notShown.map(q => q.question), ['who is right?'])
   assert.equal(p.status().questions[0].conflict, true)
+})
+
+test('steer-start: a watcher that starts after receipts changes no question', t => {
+  const p = launched(t)
+  writeFileSync(p.journal, lines(journal(['audit:1.1:correctness', seat(ask('dropped by the return?'))])))
+  const conflict = { task: '1.1', seat: 's', question: 'who is right?', fork: ['a', 'b'], finding: { severity: 'Major', file: 'a.js', seatConflict: { blocking: {} } } }
+  assert.equal(p.receipts({ operatorNotes: [], asks: [conflict] }).code, 0)
+  const late = p.watch()
+  assert.equal(late.code, EXIT.finished, late.err)
+  assert.doesNotMatch(late.out, /QUESTION/)
+  assert.equal(p.close().code, 0)
+  assert.deepEqual(p.status().closeReports[0].notShown.map(q => q.question), ['who is right?'])
+})
+
+test('steer-start: a watcher that starts after a launch died leaves the journal questions to close', t => {
+  const p = launched(t)
+  writeFileSync(p.journal, lines(journal(['audit:1.1:correctness', seat(ask('only in the journal?'))])))
+  ok(p.dir, 'receipts', ...p.at, '--ref', 'work', '--died')
+  const late = p.watch()
+  assert.equal(late.code, EXIT.finished, late.err)
+  assert.doesNotMatch(late.out, /QUESTION/)
+  assert.match(p.close().out, /not shown q\w{8}: only in the journal\?/)
 })
 
 test('steer-start: close reads the journal of a launch that returned nothing', t => {
