@@ -4761,12 +4761,18 @@ const ACE_DIFF_FILES_CLAUSE = pt`\nAlso return \`ace_diff_files\`: the exact out
 // unlandedBy (D38, #2691): the landed-row rule the sweep and terminal merged arms share. The commit's
 // report (ace_diff_files, else files_changed as a fallback SOURCE) is touched; when it overlaps the
 // rows' file footprint, a row whose file it never touched did not land. `some`, not `every`: a commit
-// may touch files outside the footprint. An absent or empty report returns false for every row.
+// may touch files outside the footprint. An absent or empty report returns false for every row that
+// is not the row of a note.
+// NOTE ROWS are strict: the receipt of a note says applied only when the effect is real. So the row
+// of a note is unlanded unless the report names its file, with or without an overlap. `touched` holds
+// only path strings, so a row with no file is always unlanded. A receipt that reads expired by mistake is corrected by `steer.mjs receipts`, which finds
+// the Operator-Note trailer. A receipt that reads applied by mistake is final.
 const unlandedBy = (report, rows) => {
   const touched = aceRelSet(report && Array.isArray(report.ace_diff_files) && report.ace_diff_files.length ? report.ace_diff_files : report && report.files_changed)
   const foot = aceRelSet(rows.map(f => f.file))
   const overlap = [...touched].some(p => foot.has(p))
-  return f => overlap && typeof f.file === 'string' && f.file.length > 0 && !touched.has(aceRelPath(f.file))
+  const named = f => typeof f.file === 'string' && f.file.length > 0
+  return f => f.noteId ? !touched.has(aceRelPath(f.file)) : overlap && named(f) && !touched.has(aceRelPath(f.file))
 }
 
 // ---- OPERATOR NOTES (plan 2026-12-30-steer-a-running-phase, PIN-3/PIN-5/PIN-6) ----
@@ -4903,6 +4909,19 @@ const noteBarred = file => {
   const task = tasks.find(t => done.has(t.id) && !succeeded.has(t.id) && (Array.isArray(t.files) ? t.files : []).some(x => aceRelPath(x) === p))
   return task ? 'task ' + task.id + ', which did not merge' : null
 }
+// The task that has not started and owns `file`, or undefined. A note joins the text of that task.
+const waitingOwner = file => {
+  if (typeof file !== 'string' || !file) return undefined
+  const p = aceRelPath(file)
+  return tasks.find(t => !done.has(t.id) && (Array.isArray(t.files) ? t.files : []).some(x => aceRelPath(x) === p))
+}
+// joinNote: the join that a change and a behavior fix ruling share. The worker and the seats of `task`
+// read `body` under NOTE_WORK_LINE. The receipt reads expired until landMerged applies it at the merge.
+const joinNote = (task, n, body) => {
+  task.planSlice += '\n' + NOTE_WORK_LINE + '\n' + body
+  joinedNotes.push({ id: n.id, task: task.id })
+  noteEnds(n.id, 'expired', 'the note joined the text of task ' + task.id + ', and task ' + task.id + ' did not merge')
+}
 const applyRuling = n => {
   const refuse = why => noteEnds(n.id, 'refused', why)
   const a = n.ask && typeof n.ask === 'object' && !blankText(n.ask.question) ? findAsk(askContentKey({ task: n.ask.task, ask: { question: n.ask.question } })) : null
@@ -4919,7 +4938,12 @@ const applyRuling = n => {
     Object.assign(row, { noteId: n.id, disposition: 'absorb', phaseClose: true, ruledAsk: true,
       suggested_fix: (noFixText(f.suggested_fix) ? '' : f.suggested_fix + ' — ') + 'operator: ' + n.text })
     // No queuedKeys stamp: a seat that raises the finding again keeps its own row (PIN-6).
-    if (f.findingClass === 'behavior') queueLateRow(row, a.task, a.seat, a.sha, 'the operator ruled fix (note ' + n.id + ')')
+    // A behavior fix on the file of a task that has not started joins the text of that task, as a
+    // change does: a late fix now may not edit that file, because the fence of lateFixPass holds it.
+    // Any other row waits for the sweep, which runs after every task is done.
+    const next = f.findingClass === 'behavior' ? waitingOwner(f.file) : null
+    if (next) joinNote(next, n, '(note ' + n.id + ', file ' + aceRelPath(f.file) + ') ' + row.title + ': ' + a.question + ' — ' + row.suggested_fix)
+    else if (f.findingClass === 'behavior') queueLateRow(row, a.task, a.seat, a.sha, 'the operator ruled fix (note ' + n.id + ')')
     else phaseCloseQueue.push(row)
   } else {
     if (n.ruling === 'file') fileFollowUp({ ...row, disposition: 'follow-up', barrier: 'barrier:trade-off' })
@@ -4934,14 +4958,8 @@ const applyChange = n => {
   const named = blankText(n.task) ? null : tasks.find(t => String(t.id) === n.task)
   if (!named && !blankText(n.task)) return refuse('this phase has no task ' + n.task)
   if (!named && !file) return refuse('the change names no task and no file')
-  const waits = t => !done.has(t.id)
-  const owns = t => file !== null && (Array.isArray(t.files) ? t.files : []).some(p => aceRelPath(p) === file)
-  const next = named && waits(named) ? named : tasks.find(t => waits(t) && owns(t))
-  if (next) {
-    next.planSlice += '\n' + NOTE_WORK_LINE + '\n(note ' + n.id + (file ? ', file ' + file : '') + ') ' + n.text
-    joinedNotes.push({ id: n.id, task: next.id })
-    return noteEnds(n.id, 'expired', 'the note joined the text of task ' + next.id + ', and task ' + next.id + ' did not merge')
-  }
+  const next = named && !done.has(named.id) ? named : waitingOwner(file)
+  if (next) return joinNote(next, n, '(note ' + n.id + (file ? ', file ' + file : '') + ') ' + n.text)
   const owner = noteBarred(file)
   if (owner) return noteEnds(n.id, owner.startsWith('task ') ? 'expired' : 'refused', file + ' is owned by ' + owner)
   queueLateRow({ severity: 'Minor', disposition: 'absorb', findingClass: 'behavior', noteId: n.id, title: 'operator note ' + n.id, file,
@@ -8418,8 +8436,12 @@ if (phaseCloseQueue.length > 0 && landDecision === 'landed') {
       // here because the sweep legitimately touches files outside the queue footprint, so this one
       // intersects with `some`). An absent/empty report keeps the ruling. unlandedBy is the one rule
       // (the sweepTouched rule), shared with the terminal merged arm (D38).
+      // The residual does not cover the row of a note: unlandedBy reads it as missed unless the report
+      // names its file. With a file it joins the terminal queue. With no file no report can name it,
+      // so its note expires here.
       const sweepMissed = unlandedBy(sweep, phaseCloseQueue)
       for (const f of phaseCloseQueue.splice(0)) {
+        if (f.noteId && !f.file) { noteEnds(f.noteId, 'expired', 'the row names no file, so no report of the sweep commit at ' + polishSha + ' can show its change'); continue }
         if (sweepMissed(f)) {
           log('terminal pass: queued absorb "' + (f.title ?? '') + '" (task ' + (f.task ?? '?') + ') — the sweep commit at ' + polishSha + ' never touched ' + aceRelPath(f.file) + '; not recorded aced, it joins the terminal queue.')
           terminalQueue.push(f)
@@ -8625,11 +8647,12 @@ if (phaseCloseQueue.length > 0 && landDecision === 'landed') {
               sweepDebtLog('terminal pass merge:p' + ph.id + '-terminal', tmr)
               // D38 (#2691): the sweep's landed-row rule (unlandedBy). A row whose file the terminal commit
               // never touched, when its report overlaps the footprint, is not recorded aced: it carries on a
-              // non-final phase and demotes demote:terminal-pass on the final one. No report ⇒ every row aced.
+              // non-final phase and demotes demote:terminal-pass on the final one. No report ⇒ every row aced,
+              // except the row of a note: its note expires unless the report names its file.
               const terminalMissed = unlandedBy(tw, terminalRows)
               for (const f of terminalRows) {
                 if (terminalMissed(f)) {
-                  const why = 'the terminal commit never touched ' + aceRelPath(f.file)
+                  const why = f.noteId ? 'no report of the terminal commit shows a change to ' + aceRelPath(f.file) : 'the terminal commit never touched ' + aceRelPath(f.file)
                   log('terminal pass: "' + (f.title ?? '') + '" (task ' + (f.task ?? '?') + ') — ' + why + ' at ' + terminalSha + '; not recorded aced, it ' + (finalPhase ? 'demotes' : 'carries') + '.')
                   if (!finalPhase) carryPhaseClose(f, 'carried from phase ' + ph.id + ' terminal pass (' + why + ' at ' + terminalSha + ')')
                   else demote(f, 'follow-up', 'demote:terminal-pass — ' + why + ' (at ' + terminalSha + ') on the final phase; no later round')

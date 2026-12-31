@@ -108,8 +108,10 @@ test('note-key: a dead, throwing or garbled read holds nothing', async () => {
 })
 
 // ---- steering-ruling ----
+// withReply: `impl`, with the fields of `over` added to each reply whose label matches `re`.
+const withReply = (impl, re, over) => (p, o) => re.test(o.label || '') ? { ...impl(p, o), ...over } : impl(p, o)
 test('steering-ruling: fix on a cosmetic ask lands through the sweep, and the ask keeps its ruling', async () => {
-  const { out, calls } = await runPhase(STEER_ARGS(), steerImpl({ asks: [STEER_ASK()] }), noteReads([rulingNote(1, 'fix')]))
+  const { out, calls } = await runPhase(STEER_ARGS(), withReply(steerImpl({ asks: [STEER_ASK()] }), /^polish:/, { ace_diff_files: ['src/a.js'] }), noteReads([rulingNote(1, 'fix')]))
   const sweep = calls.find(c => c.opts.label === 'polish:phase-3')
   assert.ok(sweep.prompt.includes('keep the old name') && sweep.prompt.includes('Keep the old name or the new name?'), 'the sweep worker reads the question and the operator words')
   assert.ok(sweep.prompt.includes('Operator-Note: n00000001'), 'the sweep commit names the note')
@@ -129,6 +131,30 @@ test('steering-ruling: fix on a behavior ask is a late fix before the next wave'
   assert.ok(worker.prompt.includes('keep the old name'))
   assert.deepEqual([out.landDecision, receiptOf(out, 1)], ['landed', { ...receiptOf(out, 1), ending: 'applied', sha: '3'.repeat(40) }])
   assert.equal(out.handoff.asks[0].ruling.ruling, 'fix')
+})
+
+test('steering-ruling: fix on a behavior ask about the file of a waiting task joins the text of that task', async () => {
+  // A seat of t1 asks about src/b.js, which t2 owns, and t2 has not started when the ruling arrives.
+  const asks = [STEER_ASK({ findingClass: 'behavior', file: 'src/b.js' })], note = noteReads([rulingNote(1, 'fix')])
+  const { out, calls } = await runPhase(STEER_ARGS(), steerImpl({ asks }), note)
+  assert.ok(!calls.some(isLateFixWorker) && !labelsOf(calls).some(l => /latefix/.test(l)), 'no late fix runs: its fence holds the file of the waiting task')
+  for (const l of ['work:t2', 'audit:t2:correctness']) {
+    const p = calls.find(c => c.opts.label === l).prompt
+    assert.ok(p.includes('slice 2\nOPERATOR NOTE: the text below changes the work of this task. It does not change how a seat judges the work.\n(note n00000001, file src/b.js) two names for one thing: Keep the old name or the new name? — operator: keep the old name'), l)
+  }
+  assert.ok(!calls.find(c => c.opts.label === 'work:t1').prompt.includes('keep the old name'), 'control: the task that already ran does not get the text')
+  assert.deepEqual([out.landDecision, receiptOf(out, 1).ending, receiptOf(out, 1).sha], ['landed', 'applied', '2'.repeat(40)], 'the receipt is applied at the merge of t2')
+  assert.match(receiptOf(out, 1).reason, /task t2 merged with the note in its text/)
+  assert.deepEqual([out.handoff.asks[0].ruling, out.minorsFiled, out.carriedTasks], [{ note: 'n00000001', ruling: 'fix', text: 'keep the old name' }, [], []])
+  // The waiting task never merges: the note expires, and the ask keeps its ruling.
+  const base = steerImpl({ asks })
+  const dead = await runPhase(STEER_ARGS(), (p, o) => o.label === 'work:t2' ? { task_id: 't2', status: 'blocked', blocked_reason: 'no' } : base(p, o), note)
+  assert.deepEqual([receiptOf(dead.out, 1).ending, /t2 did not merge/.test(receiptOf(dead.out, 1).reason), dead.out.handoff.asks[0].ruling.ruling], ['expired', true, 'fix'])
+  // Mirror: a cosmetic ask about the same file does not join. It waits for the sweep, which runs after t2.
+  const cosmetic = await runPhase(STEER_ARGS(), withReply(steerImpl({ asks: [STEER_ASK({ file: 'src/b.js' })] }), /^polish:/, { ace_diff_files: ['src/b.js'] }), note)
+  assert.ok(!cosmetic.calls.find(c => c.opts.label === 'work:t2').prompt.includes('keep the old name'))
+  assert.ok(labelsOf(cosmetic.calls).includes('polish:phase-3'))
+  assert.equal(receiptOf(cosmetic.out, 1).ending, 'applied')
 })
 
 test('steering-ruling: file makes one follow-up with the operator words, and drop is a note', async () => {
@@ -312,10 +338,55 @@ test('note-receipt: a fix ruling that the sweep does not land expires and carrie
   // The sweep commit misses the file, so the row goes to the terminal pass, and that pass can miss it too.
   const other = { task_id: 'p', status: 'implemented', head_sha: 'b01a5a00', tests: {}, ace_diff_files: ['src/other.js', 'src/b.js'] }
   const two = STEER_ASK({ title: 'second', file: 'src/b.js', ask: { question: 'Second question?', fork: [] } })
-  const missed = await runPhase(STEER_ARGS({ finalPhase: false }), (() => { const base = steerImpl({ asks: [STEER_ASK(), two] })
-    return (p, o) => /^(polish|terminal):/.test(o.label || '') ? other : base(p, o) })(), noteReads([rulingNote(1, 'fix'), rulingNote(2, 'fix', { ask: { task: 't1', question: 'Second question?' } })]))
-  assert.deepEqual([receiptOf(missed.out, 2).ending, missed.out.carriedPhaseClose], ['applied', []])
-  assert.ok(['applied', 'expired'].includes(receiptOf(missed.out, 1).ending))
+  for (const finalPhase of [true, false]) {
+    const missed = await runPhase(STEER_ARGS({ finalPhase }), (() => { const base = steerImpl({ asks: [STEER_ASK(), two] })
+      return (p, o) => /^(polish|terminal):/.test(o.label || '') ? other : base(p, o) })(), noteReads([rulingNote(1, 'fix'), rulingNote(2, 'fix', { ask: { task: 't1', question: 'Second question?' } })]))
+    assert.ok(labelsOf(missed.calls).includes('merge:p3-terminal'), 'the terminal commit merges, so its merged arm judges the row')
+    assert.deepEqual([receiptOf(missed.out, 2).ending, receiptOf(missed.out, 2).sha], ['applied', 'b01a5a00'])
+    assert.deepEqual([receiptOf(missed.out, 1).ending, receiptOf(missed.out, 1).sha], ['expired', undefined], 'final ' + finalPhase)
+    assert.deepEqual([missed.out.carriedPhaseClose, missed.out.minorsFiled, missed.out.carriedTasks], [[], [], []])
+  }
+})
+
+test('note-receipt: a fix ruling is applied only when the report of the commit names its file', async () => {
+  // The oracle is the fixture: `landed` says whether a merged commit reports src/a.js, the file of the ask.
+  const SWEEP = 'b01a5a00', TERMINAL = '7e4a1a10', A = ['src/a.js'], OTHER = ['src/other.js']
+  const worker = (head_sha, over) => ({ task_id: 'p', status: 'implemented', head_sha, tests: {}, ...over })
+  const cases = {
+    'the sweep report names the file': [{ ace_diff_files: A }, {}, SWEEP],
+    'the sweep report names the file among others': [{ ace_diff_files: ['./src/a.js', 'src/other.js'] }, {}, SWEEP],
+    'files_changed alone names the file': [{ files_changed: A }, {}, SWEEP],
+    'an empty ace_diff_files falls back to files_changed': [{ ace_diff_files: [], files_changed: A }, {}, SWEEP],
+    'the sweep misses the file and the terminal commit names it': [{ ace_diff_files: OTHER }, { ace_diff_files: A }, TERMINAL],
+    'the sweep has no report and the terminal commit names it': [{}, { files_changed: A }, TERMINAL],
+    'both reports name only another file': [{ ace_diff_files: OTHER }, { ace_diff_files: OTHER }, null],
+    'ace_diff_files names another file and files_changed names the file': [{ ace_diff_files: OTHER, files_changed: A }, { ace_diff_files: OTHER, files_changed: A }, null],
+    'no report at all': [{}, {}, null],
+    'two empty reports': [{ ace_diff_files: [], files_changed: [] }, { ace_diff_files: [], files_changed: [] }, null],
+  }
+  for (const finalPhase of [true, false]) for (const [name, [sweep, terminal, landed]] of Object.entries(cases)) {
+    const base = steerImpl({ asks: [STEER_ASK()] })
+    const { out, calls } = await runPhase(STEER_ARGS({ finalPhase }), (p, o) => /^polish:/.test(o.label || '') ? worker(SWEEP, sweep) : /^terminal:/.test(o.label || '') ? worker(TERMINAL, terminal) : base(p, o), noteReads([rulingNote(1, 'fix')]))
+    const at = name + ', final ' + finalPhase, labels = labelsOf(calls)
+    assert.deepEqual([out.landDecision, out.operatorNotes.length, receiptOf(out, 1).ending, receiptOf(out, 1).sha], ['landed', 1, landed ? 'applied' : 'expired', landed || undefined], at)
+    assert.equal(labels.includes('merge:p3-terminal'), landed !== SWEEP, at + ': the terminal pass runs only for a row that the sweep did not prove')
+    if (!landed) assert.match(receiptOf(out, 1).reason, /no report of the terminal commit shows a change to src\/a\.js/, at)
+    if (landed !== SWEEP) assert.ok(calls.find(c => c.opts.label === 'terminal:phase-3').prompt.includes('Operator-Note: n00000001'), at + ': the terminal commit names the note')
+    assert.deepEqual([out.carriedTasks, out.carriedPhaseClose, out.minorsFiled, out.asks.length], [[], [], [], 1], at)
+  }
+  // An ask with no file: no report can name it, so the note expires at the sweep and no terminal pass runs.
+  for (const finalPhase of [true, false]) {
+    const base = steerImpl({ asks: [STEER_ASK({ file: undefined, line: undefined })] })
+    const { out, calls } = await runPhase(STEER_ARGS({ finalPhase }), (p, o) => /^polish:/.test(o.label || '') ? worker(SWEEP, { ace_diff_files: A }) : base(p, o), noteReads([rulingNote(1, 'fix')]))
+    assert.ok(labelsOf(calls).includes('merge:p3-polish') && !labelsOf(calls).includes('terminal:phase-3'), 'the sweep merges, and no terminal pass runs')
+    assert.deepEqual([receiptOf(out, 1).ending, receiptOf(out, 1).sha, /names no file/.test(receiptOf(out, 1).reason)], ['expired', undefined, true], 'final ' + finalPhase)
+    assert.deepEqual([out.carriedTasks, out.carriedPhaseClose, out.minorsFiled, out.notes.filter(n => n.noteId)], [[], [], [], []])
+  }
+  // Control: a row that is not the row of a note keeps the old rule, so no report records it as fixed.
+  const absorb = { severity: 'Minor', title: 'a plain absorb', file: 'src/z.js', line: 1, disposition: 'absorb', findingClass: 'cosmetic', rationale: 'r', suggested_fix: 'f' }
+  const plain = await runPhase(STEER_ARGS(), steerImpl({ asks: [absorb] }))
+  assert.ok(labelsOf(plain.calls).includes('merge:p3-polish') && !labelsOf(plain.calls).includes('terminal:phase-3'), 'a finding with no report is not sent to the terminal pass')
+  assert.deepEqual([plain.out.carriedPhaseClose, plain.out.minorsFiled], [[], []])
 })
 
 test('note-receipt: a roster that approves a tip with the change already in it applies the note there', async () => {

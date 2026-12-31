@@ -49,7 +49,7 @@ The branch stays unmerged and the pre-fix tip lands. No branch is force-moved. T
 
 ## An operator note
 
-A note of the operator can also need a late fix: a change to a task that already started, or a *fix* ruling on a `behavior` ask. The engine runs such a row through the same pass, with these differences:
+A note of the operator can also need a late fix: a change to a task that already started, or a *fix* ruling on a `behavior` ask. A ruling on a file of a task that has not started needs no late fix: it joins the text of that task, as a change does. The engine runs each other such row through the same pass, with these differences:
 
 - **When.** The pass runs for the rows of notes alone before each later wave and once more after the last merge. A later task then builds on the change. Every other row waits for the pass before the land decision.
 - **Budget.** The row has `NOTE_FIX_ROUNDS` rounds of its own. It charges nothing to the origin task, and it runs when that task has no round left.

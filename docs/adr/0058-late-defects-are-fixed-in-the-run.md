@@ -28,7 +28,8 @@ with a stated reason.
   until the Lead rules fix-now (a seeded task) or accept-with-a-written-reason. A non-null `issue` alone no
   longer passes it.
 - **A note of the operator uses the same pass.** A change to a task that already started, or a *fix* ruling
-  on a `behavior` ask, runs as a late fix before the next wave. It has its own budget (`NOTE_FIX_ROUNDS` in
+  on a `behavior` ask, runs as a late fix before the next wave. A ruling on a file of a task that has not
+  started joins the text of that task instead. The late fix has its own budget (`NOTE_FIX_ROUNDS` in
   `workflow-template.js`) and charges nothing to the origin task: its trailer is `Late-Fix: <task id>:0`,
   beside `Operator-Note: <note id>`. When it does not merge, only the receipt of the note says so. It never
   carries, holds or files.
