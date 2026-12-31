@@ -43,6 +43,8 @@ const MODULES = {
   // evidence Task 1.3): the artifact recon lane phrases `ensure-exclude`, and the Lead/refiner
   // references phrase `land-advance`, `sync-follower` and friends.
   'provision-worktrees.sh': 'skills/war/assets/provision-worktrees.sh',
+  // steer.mjs dispatches on `switch (cmd)` (plan 2026-12-30-steer-a-running-phase Task 1.1).
+  'steer.mjs': 'skills/war/assets/steer.mjs',
 }
 
 const src = rel => readFileSync(join(REPO, rel), 'utf8')
@@ -51,11 +53,11 @@ const src = rel => readFileSync(join(REPO, rel), 'utf8')
 // Each extractor is fail-closed: a missing anchor throws (a refactor that
 // renames the dispatch surfaces the drift instead of silently emptying the
 // allow-set into a false pass). ponytail: per-module extractors, no shared
-// AST — there are exactly five named modules and each dispatches differently.
+// AST — each extractor reads one dispatch shape, and MODULES names the modules.
 
-function jsSwitchCases(text) { // campaign-ledger.mjs: switch (cmd) { case '<verb>': }
+function jsSwitchCases(text, name) { // campaign-ledger.mjs, steer.mjs: switch (cmd) { case '<verb>': }
   const i = text.indexOf('switch (cmd)')
-  assert.ok(i >= 0, 'campaign-ledger.mjs: `switch (cmd)` dispatch not found')
+  assert.ok(i >= 0, `${name}: \`switch (cmd)\` dispatch not found`)
   return new Set([...text.slice(i).matchAll(/case '([a-z][a-z0-9-]*)':/g)].map(m => m[1]))
 }
 
@@ -82,7 +84,8 @@ function shSubCaseArms(text) { // provision-worktrees.sh: case "$sub" in <verb>)
 
 function dispatchCases() {
   return {
-    'campaign-ledger.mjs': jsSwitchCases(src(MODULES['campaign-ledger.mjs'])),
+    'campaign-ledger.mjs': jsSwitchCases(src(MODULES['campaign-ledger.mjs']), 'campaign-ledger.mjs'),
+    'steer.mjs': jsSwitchCases(src(MODULES['steer.mjs']), 'steer.mjs'),
     'war-memory.mjs': jsVerbsObject(src(MODULES['war-memory.mjs'])),
     'war-config.mjs': new Set(), // flag-based CLI — no verb subcommands (see MODULES note)
     'safe-swap.sh': shCaseArms(src(MODULES['safe-swap.sh'])),
@@ -425,6 +428,8 @@ test('dispatch-case extraction found the real verbs (fail-closed sanity)', () =>
   for (const v of ['query', 'render-index', 'archive', 'lint', 'consolidate', 'migrate']) assert.ok(c['war-memory.mjs'].has(v), `war-memory.mjs missing verb '${v}'`)
   for (const v of ['stage', 'verify', 'commit', 'recover']) assert.ok(c['safe-swap.sh'].has(v), `safe-swap.sh missing subcommand '${v}'`)
   for (const v of ['ensure-exclude', 'land-advance', 'sync-follower', 'resolve-working-branch']) assert.ok(c['provision-worktrees.sh'].has(v), `provision-worktrees.sh missing subcommand '${v}'`)
+  assert.deepEqual([...c['steer.mjs']].sort(), ['answer', 'close', 'init', 'note', 'receipts', 'record', 'status', 'watch'], 'steer.mjs commands')
+  assert.ok(unresolved([{ path: 'FIXTURE', text: 'Run `node "x/steer.mjs" frobnicate`.' }], c).some(b => b.mod === 'steer.mjs'), 'a wrong steer.mjs command must be flagged')
   assert.equal(c['war-config.mjs'].size, 0, 'war-config.mjs is flag-based; it has no verb subcommands')
 })
 
