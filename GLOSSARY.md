@@ -608,10 +608,11 @@ mismatch is the expected steady state, not a regression).
 
 **Integrated-tip gate re-run**:
 The single authoritative gate execution at a phase's final integration tip, dispatched when the phase
-carries intra-phase `deps` between same-repo tasks; per-branch (work-wave) gate results are advisory,
+carries intra-phase `deps` between same-repo tasks, or when the late fix of an operator note merged
+after a task's own gate; per-branch (work-wave) gate results are advisory,
 this one is land-authoritative ([ADR 0024](docs/adr/0024-audit-gate-verdicts-integrated-tip-captured-evidence.md)).
-_Avoid_: treating a per-branch (frozen-base) gate as land-authoritative for a dep-crossing task; expecting
-the extra re-run on a phase with no intra-phase deps (there it is not dispatched — byte-identical to today).
+_Avoid_: treating a per-branch (frozen-base) gate as land-authoritative for a dep-crossing or late-fixed task;
+expecting the extra re-run on a phase with neither reason (there it is not dispatched — byte-identical to today).
 
 **Land-barrier check**:
 The refiner-executed run of a claimed `check:`-tagged End-state condition — once per phase at the
@@ -621,7 +622,7 @@ checks). Each condition tees one artifact to `_refinery/.war/endstate-<phaseId>-
 with the tip SHA it ran at; the gate-audit seats verify from those artifacts — auditors stay
 read-only (ADR 0002), the refiner executes everything.
 _Avoid_: conflating it with the **Integrated-tip gate re-run** (that re-runs the *gate*, and only on a
-phase with intra-phase deps — this executes End-state `check:` commands, on every phase that claims one);
+phase with intra-phase deps or a note's merged late fix — this executes End-state `check:` commands, on every phase that claims one);
 a seat executing a check (seats read artifacts, never run commands).
 
 **`unverified`** (End-state status):
@@ -763,8 +764,8 @@ model must rank at least the ace model (2026-11-05).
 _Avoid_: fix model (it's an optional override, not a standing role).
 
 **Helper**:
-The small read-only agent (`agents/war-helper.md`, tier `agents.helper`) that runs the `audit-pin`
-and `diff-probe` dispatches and the `merge-snapshot`, `pin-snapshot`, `merge-confirm`, `pin-confirm`
+The small read-only agent (`agents/war-helper.md`, tier `agents.helper`) that runs the `audit-pin`,
+`diff-probe` and `notes-read` dispatches and the `merge-snapshot`, `pin-snapshot`, `merge-confirm`, `pin-confirm`
 and `tip-probe` relays: Bash only, confined by its own arm of `validate-auditor-git.sh` (ADR 0057). A word the
 guard cannot pass bare routes that one dispatch to the refiner.
 _Avoid_: fifth role (it is a dispatch tier, never in `ROLES`).
@@ -908,7 +909,8 @@ _Avoid_: filing from this channel; hardening the refusal to a throw (`held:workf
 handoff — the throw would destroy the parked records the refusal protects).
 
 **Ruled / unruled ask**:
-An ask is **unruled** until the operator rules its fork at the Checkpoint; a **ruled** ask carries the
+An ask is **unruled** until the operator rules its fork, through a note while the phase runs or at the
+Checkpoint; a **ruled** ask carries the
 operator's ruling and is minted as an adjudication row (the third producer) in standing-row format.
 Its fully-specified fix **executes in-run** (next-phase decompose injection, or the final phase's
 polish-style dispatch); it files Lead-side with filing parity (`## Evidence artifacts` + dedup against
@@ -1133,9 +1135,10 @@ _Avoid_: repin/reset scripts (never-reset-on-reuse stands); dependency ⇒ phase
 **Clean handoff**:
 The end-state a phase owes the next: a tip whose quality debt is **zero or enumerated and intentional**
 — every finding absorbed (commit-cited), filed (issue + why-not-absorbable), noted (report), or parked
-as an ask (question + fork — ruled at the Checkpoint strike-list gate, never filed unruled) — plus a
+as an ask (question + fork — ruled through a note during the phase or at the Checkpoint strike-list gate,
+never filed unruled) — plus a
 machine-readable `handoff` block (`{ tipSha, polish, absorbed, followUps, asks, notes, endState,
-intentPresent, backstops }`) emitted on `landed`, `held:escalation` and `held:land-failed` only (the
+intentPresent, backstops, operatorNotes }`) emitted on `landed`, `held:escalation` and `held:land-failed` only (the
 engine's emit gate, #2702) for the next phase's decompose. The follow-up filing pass runs on the same
 three decisions (#1597) — a held land forfeits the land, not the filing fidelity; the stamped issues
 ride the handoff and the top-level return's `minorsFiled`.

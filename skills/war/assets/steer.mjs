@@ -194,7 +194,8 @@ export function parkedQuestions (rows, launch) {
       for (const id of label.split(':')) for (const r of tasks.get(id)?.rounds ?? []) if (!r.open && r.returned) r.complete = true
       const fix = /^fix:(.+):r\d+$/.exec(label)
       if (fix) taskOf(fix[1]).fixes++
-      const late = /^late-fix:(.+):r\d+$/.exec(label)
+      // The late fix of a note carries the note id between the origin task and the round.
+      const late = /^late-fix:(.+?)(?::n[0-9a-f]{8})?:r\d+$/.exec(label)
       if (late) lateFixes.push({ at, origin: late[1] })
       if (label.startsWith('terminal:phase-')) terminalAt = Math.min(terminalAt, at)
       return
@@ -473,8 +474,11 @@ function cmdWatch (o) {
   const ended = () => launchOf(loadStatus(run), o.launch).endedAt
   const unreadable = fault => {
     setWatch('unreadable', fault)
-    // An ended launch has no phase that runs on: `receipts` already left its questions to close.
-    if (ended()) return finished()
+    // An ended launch has no phase that runs on. close reads the same journal, so it can miss a question too.
+    if (ended()) {
+      process.stderr.write(`steer: cannot read the journal of this launch (${fault}), so close can miss questions of it\n`)
+      return finished()
+    }
     print(`WARNING: the watcher cannot read the journal (${fault}). The phase runs on. Its questions appear in the close report.`)
     return EXIT.unreadable
   }

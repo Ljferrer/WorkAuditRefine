@@ -59,6 +59,7 @@ import { spawnOpts, validateRoster, widenRoster, resolveWidenSource, resolveGate
 import { extractInterpolations, extractArgsFields, EXEMPT_FIELDS, ptSpanRanges } from './assert-args-complete.mjs'
 import { MANIFEST_PATH_TEMPLATE, MANIFEST_KEYS } from './target-artifacts.mjs'
 import { stripFullLineComments } from './stage-workflow.mjs'
+import { signRow } from './steer.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const auditorMd = readFileSync(join(here, '../../../agents/war-auditor.md'), 'utf8')
@@ -87,7 +88,8 @@ const fileFollowupsMd = readFileSync(join(here, '../references/file-followups.md
 // UNION surface (prompt-surface simplification, adjudication I): Task 5.1 evicted the worker/servitor
 // tier>=2 blocks from the cards into this reference file — every OLD-absent key over the card scans it too.
 const edgesMd = readFileSync(join(here, '../references/worker-servitor-edges.md'), 'utf8')
-const src = readFileSync(join(here, 'workflow-template.js'), 'utf8').replace(/^export const meta/m, 'const meta')
+const runnable = s => s.replace(/^export const meta/m, 'const meta')
+const src = runnable(readFileSync(join(here, 'workflow-template.js'), 'utf8'))
 // #2485 D16: the one trailer-layout sentence, read from its single engine home.
 const TRAILER_BLOCK_RULE = src.match(/^const TRAILER_BLOCK_RULE = '([^']+)'$/m)[1]
 // The dispatch() prompt prefix (plan 2026-11-08-auditor-and-worker-guard-habits T1.6, PIN-6/9/11/23),
@@ -161,6 +163,8 @@ const NEW_SEAT_DEFAULTS = {
   // arm), and the pre-ace probe answers 'no' (so a regressed re-audit keeps today's arms).
   'ace-base-gate': (prompt) => ({ gate_green: true, head_sha: (String(prompt).match(/at the pre-ace tip ([0-9a-f]{7,40})/) || [])[1] }),
   'pre-ace-probe': { exists: 'no', evidence: 'harness default' },
+  // The operator notes read: an empty notes file. A test answers with noteReads(...).
+  'notes-read': { added: 0, lines: [] },
   'audit-pin': prompt => {
     const reported = fixturePinRequest(prompt)
     return reported.length && reported.every(x => typeof x === 'string' && /^[0-9a-f]{7,40}$/.test(x))
@@ -255,7 +259,7 @@ const isHexSha = s => typeof s === 'string' && /^[0-9a-f]{7,40}$/.test(s)
 const fixtureTree = name => createHash('sha1').update('tree:' + name).digest('hex')
 const branchOfPrompt = prompt => (String(prompt).match(/\(branch ([^,)\s]+)/) || [])[1] || null
 const FIXTURE_REF_TIP = 'feed0000'.padEnd(40, '0')
-const NEW_SEAT_KINDS = ['ace-gate', 'ace-base-gate', 'pre-ace-probe', 'pin-transfer', 'diff-probe', 'pin-confirm', 'pin-snapshot', 'target-reconcile', 'merge-confirm', 'merge-snapshot', 'merge-reconcile', 'audit-pin', 'tip-probe', 'ace-revert', 'charge-probe']
+const NEW_SEAT_KINDS = ['ace-gate', 'ace-base-gate', 'pre-ace-probe', 'pin-transfer', 'diff-probe', 'pin-confirm', 'pin-snapshot', 'target-reconcile', 'merge-confirm', 'merge-snapshot', 'merge-reconcile', 'audit-pin', 'tip-probe', 'ace-revert', 'charge-probe', 'notes-read']
 
 // Scripted Git proof for neutral flow fixtures; real Git integrity tests supply their own
 // independent resolver and raw responses. This helper never changes worker/auditor responses.
@@ -2919,6 +2923,48 @@ const lateFixImpl = ({ gaFindings = [GA_MAJOR()], gaVerdict = 'request_changes',
 }
 
 // ===========================================================================
+// OPERATOR NOTES (plan 2026-12-30-steer-a-running-phase, Task 2.1). A note is signed with steer.mjs,
+// the script that writes the real file, and the engine checks it: so the two signature copies are
+// compared on each fixture. noteReads(...batches) answers the notes-read dispatch: read n returns every
+// row of batches 1..n, as the file only grows. A row may also be a string, for a line that is no JSON.
+// STEER_ARGS: t1 owns src/a.js, and t2 (src/b.js) waits for it, so there is one read between the waves
+// and one after the last merge. steerImpl adds `asks` to t1's roster seat.
+// ---------------------------------------------------------------------------
+const NOTE_KEY = 'ab'.repeat(32), NOTE_LAUNCH = '0a1b2c3d'
+const NOTES_FILE = '/abs/repo/.claude/war/runs/run-2026/' + NOTE_LAUNCH + '.notes'
+const noteRow = (n, fields, key = NOTE_KEY) => signRow({ id: 'n0000000' + n, launch: NOTE_LAUNCH, kind: 'change', at: '2026-12-31T00:00:00.000Z', text: 'also trim the name', ...fields }, key)
+const rulingNote = (n, ruling, over = {}) => noteRow(n, { kind: 'ruling', question: 'q0000000' + n, ruling, ask: { task: 't1', question: STEER_ASK().ask.question }, text: 'keep the old name', ...over })
+const noteReads = (...batches) => ({ 'notes-read': (prompt, opts) => {
+  const rows = batches.slice(0, Number(/^notes-read:p\d+-(\d+)/.exec(opts.label)[1])).flat()
+  return { added: rows.length, lines: rows.map(r => typeof r === 'string' ? r : JSON.stringify(r)) }
+} })
+const STEER_ASK = (over = {}) => ({ severity: 'Minor', title: 'two names for one thing', file: 'src/a.js', line: 3, disposition: 'ask', findingClass: 'cosmetic',
+  rationale: 'the module spells the name in two ways', ask: { question: 'Keep the old name or the new name?', fork: ['old', 'new'] }, ...over })
+const STEER_ARGS = (over = {}) => PROVISION_ARGS({ audit: { roster: [{ lens: 'correctness' }] }, notesFile: NOTES_FILE, noteKey: NOTE_KEY,
+  tasks: [LATE_TASK(), LATE_TASK({ id: 't2', issue: 102, title: 'T2', planSlice: 'slice 2', files: ['src/b.js'], deps: ['t1'] })], ...over })
+const SOLO_STEER = (over = {}) => STEER_ARGS({ tasks: [LATE_TASK()], ...over })
+const steerImpl = ({ asks = [], ...late } = {}) => {
+  const base = lateFixImpl({ gaFindings: [], gaVerdict: 'approve', ...late })
+  return (prompt, opts) => {
+    const label = opts.label || ''
+    if (/^audit:t1:/.test(label)) return { seat: label, lens: 'correctness', verdict: 'approve', findings: asks, confidence: 'high' }
+    // The refiner returns the integrated-tip gate only when its prompt asks for it.
+    if (/^evidence:/.test(label)) return { perTask: [], phase_diff_files: [], ...(prompt.includes('Return integratedTipGate = {') ? { integratedTipGate: { gate_output: 'gate ran', tip_sha: '3'.repeat(40), gate_log_path: fixtureGatePath(prompt) } } : {}) }
+    return base(prompt, opts)
+  }
+}
+const receiptOf = (out, n) => out.operatorNotes.find(r => r.id === 'n0000000' + n)
+const labelsOf = calls => calls.map(c => c.opts.label || '')
+// The engine source at WAR_PROMPT_BASE, or null when the variable is not defined. An empty value or a
+// value that names no commit throws, so the End-state check cannot pass without a compare.
+const promptBaseSrc = (ref = process.env.WAR_PROMPT_BASE) => {
+  if (ref === undefined) return null
+  const r = spawnSync('git', ['-C', here, 'show', '--end-of-options', ref + ':skills/war/assets/workflow-template.js'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  assert.ok(ref.trim() && r.status === 0, 'WAR_PROMPT_BASE names no commit with the engine: "' + ref + '" ' + r.stderr)
+  return runnable(r.stdout)
+}
+
+// ===========================================================================
 // FIX-ROUND DOCTRINE (#2097, engine-and-audit-verdict-integrity Task 1.4, D24/PIN-27) — the
 // `## The rules` section of skills/war/references/fix-round-doctrine.md is the canonical body; the
 // enumerated fix-applying builds (FIX_NEEDED, ACE BISECTION SUBSET, ACE RE-ENTRY BATCH, the batch ace
@@ -3637,6 +3683,9 @@ const READER_CENSUS = [
   ['handoff tipSha fallback (lastLandedTip)', /: \(isSha\(lastLandedTip\) \? lastLandedTip : null\)$/, 1],
   // late-defects Task 3.1: a merged late fix (a --ff-only merge, so integration_sha is the late-fix tip) moves the tracker.
   ['lateFixPass: lastLandedTip from a merged late fix', /^\s+if \(isSha\(mr\.integration_sha\)\) lastLandedTip = mr\.integration_sha$/, 1],
+  // Plan 2026-12-30-steer-a-running-phase T2.1 (D16): the sha on the receipt of a joined note (the task's
+  // merge commit) and of a note's late fix (its --ff-only tip). Fixtures: workflow-template.steering-1.
+  ['note receipts: the merge that holds the work of the note', /noteEnds\((j|f)\.(id|noteId), 'applied', .*isSha\(mr\.integration_sha\) \? mr\.integration_sha : undefined\)$/, 2],
   ["auditEvidenceOf's fallback (landedShaByTask)", /const g = auditLog\.find\(e => e && e\.task === t && e\.gateEvidence && typeof e\.gateHeadSha|sha: g \? g\.gateHeadSha : \(landedShaByTask\.get\(t\) \?\? 'unrecorded'\)/, 2],
   // D33 (#2686): the sibling-merge stamp names a merged sibling's landed tip (its merge commit) for
   // the filer to read at; it licenses nothing and moves no record by itself.
@@ -4245,6 +4294,19 @@ export {
   LATE_FIX_ARGS,
   isLateFixWorker,
   lateFixImpl,
+  NOTE_KEY,
+  NOTE_LAUNCH,
+  NOTES_FILE,
+  noteRow,
+  rulingNote,
+  noteReads,
+  STEER_ASK,
+  STEER_ARGS,
+  SOLO_STEER,
+  steerImpl,
+  receiptOf,
+  labelsOf,
+  promptBaseSrc,
   dropDoctrineAt,
   chainRefMd,
   chainRulesSection,

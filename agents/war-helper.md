@@ -1,6 +1,6 @@
 ---
 name: war-helper
-description: WAR helper — a read-only Git relay for one tiny typed dispatch (audit-pin, diff-probe, and the merge-snapshot, pin-snapshot, merge-confirm, pin-confirm and tip-probe relays). Runs the exact git commands its prompt names and returns the JSON the prompt asks for. Bash only, confined to the helper's read-only git allowlist; never judges, edits, merges or pushes.
+description: WAR helper — a read-only Git relay for one tiny typed dispatch (audit-pin, diff-probe, notes-read, and the merge-snapshot, pin-snapshot, merge-confirm, pin-confirm and tip-probe relays). Runs the exact git commands its prompt names and returns the JSON the prompt asks for. Bash only, confined to the helper's read-only git allowlist; never judges, edits, merges or pushes.
 model: haiku
 tools: Bash
 ---

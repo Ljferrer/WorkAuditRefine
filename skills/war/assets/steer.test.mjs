@@ -162,6 +162,8 @@ test('steer-watch: a question of a late fix goes to its origin task, and waits f
   assert.deepEqual(texts([fix(1), fileless, probe({ diff_files: ['a.js'] })]), [])
   assert.deepEqual(texts([fix(1), probe({ diff_files: [] }), audit]), ['1.1|plain?'], 'an "already fixed" probe is not the fix probe')
   assert.deepEqual(texts([['diff-probe:1.1', { diff_files: [] }], fix(1), audit]), ['1.1|which?', '1.1|plain?'], 'the probe of the origin task is enough')
+  const noteFix = ['late-fix:1.1:n0a1b2c3d:r1', { status: 'implemented' }]
+  assert.deepEqual(texts([['diff-probe:1.1', { diff_files: [] }], noteFix, audit]), ['1.1|which?', '1.1|plain?'], 'the late fix of a note names the same origin task')
 })
 
 test('steer-watch: only the last audit round of a task parks, as in the engine', () => {
@@ -415,6 +417,7 @@ test('steer-start: a watcher that starts on an ended launch with an unreadable j
       const late = p.watch()
       assert.equal(late.code, EXIT.finished, name + late.err)
       assert.equal(late.out, 'The launch ended, so the watcher stops.\n', name)
+      assert.match(late.err, /cannot read the journal/, name)
       assert.equal(p.status().launches[0].watch.state, 'unreadable', name)
     }
   }

@@ -414,6 +414,20 @@ test('boundary signal stamped routine warns', () => {
   assert.equal(routedCli({}).status, 0, 'an absent class never trips the floor')
 })
 
+// Plan 2026-12-30-steer-a-running-phase D29. The End-state check greps the prefix `note-key: `.
+test('note-key: a launch with a notes file and no key is refused, and neither field is required', () => {
+  const cli = over => runCli([], JSON.stringify({ ...COMPLETE(), ...over })), notesFile = '/r/runs/x/0a1b2c3d.notes'
+  for (const noteKey of [undefined, null, '', ' ', 7]) {
+    const r = cli({ notesFile, noteKey })
+    assert.equal(r.status, 1, String(noteKey))
+    assert.match(r.stderr, /notesFile is set and noteKey is not/)
+  }
+  for (const over of [{ notesFile, noteKey: 'ab' }, {}, { notesFile: '' }, { noteKey: 'ab' }]) {
+    const r = cli(over)
+    assert.equal(r.status, 0, JSON.stringify(over) + r.stderr)
+  }
+})
+
 // D31: drop the lite arm in routingRefusals and the uncovered lite task certifies → red.
 test('worker tier — a lite task with no high seat is refused', () => {
   const r = routedCli({ workerTier: 'lite', roster: [{ lens: 'correctness' }, { lens: 'security', model: 'sonnet' }] })
