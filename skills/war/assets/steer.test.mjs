@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BARRIER_TOKENS } from './land-decision.mjs'
-import { EXIT, LIMITS, NOTE_KINDS, RECEIPT_ENDINGS, RULINGS, STALE_TIP_PHRASE, STATUS_FILE, dispositionOf, endStateItem, gateAuditRoute, intakeFloor,
+import { AUDIT_RETRY_PASSES, EXIT, LIMITS, NOTE_KINDS, RECEIPT_ENDINGS, RULINGS, STALE_TIP_PHRASE, STATUS_FILE, dispositionOf, endStateItem, gateAuditRoute, intakeFloor,
   noFixText, parkFixless, parkedQuestions, pinMismatch, questionId, readRows, signRow, signedText, sweepParks, terminalParks, verifyRow } from './steer.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -172,6 +172,93 @@ test('steer-watch: only the last audit round of a task parks, as in the engine',
   assert.deepEqual(texts([one, quiet('audit:1.1:correctness:rebut')]), [], 'a rebuttal replaces the round')
   assert.deepEqual(texts([one, ['audit:1.1:correctness:rebut', seat(ask('two?'))], ['audit:1.1:security:opus:rebut', seat(ask('three?'))]]), ['1.1|two?', '1.1|three?'], 'rebuttal seats run side by side')
   assert.deepEqual(texts([one, ['ace:polish:1.1:a1', { status: 'implemented' }], quiet('audit:1.1:correctness')]), ['1.1|one?'], 'an ace re-audit adds to the round before it')
+})
+
+test('steer-watch: a round that still runs, or where no seat returned, replaces nothing', () => {
+  const one = ['audit:1.1:correctness', seat(ask('one?'))], quiet = l => [l, seat()], fix = n => [`fix:1.1:r${n}`, { status: 'implemented' }], kept = ['1.1|one?']
+  const again = 'audit:1.1:correctness', second = 'audit:1.1:security', rebut = again + ':rebut'
+  // The seats of one round start side by side: every `started` row of `pair` comes before its first end row.
+  const pair = (a, b) => ({ pair: [a, b] })
+  const sideBySide = items => {
+    const rows = [{ type: 'launched', inputSha256: 'a'.repeat(64) }]
+    let n = 0
+    for (const item of items) {
+      const ends = []
+      for (const [label, result] of item.pair || [item]) {
+        const agentId = 'a' + n, key = 'v2:' + n++
+        rows.push({ type: 'started', key, agentId, label, phase: 'Audit' })
+        if (result) ends.push(result === 'failed' ? { type: 'failed', key, agentId } : { type: 'result', key, agentId, result, toolsUsed: 3 })
+      }
+      rows.push(...ends)
+    }
+    return parkedQuestions(rows, 'L').map(q => q.task + '|' + q.question)
+  }
+  // A dropped seat: it fails beside a seat that returned, and then the engine runs it alone, `passes` times.
+  const dropped = (passes, last) => [pair(quiet(again), [second, 'failed']), ...Array.from({ length: passes - 1 }, () => [second, 'failed']), ...(last ? [last] : [])]
+  assert.deepEqual(texts([one, [rebut]]), kept, 'a rebuttal that runs')
+  assert.deepEqual(texts([one, fix(1), [again]]), kept, 'a re-audit that runs')
+  assert.deepEqual(sideBySide([one, pair(quiet(rebut), ['audit:1.1:security:opus:rebut'])]), kept, 'one rebuttal seat returned and one runs')
+  assert.deepEqual(sideBySide([one, fix(1), pair(quiet(again), [second])]), kept, 'one re-audit seat returned and one runs')
+  assert.deepEqual(sideBySide([one, fix(1), pair(quiet(again), quiet(second))]), [], 'both re-audit seats returned')
+  assert.deepEqual(texts([one, fix(1), [again, 'failed']]), kept, 'the re-audit seat failed')
+  assert.deepEqual(texts([one, fix(1), [again, 'failed'], [again, 'failed'], [again, 'failed']]), kept, 'no seat of the re-audit ever returned')
+  assert.deepEqual(texts([one, [rebut, 'failed'], [rebut, 'failed'], [rebut, 'failed']]), kept, 'no seat of the rebuttal ever returned')
+  // The engine runs a seat with no result again, so its round is not complete before the last pass.
+  assert.deepEqual(sideBySide([one, fix(1), ...dropped(1)]), kept, 'a dropped seat that the engine runs again')
+  assert.deepEqual(sideBySide([one, fix(1), ...dropped(AUDIT_RETRY_PASSES)]), kept, 'a dropped seat with one pass left')
+  assert.deepEqual(sideBySide([one, fix(1), ...dropped(AUDIT_RETRY_PASSES, [second])]), kept, 'the last pass of a dropped seat runs')
+  assert.deepEqual(sideBySide([one, fix(1), ...dropped(AUDIT_RETRY_PASSES, quiet(second))]), [], 'the dropped seat returned at last')
+  assert.deepEqual(sideBySide([one, fix(1), ...dropped(AUDIT_RETRY_PASSES + 1)]), [], 'the engine gave the seat up')
+  const empty = journal(one, fix(1), [again, 'none'], [again, 'none'], [again, 'none']).map(r => r.result === 'none' ? { ...r, result: null } : r)
+  assert.equal(empty.filter(r => r.type === 'result' && r.result === null).length, 3)
+  assert.deepEqual(parkedQuestions(empty, 'L').map(q => q.question), ['one?'], 'a result row that holds no result is no returned seat')
+  // A complete round stays complete, whatever starts after it.
+  assert.deepEqual(texts([one, fix(1), quiet(again), fix(2), [again]]), [], 'the next re-audit runs')
+  assert.deepEqual(texts([one, fix(1), quiet(again), [rebut]]), [], 'the rebuttal of the re-audit runs')
+  assert.deepEqual(texts([one, fix(1), quiet(again), ['ace:polish:1.1:a1', { status: 'implemented' }], [again]]), [], 'an ace re-audit runs')
+  assert.deepEqual(sideBySide([one, fix(1), quiet(again), ['ace:polish:1.1:a1', { status: 'implemented' }], pair(quiet(again), [second])]), [], 'one seat of an ace re-audit returned and one runs')
+  assert.deepEqual(texts([one, fix(1), [again, seat(ask('two?'))], fix(2), [again]]), ['1.1|two?'], 'the round before the running one is the one that stands')
+  assert.deepEqual(texts([one, fix(1), [again, seat(ask('two?'))]]), ['1.1|two?'], 'a complete re-audit parks its own question only')
+  assert.deepEqual(sideBySide([one, fix(1), pair([again, seat(ask('two?'))], [second])]), ['1.1|one?', '1.1|two?'], 'a question of the running round is listed beside the earlier one')
+  assert.deepEqual(texts([one, ['fix:1.2:r1', { status: 'implemented' }], ['audit:1.2:correctness']]), kept, 'a running re-audit of another task')
+})
+
+test('steer-watch: the retry count of an audit seat is the one in the engine', () => {
+  const loops = [...ENGINE.matchAll(/for \(let retry = 0; retry < (\d+); retry\+\+\) \{\n {4}const dropped = roster\.filter/g)]
+  assert.equal(loops.length, 1, 'the retry loop of the audit round is locatable')
+  assert.equal(Number(loops[0][1]), AUDIT_RETRY_PASSES)
+})
+
+test('steer-watch: a ruling on a shown question is accepted while its re-audit runs, and the question is withdrawn when the re-audit ends without it', t => {
+  // The watcher exits when it shows a new question, so each journal adds one of another task.
+  const p = launched(t), one = ['audit:1.1:correctness', seat(ask('one?'))], redo = ['fix:1.1:r1', { status: 'implemented' }], other = q => ['audit:1.2:security', seat(ask(q))]
+  const see = (...steps) => { writeFileSync(p.journal, lines(journal(...steps))); const r = p.watch(); assert.equal(r.code, EXIT.ok, r.err); return r.out }
+  const first = () => p.status().questions.find(q => q.question === 'one?'), rule = ruling => p.note('ruling', 'do it', '--question', first().id, '--ruling', ruling)
+  assert.match(see(one), /one\?/)
+  assert.doesNotMatch(see(one, redo, ['audit:1.1:correctness'], other('two?')), /one\?/, 'it is not printed twice')
+  assert.equal(first().withdrawnAt, undefined, 'the question stays open while the re-audit runs')
+  const during = rule('fix')
+  assert.equal(during.code, 0, during.err)
+  see(one, redo, ['audit:1.1:correctness', seat()], other('two?'), other('three?'))
+  assert.ok(first().withdrawnAt, 'the re-audit ended without the question')
+  assert.match(rule('drop').err, /not open/)
+  // The ruling that was accepted still gets an ending.
+  const end = p.receipts({ operatorNotes: [], asks: [] })
+  assert.equal(end.code, 0, end.err)
+  assert.match(end.out, new RegExp(`^${during.out.trim()}  ruling  expired  `, 'm'))
+})
+
+test('steer-watch: a ruling on a shown question is accepted while its rebuttal runs', t => {
+  const p = launched(t), one = ['audit:1.1:correctness', seat(ask('one?'))], other = q => ['audit:1.2:security', seat(ask(q))]
+  const see = (...steps) => { writeFileSync(p.journal, lines(journal(...steps))); const r = p.watch(); assert.equal(r.code, EXIT.ok, r.err) }
+  const first = () => p.status().questions.find(q => q.question === 'one?'), rule = () => p.note('ruling', 'do it', '--question', first().id, '--ruling', 'drop')
+  see(one)
+  see(one, ['audit:1.1:correctness:rebut'], other('two?'))
+  assert.equal(first().withdrawnAt, undefined)
+  const during = rule()
+  assert.equal(during.code, 0, during.err)
+  see(one, ['audit:1.1:correctness:rebut', seat()], other('two?'), other('three?'))
+  assert.ok(first().withdrawnAt)
 })
 
 test('steer-watch: a shown question that the engine did not park is withdrawn, and comes back when it is raised again', t => {

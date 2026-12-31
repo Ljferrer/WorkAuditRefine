@@ -162,18 +162,35 @@ const questionRow = (launch, task, seat, f) => {
 
 const PENDING = Symbol('the engine has not run this probe yet')
 const auditTask = label => /^audit:(.+):[^:]+$/.exec(label.replace(/:rebut$/, '').replace(/:opus$/, ''))?.[1]
+// The engine runs an audit seat that gave no result again, this many times (the retry loop of auditRound).
+export const AUDIT_RETRY_PASSES = 2
 // The questions that the engine parks for the audit agents that ended, in journal order, once each.
 // The list can lose a question: in the audit loop of a task the engine keeps the seats of the last
 // round only, so a question that a rebuttal or a re-audit after a fix does not repeat is never parked.
+// A later round replaces the earlier one only when it is complete. Until then the earlier questions
+// stay parked, so a ruling that arrives while the re-audit runs is accepted.
 export function parkedQuestions (rows, launch) {
-  const agents = new Map(), probes = new Map(), gated = new Map(), lateFixes = [], results = [], starts = []
+  const agents = new Map(), probes = new Map(), gated = new Map(), lateFixes = [], results = [], tasks = new Map()
   let phaseDiff = null, observed = new Map(), terminalAt = Infinity
+  const taskOf = id => tasks.get(id) || tasks.set(id, { fixes: 0, rounds: [] }).get(id)
+  // A round is the audit seats of a task between two fixes, and its `:rebut` seats are the round after it.
+  const roundOf = label => {
+    const id = auditTask(label)
+    if (!id) return null
+    const t = taskOf(id), rebut = label.endsWith(':rebut')
+    let round = t.rounds.find(r => r.fixes === t.fixes && r.rebut === rebut)
+    if (!round) t.rounds.push(round = { task: t, fixes: t.fixes, rebut, open: 0, returned: false, complete: false, owed: new Set(), drops: new Map() })
+    return round
+  }
   rows.forEach((row, at) => {
     if (!row) return
     if (row.type === 'started') {
-      const label = String(row.label ?? '')
-      agents.set(row.agentId, { label, at })
-      starts.push({ label, at })
+      const label = String(row.label ?? ''), round = roundOf(label)
+      agents.set(row.agentId, { label, at, round })
+      // The start of a seat that the engine runs again fills the place that its drop kept open.
+      if (round && !round.owed.delete(label)) round.open++
+      const fix = /^fix:(.+):r\d+$/.exec(label)
+      if (fix) taskOf(fix[1]).fixes++
       const late = /^late-fix:(.+):r\d+$/.exec(label)
       if (late) lateFixes.push({ at, origin: late[1] })
       if (label.startsWith('terminal:phase-')) terminalAt = Math.min(terminalAt, at)
@@ -181,7 +198,17 @@ export function parkedQuestions (rows, launch) {
     }
     const agent = agents.get(row.agentId)
     if (!agent || (row.type !== 'result' && row.type !== 'failed')) return
-    const { label } = agent, result = row.type === 'result' && isObj(row.result) ? row.result : null
+    const { label, round } = agent, result = row.type === 'result' && isObj(row.result) ? row.result : null
+    if (round) {
+      const drops = result ? 0 : (round.drops.get(label) || 0) + 1
+      if (result) round.returned = true
+      else round.drops.set(label, drops)
+      // A seat with no result keeps its place open while the engine can still run it again.
+      if (result || drops > AUDIT_RETRY_PASSES) round.open--
+      else round.owed.add(label)
+      // A round stays complete: an ace re-audit that starts later joins it and replaces nothing.
+      if (!round.open && round.returned) round.complete = true
+    }
     if (label.startsWith('diff-probe:')) {
       const id = label.slice('diff-probe:'.length), probe = probeOf(result)
       probes.set(id, [...(probes.get(id) || []), { at, ...probe }])
@@ -190,7 +217,7 @@ export function parkedQuestions (rows, launch) {
     else if (label.startsWith('evidence:')) {
       if (Array.isArray(result.phase_diff_files)) phaseDiff = new Set(result.phase_diff_files.map(relPath))
       observed = new Map((Array.isArray(result.perTask) ? result.perTask : []).filter(isObj).map(t => [t.taskId, t.observedHead]))
-    } else if (/^(gate-)?audit:/.test(label)) results.push({ label, startedAt: agent.at, result })
+    } else if (/^(gate-)?audit:/.test(label)) results.push({ label, startedAt: agent.at, result, round })
   })
   const lastProbe = id => (probes.get(id) || []).at(-1)?.files ?? null
   // A late fix is judged by the probe of its origin task joined with its own probe, which runs after
@@ -205,15 +232,12 @@ export function parkedQuestions (rows, launch) {
     return !mine.length || (mine.length === 1 && mine[0].retry) ? PENDING : mine.at(-1).files
   }
   // A fix alone replaces nothing: when its worker is blocked, the engine parks the round before it.
+  // A round that still runs replaces nothing either, and neither does a round where no seat returned.
   // The re-audits of an ace commit, a floor fix and a late fix each park their own rows.
-  const replaced = (task, label, startedAt) => {
-    const later = starts.filter(s => s.at > startedAt), audits = later.filter(s => auditTask(s.label) === task)
-    const fix = later.find(s => s.label.startsWith(`fix:${task}:r`))
-    return (!label.endsWith(':rebut') && audits.some(s => s.label.endsWith(':rebut'))) || (!!fix && audits.some(s => s.at > fix.at))
-  }
+  const replaced = round => round.task.rounds.some(r => r.complete && (r.fixes > round.fixes || (r.fixes === round.fixes && r.rebut && !round.rebut)))
   const out = new Map()
   const park = q => { if (!out.has(q.id)) out.set(q.id, q) }
-  for (const { label, startedAt, result } of results) {
+  for (const { label, startedAt, result, round: seats } of results) {
     const gate = /^gate-audit:(.+):(execution-evidence|integrated-tip|end-state)$/.exec(label)
     if (gate) {
       const perTask = gate[2] === 'execution-evidence', task = perTask ? gate[1] : gate[1] + '-' + gate[2]
@@ -222,7 +246,7 @@ export function parkedQuestions (rows, launch) {
       continue
     }
     let task = auditTask(label), parks
-    if (!task || replaced(task, label, startedAt)) continue
+    if (!task || replaced(seats)) continue
     const round = /^p.+-latefix-\d+$/.test(task) ? lateFixes.findLast(l => l.at < startedAt) : null
     if (/^p.+-polish$/.test(task)) parks = startedAt > terminalAt ? terminalParks : sweepParks
     else {
