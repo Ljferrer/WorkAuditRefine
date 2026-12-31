@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync,readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -686,6 +686,21 @@ test('run-status: two writers at once lose no row, and no temporary file stays',
   const files = readdirSync(p.runDir)
   assert.deepEqual(files.sort(), [p.init.launch + '.key', p.init.launch + '.notes', STATUS_FILE].sort())
   assert.ok(files.every(f => f.length <= 16), 'the names stay short for Windows')
+})
+
+// A write in place keeps the file and its `ino`. A rename puts another file under the name.
+test('run-status: a note replaces the status file and the notes file whole', { skip: process.platform === 'win32' && 'win32 reports no stable ino, and it refuses a rename under an open reader' }, t => {
+  const p = launched(t)
+  assert.equal(p.note('change', 'first', '--task', '1.2').code, 0)
+  for (const path of [join(p.runDir, STATUS_FILE), p.init.notesFile]) {
+    const before = statSync(path).ino, old = readFileSync(path, 'utf8'), fd = openSync(path, 'r')
+    t.after(() => closeSync(fd))
+    assert.equal(p.note('change', 'next', '--task', '1.2').code, 0)
+    assert.notEqual(readFileSync(path, 'utf8'), old, 'the note changed the file')
+    assert.notEqual(statSync(path).ino, before, `${path} is another file after the write`)
+    assert.equal(fstatSync(fd).ino, before)
+    assert.equal(readFileSync(fd, 'utf8'), old, 'a reader that opened the old file still reads its old text')
+  }
 })
 
 test('run-status: status lists the runs of every worktree and survives a broken file', t => {
