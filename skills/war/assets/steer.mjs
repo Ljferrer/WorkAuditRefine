@@ -162,8 +162,6 @@ const questionRow = (launch, task, seat, f) => {
 
 const PENDING = Symbol('the engine has not run this probe yet')
 const auditTask = label => /^audit:(.+):[^:]+$/.exec(label.replace(/:rebut$/, '').replace(/:opus$/, ''))?.[1]
-// The engine runs an audit seat that gave no result again, this many times (the retry loop of auditRound).
-export const AUDIT_RETRY_PASSES = 2
 // The questions that the engine parks for the audit agents that ended, in journal order, once each.
 // The list can lose a question: in the audit loop of a task the engine keeps the seats of the last
 // round only, so a question that a rebuttal or a re-audit after a fix does not repeat is never parked.
@@ -173,13 +171,13 @@ export function parkedQuestions (rows, launch) {
   const agents = new Map(), probes = new Map(), gated = new Map(), lateFixes = [], results = [], tasks = new Map()
   let phaseDiff = null, observed = new Map(), terminalAt = Infinity
   const taskOf = id => tasks.get(id) || tasks.set(id, { fixes: 0, rounds: [] }).get(id)
-  // A round is the audit seats of a task between two fixes, and its `:rebut` seats are the round after it.
+  // A round is a run of audit seats of a task with no fix and no change to or from `:rebut` seats in it.
   const roundOf = label => {
     const id = auditTask(label)
     if (!id) return null
     const t = taskOf(id), rebut = label.endsWith(':rebut')
-    let round = t.rounds.find(r => r.fixes === t.fixes && r.rebut === rebut)
-    if (!round) t.rounds.push(round = { task: t, fixes: t.fixes, rebut, open: 0, returned: false, complete: false, owed: new Set(), drops: new Map() })
+    let round = t.rounds.at(-1)
+    if (!round || round.fixes !== t.fixes || round.rebut !== rebut) t.rounds.push(round = { task: t, fixes: t.fixes, rebut, open: 0, returned: false, complete: false })
     return round
   }
   rows.forEach((row, at) => {
@@ -187,8 +185,13 @@ export function parkedQuestions (rows, launch) {
     if (row.type === 'started') {
       const label = String(row.label ?? ''), round = roundOf(label)
       agents.set(row.agentId, { label, at, round })
-      // The start of a seat that the engine runs again fills the place that its drop kept open.
-      if (round && !round.owed.delete(label)) round.open++
+      if (round) round.open++
+      // The journal names no roster, and a seat can start after another seat of its round ended. So a
+      // round is complete only when the engine starts another step for its task (a fix, a rebuttal, a
+      // pin or a merge) while a seat has returned and no seat runs. The engine has then read every
+      // seat, the ones that it ran again too. A round stays complete: the re-audit seats of an ace
+      // commit join it and replace nothing.
+      for (const id of label.split(':')) for (const r of tasks.get(id)?.rounds ?? []) if (!r.open && r.returned) r.complete = true
       const fix = /^fix:(.+):r\d+$/.exec(label)
       if (fix) taskOf(fix[1]).fixes++
       const late = /^late-fix:(.+):r\d+$/.exec(label)
@@ -199,16 +202,7 @@ export function parkedQuestions (rows, launch) {
     const agent = agents.get(row.agentId)
     if (!agent || (row.type !== 'result' && row.type !== 'failed')) return
     const { label, round } = agent, result = row.type === 'result' && isObj(row.result) ? row.result : null
-    if (round) {
-      const drops = result ? 0 : (round.drops.get(label) || 0) + 1
-      if (result) round.returned = true
-      else round.drops.set(label, drops)
-      // A seat with no result keeps its place open while the engine can still run it again.
-      if (result || drops > AUDIT_RETRY_PASSES) round.open--
-      else round.owed.add(label)
-      // A round stays complete: an ace re-audit that starts later joins it and replaces nothing.
-      if (!round.open && round.returned) round.complete = true
-    }
+    if (round) { round.open--; if (result) round.returned = true }
     if (label.startsWith('diff-probe:')) {
       const id = label.slice('diff-probe:'.length), probe = probeOf(result)
       probes.set(id, [...(probes.get(id) || []), { at, ...probe }])
@@ -234,7 +228,7 @@ export function parkedQuestions (rows, launch) {
   // A fix alone replaces nothing: when its worker is blocked, the engine parks the round before it.
   // A round that still runs replaces nothing either, and neither does a round where no seat returned.
   // The re-audits of an ace commit, a floor fix and a late fix each park their own rows.
-  const replaced = round => round.task.rounds.some(r => r.complete && (r.fixes > round.fixes || (r.fixes === round.fixes && r.rebut && !round.rebut)))
+  const replaced = round => round.task.rounds.slice(round.task.rounds.indexOf(round) + 1).some(r => r.complete && (r.fixes > round.fixes || (r.rebut && !round.rebut)))
   const out = new Map()
   const park = q => { if (!out.has(q.id)) out.set(q.id, q) }
   for (const { label, startedAt, result, round: seats } of results) {

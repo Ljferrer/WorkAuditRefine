@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BARRIER_TOKENS } from './land-decision.mjs'
-import { AUDIT_RETRY_PASSES, EXIT, LIMITS, NOTE_KINDS, RECEIPT_ENDINGS, RULINGS, STALE_TIP_PHRASE, STATUS_FILE, dispositionOf, endStateItem, gateAuditRoute, intakeFloor,
+import { EXIT, LIMITS, NOTE_KINDS, RECEIPT_ENDINGS, RULINGS, STALE_TIP_PHRASE, STATUS_FILE, dispositionOf, endStateItem, gateAuditRoute, intakeFloor,
   noFixText, parkFixless, parkedQuestions, pinMismatch, questionId, readRows, signRow, signedText, sweepParks, terminalParks, verifyRow } from './steer.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -59,6 +59,7 @@ const lines = rows => rows.map(r => JSON.stringify(r) + '\n').join('')
 const seat = (...findings) => ({ seat: 's', lens: 'correctness', audit_sha: 'abcdef1', verdict: 'approve', findings, confidence: 'high' })
 const ask = (question, over = {}) => ({ severity: 'Minor', title: 'a title', file: 'a.js', line: 3, rationale: 'because', disposition: 'ask', ask: { question, fork: ['yes', 'no'] }, ...over })
 const behavior = over => ({ severity: 'Nit', title: 'wrong at run time', disposition: 'note', findingClass: 'behavior', ...over })
+const PIN = ['audit-pin:1.1', { head_sha: 'a'.repeat(40), pins: [] }]
 const texts = steps => parkedQuestions(journal(...steps), 'L').map(q => q.task + '|' + q.question)
 
 // ---- steer-watch ----
@@ -164,19 +165,23 @@ test('steer-watch: a question of a late fix goes to its origin task, and waits f
 })
 
 test('steer-watch: only the last audit round of a task parks, as in the engine', () => {
+  // PIN is the step that the engine runs for a task when it has read every seat of an audit round.
   const one = ['audit:1.1:correctness', seat(ask('one?'))], quiet = l => [l, seat()], fix = r => ['fix:1.1:r1', r]
-  assert.deepEqual(texts([one, fix({ status: 'implemented' }), quiet('audit:1.1:correctness')]), [], 'not repeated after the fix')
-  assert.deepEqual(texts([one, fix({ status: 'implemented' }), one]), ['1.1|one?'], 'repeated after the fix')
-  assert.deepEqual(texts([one, fix({ status: 'blocked' })]), ['1.1|one?'], 'a blocked fix worker leaves the last round standing')
-  assert.deepEqual(texts([one, ['fix:1.2:r1', { status: 'implemented' }], quiet('audit:1.2:correctness'), quiet('audit:1.2:correctness:rebut')]), ['1.1|one?'], 'another task changes nothing')
-  assert.deepEqual(texts([one, quiet('audit:1.1:correctness:rebut')]), [], 'a rebuttal replaces the round')
-  assert.deepEqual(texts([one, ['audit:1.1:correctness:rebut', seat(ask('two?'))], ['audit:1.1:security:opus:rebut', seat(ask('three?'))]]), ['1.1|two?', '1.1|three?'], 'rebuttal seats run side by side')
-  assert.deepEqual(texts([one, ['ace:polish:1.1:a1', { status: 'implemented' }], quiet('audit:1.1:correctness')]), ['1.1|one?'], 'an ace re-audit adds to the round before it')
+  assert.deepEqual(texts([one, PIN, fix({ status: 'implemented' }), quiet('audit:1.1:correctness'), PIN]), [], 'not repeated after the fix')
+  assert.deepEqual(texts([one, PIN, fix({ status: 'implemented' }), one, PIN]), ['1.1|one?'], 'repeated after the fix')
+  assert.deepEqual(texts([one, PIN, fix({ status: 'blocked' })]), ['1.1|one?'], 'a blocked fix worker leaves the last round standing')
+  assert.deepEqual(texts([one, PIN, ['fix:1.2:r1', { status: 'implemented' }], quiet('audit:1.2:correctness'), ['audit-pin:1.2', {}], quiet('audit:1.2:correctness:rebut'), ['audit-pin:1.2', {}]]), ['1.1|one?'], 'another task changes nothing')
+  assert.deepEqual(texts([one, PIN, quiet('audit:1.1:correctness:rebut'), PIN]), [], 'a rebuttal replaces the round')
+  assert.deepEqual(texts([one, PIN, ['audit:1.1:correctness:rebut', seat(ask('two?'))], ['audit:1.1:security:opus:rebut', seat(ask('three?'))], PIN]), ['1.1|two?', '1.1|three?'], 'rebuttal seats run side by side')
+  assert.deepEqual(texts([one, PIN, ['ace:polish:1.1:a1', { status: 'implemented' }], quiet('audit:1.1:correctness'), PIN]), ['1.1|one?'], 'an ace re-audit adds to the round before it')
+  const rebuttal = ['audit:1.1:correctness:rebut', seat(ask('two?'))], ace = ['ace:polish:1.1:a1', { status: 'implemented' }]
+  assert.deepEqual(texts([one, PIN, rebuttal, PIN, ace, ['audit:1.1:correctness', seat(ask('three?'))], PIN]), ['1.1|two?', '1.1|three?'], 'an ace re-audit after a rebuttal parks its own rows beside it')
+  assert.deepEqual(texts([one, PIN, rebuttal, PIN, ace, quiet('audit:1.1:correctness'), PIN, quiet('audit:1.1:correctness:rebut'), PIN]), ['1.1|two?'], 'a second rebuttal of one fix round does not replace the one before it')
 })
 
-test('steer-watch: a round that still runs, or where no seat returned, replaces nothing', () => {
+test('steer-watch: an audit round replaces nothing before the engine has read it', () => {
   const one = ['audit:1.1:correctness', seat(ask('one?'))], quiet = l => [l, seat()], fix = n => [`fix:1.1:r${n}`, { status: 'implemented' }], kept = ['1.1|one?']
-  const again = 'audit:1.1:correctness', second = 'audit:1.1:security', rebut = again + ':rebut'
+  const again = 'audit:1.1:correctness', second = 'audit:1.1:security', rebut = again + ':rebut', ace = ['ace:polish:1.1:a1', { status: 'implemented' }]
   // The seats of one round start side by side: every `started` row of `pair` comes before its first end row.
   const pair = (a, b) => ({ pair: [a, b] })
   const sideBySide = items => {
@@ -193,53 +198,59 @@ test('steer-watch: a round that still runs, or where no seat returned, replaces 
     }
     return parkedQuestions(rows, 'L').map(q => q.task + '|' + q.question)
   }
-  // A dropped seat: it fails beside a seat that returned, and then the engine runs it alone, `passes` times.
-  const dropped = (passes, last) => [pair(quiet(again), [second, 'failed']), ...Array.from({ length: passes - 1 }, () => [second, 'failed']), ...(last ? [last] : [])]
-  assert.deepEqual(texts([one, [rebut]]), kept, 'a rebuttal that runs')
-  assert.deepEqual(texts([one, fix(1), [again]]), kept, 'a re-audit that runs')
-  assert.deepEqual(sideBySide([one, pair(quiet(rebut), ['audit:1.1:security:opus:rebut'])]), kept, 'one rebuttal seat returned and one runs')
-  assert.deepEqual(sideBySide([one, fix(1), pair(quiet(again), [second])]), kept, 'one re-audit seat returned and one runs')
-  assert.deepEqual(sideBySide([one, fix(1), pair(quiet(again), quiet(second))]), [], 'both re-audit seats returned')
-  assert.deepEqual(texts([one, fix(1), [again, 'failed']]), kept, 'the re-audit seat failed')
-  assert.deepEqual(texts([one, fix(1), [again, 'failed'], [again, 'failed'], [again, 'failed']]), kept, 'no seat of the re-audit ever returned')
-  assert.deepEqual(texts([one, [rebut, 'failed'], [rebut, 'failed'], [rebut, 'failed']]), kept, 'no seat of the rebuttal ever returned')
-  // The engine runs a seat with no result again, so its round is not complete before the last pass.
-  assert.deepEqual(sideBySide([one, fix(1), ...dropped(1)]), kept, 'a dropped seat that the engine runs again')
-  assert.deepEqual(sideBySide([one, fix(1), ...dropped(AUDIT_RETRY_PASSES)]), kept, 'a dropped seat with one pass left')
-  assert.deepEqual(sideBySide([one, fix(1), ...dropped(AUDIT_RETRY_PASSES, [second])]), kept, 'the last pass of a dropped seat runs')
-  assert.deepEqual(sideBySide([one, fix(1), ...dropped(AUDIT_RETRY_PASSES, quiet(second))]), [], 'the dropped seat returned at last')
-  assert.deepEqual(sideBySide([one, fix(1), ...dropped(AUDIT_RETRY_PASSES + 1)]), [], 'the engine gave the seat up')
-  const empty = journal(one, fix(1), [again, 'none'], [again, 'none'], [again, 'none']).map(r => r.result === 'none' ? { ...r, result: null } : r)
-  assert.equal(empty.filter(r => r.type === 'result' && r.result === null).length, 3)
+  // A round that still runs.
+  assert.deepEqual(texts([one, PIN, [rebut]]), kept, 'a rebuttal that runs')
+  assert.deepEqual(texts([one, PIN, fix(1), [again]]), kept, 'a re-audit that runs')
+  assert.deepEqual(sideBySide([one, PIN, pair(quiet(rebut), ['audit:1.1:security:opus:rebut'])]), kept, 'one rebuttal seat returned and one runs')
+  assert.deepEqual(sideBySide([one, PIN, fix(1), pair(quiet(again), [second])]), kept, 'one re-audit seat returned and one runs')
+  assert.deepEqual(sideBySide([one, PIN, fix(1), [second], quiet(again), PIN]), kept, 'a step for the task starts while a seat runs')
+  assert.deepEqual(sideBySide([one, PIN, fix(1), pair([again, seat(ask('two?'))], [second])]), ['1.1|one?', '1.1|two?'], 'a question of the running round is listed beside the earlier one')
+  // A round whose seats ended, before the engine starts its next step for the task. The dispatch limit can
+  // delay the start of a seat until another seat of its round ended, and the engine runs a dropped seat again.
+  assert.deepEqual(texts([one, PIN, fix(1), quiet(again)]), kept, 'every started seat ended')
+  assert.deepEqual(texts([one, PIN, fix(1), quiet(again), ['audit-pin:1.2', {}], ['fix:1.2:r1', { status: 'implemented' }]]), kept, 'a step for another task is no sign')
+  const late = [one, PIN, fix(1), quiet(again), [second, seat(ask('one?'))], PIN], lateRows = journal(...late)
+  assert.deepEqual(texts(late), kept, 'a seat that starts late repeats the question')
+  for (let n = 3; n <= lateRows.length; n++) assert.deepEqual(parkedQuestions(lateRows.slice(0, n), 'L').map(q => q.question), ['one?'], `the question never leaves the list (row ${n})`)
+  assert.deepEqual(sideBySide([one, PIN, fix(1), pair(quiet(again), [second, 'failed']), [second, 'failed'], [second]]), kept, 'the engine runs a dropped seat again')
+  assert.deepEqual(sideBySide([one, PIN, fix(1), pair(quiet(again), [second, 'failed']), [second, 'failed'], [second, 'failed'], PIN]), [], 'the engine gave a dropped seat up')
+  // A round where no seat returned.
+  assert.deepEqual(texts([one, PIN, fix(1), [again, 'failed'], PIN]), kept, 'the re-audit seat failed')
+  assert.deepEqual(texts([one, PIN, [rebut, 'failed'], PIN]), kept, 'the rebuttal seat failed')
+  const empty = journal(one, PIN, fix(1), [again, 'none'], PIN).map(r => r.result === 'none' ? { ...r, result: null } : r)
+  assert.equal(empty.filter(r => r.type === 'result' && r.result === null).length, 1)
   assert.deepEqual(parkedQuestions(empty, 'L').map(q => q.question), ['one?'], 'a result row that holds no result is no returned seat')
+  // Each next step of the engine for the task is the sign, at its start.
+  for (const next of [PIN, ['fix:1.1:r2'], [rebut], ['merge:1.1'], ['ace:polish:1.1:a1'], ['pin-transfer:1.1']]) assert.deepEqual(texts([one, PIN, fix(1), quiet(again), next]), [], next[0])
   // A complete round stays complete, whatever starts after it.
-  assert.deepEqual(texts([one, fix(1), quiet(again), fix(2), [again]]), [], 'the next re-audit runs')
-  assert.deepEqual(texts([one, fix(1), quiet(again), [rebut]]), [], 'the rebuttal of the re-audit runs')
-  assert.deepEqual(texts([one, fix(1), quiet(again), ['ace:polish:1.1:a1', { status: 'implemented' }], [again]]), [], 'an ace re-audit runs')
-  assert.deepEqual(sideBySide([one, fix(1), quiet(again), ['ace:polish:1.1:a1', { status: 'implemented' }], pair(quiet(again), [second])]), [], 'one seat of an ace re-audit returned and one runs')
-  assert.deepEqual(texts([one, fix(1), [again, seat(ask('two?'))], fix(2), [again]]), ['1.1|two?'], 'the round before the running one is the one that stands')
-  assert.deepEqual(texts([one, fix(1), [again, seat(ask('two?'))]]), ['1.1|two?'], 'a complete re-audit parks its own question only')
-  assert.deepEqual(sideBySide([one, fix(1), pair([again, seat(ask('two?'))], [second])]), ['1.1|one?', '1.1|two?'], 'a question of the running round is listed beside the earlier one')
-  assert.deepEqual(texts([one, ['fix:1.2:r1', { status: 'implemented' }], ['audit:1.2:correctness']]), kept, 'a running re-audit of another task')
+  assert.deepEqual(texts([one, PIN, fix(1), quiet(again), PIN, fix(2), [again]]), [], 'the next re-audit runs')
+  assert.deepEqual(sideBySide([one, PIN, fix(1), quiet(again), PIN, ace, pair(quiet(again), [second])]), [], 'one seat of an ace re-audit returned and one runs')
+  assert.deepEqual(texts([one, PIN, fix(1), quiet(again), PIN, ace, [again], ['diff-probe:1.1', { diff_files: ['a.js'] }]]), [], 'a step for the task starts while an ace re-audit runs')
+  assert.deepEqual(texts([one, PIN, fix(1), [again, seat(ask('two?'))], PIN, fix(2), [again]]), ['1.1|two?'], 'the round before the running one is the one that stands')
+  assert.deepEqual(texts([one, PIN, ['fix:1.2:r1', { status: 'implemented' }], ['audit:1.2:correctness']]), kept, 'a running re-audit of another task')
 })
 
-test('steer-watch: the retry count of an audit seat is the one in the engine', () => {
-  const loops = [...ENGINE.matchAll(/for \(let retry = 0; retry < (\d+); retry\+\+\) \{\n {4}const dropped = roster\.filter/g)]
-  assert.equal(loops.length, 1, 'the retry loop of the audit round is locatable')
-  assert.equal(Number(loops[0][1]), AUDIT_RETRY_PASSES)
+test('steer-watch: the engine starts the audit pin of a task after it has read every seat of the round', () => {
+  // The round rule reads this order from the journal: the seats, the retry passes, then the pin step.
+  const round = slice('let results = await parallel(roster.map(seat => () => runSeat(seat)))', "label: 'audit-pin:' + task.id,")
+  const order = ['await parallel(roster.map(', 'const retried = await parallel(dropped.map(', 'resolved = await dispatchSite(', "label: 'audit-pin:' + task.id,"].map(s => round.indexOf(s))
+  assert.ok(order.every(i => i >= 0), 'each step is in the audit round: ' + order)
+  assert.deepEqual(order, [...order].sort((a, b) => a - b))
 })
 
-test('steer-watch: a ruling on a shown question is accepted while its re-audit runs, and the question is withdrawn when the re-audit ends without it', t => {
+test('steer-watch: a ruling on a shown question is accepted while its re-audit runs, and the question is withdrawn when the engine has read the re-audit without it', t => {
   // The watcher exits when it shows a new question, so each journal adds one of another task.
   const p = launched(t), one = ['audit:1.1:correctness', seat(ask('one?'))], redo = ['fix:1.1:r1', { status: 'implemented' }], other = q => ['audit:1.2:security', seat(ask(q))]
   const see = (...steps) => { writeFileSync(p.journal, lines(journal(...steps))); const r = p.watch(); assert.equal(r.code, EXIT.ok, r.err); return r.out }
   const first = () => p.status().questions.find(q => q.question === 'one?'), rule = ruling => p.note('ruling', 'do it', '--question', first().id, '--ruling', ruling)
-  assert.match(see(one), /one\?/)
-  assert.doesNotMatch(see(one, redo, ['audit:1.1:correctness'], other('two?')), /one\?/, 'it is not printed twice')
+  assert.match(see(one, PIN), /one\?/)
+  assert.doesNotMatch(see(one, PIN, redo, ['audit:1.1:correctness'], other('two?')), /one\?/, 'it is not printed twice')
   assert.equal(first().withdrawnAt, undefined, 'the question stays open while the re-audit runs')
   const during = rule('fix')
   assert.equal(during.code, 0, during.err)
-  see(one, redo, ['audit:1.1:correctness', seat()], other('two?'), other('three?'))
+  see(one, PIN, redo, ['audit:1.1:correctness', seat()], other('two?'), other('three?'))
+  assert.equal(first().withdrawnAt, undefined, 'the seat ended, and the engine has not read the round yet')
+  see(one, PIN, redo, ['audit:1.1:correctness', seat()], PIN, other('two?'), other('three?'), other('four?'))
   assert.ok(first().withdrawnAt, 'the re-audit ended without the question')
   assert.match(rule('drop').err, /not open/)
   // The ruling that was accepted still gets an ending.
@@ -252,12 +263,12 @@ test('steer-watch: a ruling on a shown question is accepted while its rebuttal r
   const p = launched(t), one = ['audit:1.1:correctness', seat(ask('one?'))], other = q => ['audit:1.2:security', seat(ask(q))]
   const see = (...steps) => { writeFileSync(p.journal, lines(journal(...steps))); const r = p.watch(); assert.equal(r.code, EXIT.ok, r.err) }
   const first = () => p.status().questions.find(q => q.question === 'one?'), rule = () => p.note('ruling', 'do it', '--question', first().id, '--ruling', 'drop')
-  see(one)
-  see(one, ['audit:1.1:correctness:rebut'], other('two?'))
+  see(one, PIN)
+  see(one, PIN, ['audit:1.1:correctness:rebut'], other('two?'))
   assert.equal(first().withdrawnAt, undefined)
   const during = rule()
   assert.equal(during.code, 0, during.err)
-  see(one, ['audit:1.1:correctness:rebut', seat()], other('two?'), other('three?'))
+  see(one, PIN, ['audit:1.1:correctness:rebut', seat()], PIN, other('two?'), other('three?'))
   assert.ok(first().withdrawnAt)
 })
 
@@ -265,11 +276,11 @@ test('steer-watch: a shown question that the engine did not park is withdrawn, a
   const p = launched(t), one = ['audit:1.1:correctness', seat(ask('one?'))], other = q => ['audit:1.2:security', seat(ask(q))], redo = ['fix:1.1:r1', { status: 'implemented' }]
   const see = (...steps) => { writeFileSync(p.journal, lines(journal(...steps))); const r = p.watch(); assert.equal(r.code, EXIT.ok, r.err); return r.out }
   const first = () => p.status().questions.find(q => q.question === 'one?'), rule = () => p.note('ruling', 'do it', '--question', first().id, '--ruling', 'fix')
-  see(one)
-  see(one, redo, ['audit:1.1:correctness', seat()], other('two?'))
+  see(one, PIN)
+  see(one, PIN, redo, ['audit:1.1:correctness', seat()], PIN, other('two?'))
   assert.ok(first().withdrawnAt)
   assert.match(rule().err, /not open/)
-  assert.doesNotMatch(see(one, redo, one, other('two?'), other('three?')), /one\?/, 'it is not printed twice')
+  assert.doesNotMatch(see(one, PIN, redo, one, PIN, other('two?'), other('three?')), /one\?/, 'it is not printed twice')
   assert.equal(first().withdrawnAt, undefined)
   assert.equal(rule().code, 0)
   // The asks of the phase return decide at the end.
