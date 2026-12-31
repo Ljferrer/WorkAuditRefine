@@ -394,8 +394,9 @@ const flat = s => String(s).replace(/\s+/g, ' ').trim()
 
 // ---- Commands ------------------------------------------------------------------------------------
 const print = text => writeSync(1, text + '\n')
-// Agent text goes to a terminal: drop every control character but the newline.
-const clean = v => String(v).replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, ' ')
+// Agent text goes to a terminal: drop every control character but the newline, and indent each
+// continuation line, so no agent text looks like a line of this script.
+const clean = v => String(v).replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, ' ').replace(/\n/g, '\n    ')
 const need = (o, ...keys) => { for (const k of keys) if (blank(o[k])) usage(`--${k} is required`) }
 
 function cmdInit (o) {
