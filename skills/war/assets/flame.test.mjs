@@ -70,9 +70,10 @@ function profile(r) {
     ],
     startTime: 1000,
     endTime: 101000,
-    // Each sample lasts until the next one. The last one lasts until endTime.
-    samples: [2, 5, 7, 8, 9],
-    timeDeltas: [0, 40000, 10000, 20000, 25000],
+    // In time order, each sample lasts until the next one. The last one lasts until endTime.
+    // The negative delta puts sample 7 before sample 5 in the file, but after it in time.
+    samples: [2, 7, 5, 8, 9],
+    timeDeltas: [0, 50000, -10000, 30000, 25000],
   }
 }
 
@@ -126,6 +127,18 @@ test('flame-fold: a folded file is read as it is, and its own output gives the s
   assert.equal(rowOf(lines, '(child process)').ms, 7.5)
   assert.ok(!lines.join('\n').includes('json/decoder.py'), 'a path that the repository does not hold is no repository row')
   assert.deepEqual(ranked(r, path.join(r.out, 'stacks.folded')), lines)
+})
+
+test('flame-fold: a repository file named subprocess.py is not a child process', (t) => {
+  const r = repo(t)
+  file(r, 'src/subprocess.py', '')
+  const own = ranked(r, file(r, 'own.folded', 'f (src/subprocess.py:1) 5\n'))
+  assert.equal(rowOf(own, 'src/subprocess.py:1').ms, 5)
+  assert.equal(rowOf(own, '(child process)').ms, 0)
+  // The Python library file still counts when a repository file of the same name calls it.
+  const both = ranked(r, file(r, 'both.folded', 'f (src/subprocess.py:1) 5\nf (src/subprocess.py:1);wait (/usr/lib/python3/subprocess.py:9) 3\n'))
+  assert.equal(rowOf(both, 'src/subprocess.py:1').ms, 8)
+  assert.equal(rowOf(both, '(child process)').ms, 3)
 })
 
 test('flame-fold: the coverage line says so when the run reached no changed file', (t) => {

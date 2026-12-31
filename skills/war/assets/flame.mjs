@@ -109,7 +109,8 @@ function rank(stacks) {
       seen.add(f.text)
       add(f.text, f.name, NOTES[f.text] ?? f.where, ms, f.text === leaf.text ? ms : 0)
     }
-    if (frames.some((f) => CHILD_FRAME.test(f.text))) add(CHILD, CHILD, NOTES[CHILD], ms, ms)
+    // A repository file can also have the name subprocess.py.
+    if (frames.some((f) => !f.file && CHILD_FRAME.test(f.text))) add(CHILD, CHILD, NOTES[CHILD], ms, ms)
     else if (frames.some((f) => f.outside) && !frames.some((f) => f.file)) add(OUTSIDE, OUTSIDE, NOTES[OUTSIDE], ms, ms)
   }
   return [...rows.values()].sort((a, b) => b.ms - a.ms || (a.name < b.name ? -1 : 1))
