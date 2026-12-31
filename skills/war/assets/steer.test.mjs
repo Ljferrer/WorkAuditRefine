@@ -126,7 +126,7 @@ test('steer-watch: a roster seat is judged with the diff probe of its task, and 
   assert.deepEqual(texts([['diff-probe:1.1', { diff_files: ['a.js'] }], ['audit:1.1:correctness', seat(tradeOff)]]), ['1.1|which?'])
   assert.deepEqual(texts([['diff-probe:1.1', 'failed'], ['audit:1.1:correctness', seat(tradeOff)]]), [], 'no probe: the row stays a follow-up')
   assert.deepEqual(texts([['diff-probe:1.1', { diff_files: [], detail: 'a.js' }], ['diff-probe:1.1', { diff_files: ['a.js'] }], ['audit:1.1:correctness', seat(tradeOff)]]), ['1.1|which?'], 'the second probe reply counts')
-  assert.deepEqual(texts([['audit:1.1:correctness:opus', seat(ask('one?'))], ['audit:1.1:security:rebut', seat(ask('two?'), behavior({}))]]), ['1.1|one?', '1.1|two?', '1.1|wrong at run time'])
+  assert.deepEqual(texts([['audit:1.1:correctness:opus', seat(ask('one?'))], ['audit:1.1:security', seat(ask('two?'), behavior({}))]]), ['1.1|one?', '1.1|two?', '1.1|wrong at run time'])
   assert.deepEqual(texts([['audit:1.1:correctness', seat(ask('x?', { severity: 'Major' }), null, 'text', { severity: 'Nit' }, behavior({ findingClass: 'odd' }))]]), [], 'a blocker, a broken row, an empty row and an unknown class park nothing')
   assert.deepEqual(texts([['pre-ace-probe:1.1:1', seat(ask('x?'))], ['work:1.1', seat(ask('x?'))]]), [], 'only audit seats raise questions')
 })
@@ -161,6 +161,33 @@ test('steer-watch: a question of a late fix goes to its origin task, and waits f
   assert.deepEqual(texts([fix(1), fileless, probe({ diff_files: ['a.js'] })]), [])
   assert.deepEqual(texts([fix(1), probe({ diff_files: [] }), audit]), ['1.1|plain?'], 'an "already fixed" probe is not the fix probe')
   assert.deepEqual(texts([['diff-probe:1.1', { diff_files: [] }], fix(1), audit]), ['1.1|which?', '1.1|plain?'], 'the probe of the origin task is enough')
+})
+
+test('steer-watch: only the last audit round of a task parks, as in the engine', () => {
+  const one = ['audit:1.1:correctness', seat(ask('one?'))], quiet = l => [l, seat()], fix = r => ['fix:1.1:r1', r]
+  assert.deepEqual(texts([one, fix({ status: 'implemented' }), quiet('audit:1.1:correctness')]), [], 'not repeated after the fix')
+  assert.deepEqual(texts([one, fix({ status: 'implemented' }), one]), ['1.1|one?'], 'repeated after the fix')
+  assert.deepEqual(texts([one, fix({ status: 'blocked' })]), ['1.1|one?'], 'a blocked fix worker leaves the last round standing')
+  assert.deepEqual(texts([one, ['fix:1.2:r1', { status: 'implemented' }], quiet('audit:1.2:correctness'), quiet('audit:1.2:correctness:rebut')]), ['1.1|one?'], 'another task changes nothing')
+  assert.deepEqual(texts([one, quiet('audit:1.1:correctness:rebut')]), [], 'a rebuttal replaces the round')
+  assert.deepEqual(texts([one, ['audit:1.1:correctness:rebut', seat(ask('two?'))], ['audit:1.1:security:opus:rebut', seat(ask('three?'))]]), ['1.1|two?', '1.1|three?'], 'rebuttal seats run side by side')
+  assert.deepEqual(texts([one, ['ace:polish:1.1:a1', { status: 'implemented' }], quiet('audit:1.1:correctness')]), ['1.1|one?'], 'an ace re-audit adds to the round before it')
+})
+
+test('steer-watch: a shown question that the engine did not park is withdrawn, and comes back when it is raised again', t => {
+  const p = launched(t), one = ['audit:1.1:correctness', seat(ask('one?'))], other = q => ['audit:1.2:security', seat(ask(q))], redo = ['fix:1.1:r1', { status: 'implemented' }]
+  const see = (...steps) => { writeFileSync(p.journal, lines(journal(...steps))); const r = p.watch(); assert.equal(r.code, EXIT.ok, r.err); return r.out }
+  const first = () => p.status().questions.find(q => q.question === 'one?'), rule = () => p.note('ruling', 'do it', '--question', first().id, '--ruling', 'fix')
+  see(one)
+  see(one, redo, ['audit:1.1:correctness', seat()], other('two?'))
+  assert.ok(first().withdrawnAt)
+  assert.match(rule().err, /not open/)
+  assert.doesNotMatch(see(one, redo, one, other('two?'), other('three?')), /one\?/, 'it is not printed twice')
+  assert.equal(first().withdrawnAt, undefined)
+  assert.equal(rule().code, 0)
+  // The asks of the phase return decide at the end.
+  assert.equal(p.receipts({ operatorNotes: [], asks: [{ task: '1.1', question: 'one?', fork: [] }, { task: '1.2', question: 'two?', fork: [] }] }).code, 0)
+  assert.deepEqual(p.status().questions.map(q => [q.question, !!q.withdrawnAt]), [['one?', false], ['two?', false], ['three?', true]])
 })
 
 test('steer-watch: the watcher prints each parked question once, records it and exits', t => {
@@ -237,13 +264,19 @@ test('steer-start: the close report lists each question that was not shown', t =
   assert.equal(p.watch().code, EXIT.unreadable)
   const conflict = { task: '1.1', seat: 's', question: 'who is right?', fork: ['a', 'b'], finding: { severity: 'Major', file: 'a.js', seatConflict: { blocking: {} } } }
   assert.equal(p.receipts({ operatorNotes: [], asks: [conflict], handoff: { asks: [{ task: '1.1', question: 'who is right?', fork: ['a', 'b'] }] } }).code, 0)
-  // The journal can hold a question that the return lost.
-  writeFileSync(p.journal, lines(journal(['audit:1.1:correctness', seat(ask('only in the journal?'))])))
   const r = p.close()
   assert.equal(r.code, 0, r.out)
   assert.match(r.out, /not shown q\w{8}: who is right\?/)
-  assert.deepEqual(p.status().closeReports[0].notShown.map(q => q.question), ['who is right?', 'only in the journal?'])
+  assert.deepEqual(p.status().closeReports[0].notShown.map(q => q.question), ['who is right?'])
   assert.equal(p.status().questions[0].conflict, true)
+})
+
+test('steer-start: close reads the journal of a launch that returned nothing', t => {
+  const p = launched(t)
+  assert.equal(p.watch().code, EXIT.unreadable)
+  writeFileSync(p.journal, lines(journal(['audit:1.1:correctness', seat(ask('only in the journal?'))])))
+  ok(p.dir, 'receipts', ...p.at, '--ref', 'work', '--died')
+  assert.match(p.close().out, /not shown q\w{8}: only in the journal\?/)
 })
 
 test('steer-start: a question that was shown is not in that list', t => {

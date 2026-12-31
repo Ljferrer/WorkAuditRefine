@@ -161,15 +161,19 @@ const questionRow = (launch, task, seat, f) => {
 }
 
 const PENDING = Symbol('the engine has not run this probe yet')
+const auditTask = label => /^audit:(.+):[^:]+$/.exec(label.replace(/:rebut$/, '').replace(/:opus$/, ''))?.[1]
 // The questions that the engine parks for the audit agents that ended, in journal order, once each.
+// The list can lose a question: in the audit loop of a task the engine keeps the seats of the last
+// round only, so a question that a rebuttal or a re-audit after a fix does not repeat is never parked.
 export function parkedQuestions (rows, launch) {
-  const agents = new Map(), probes = new Map(), gated = new Map(), lateFixes = [], results = []
+  const agents = new Map(), probes = new Map(), gated = new Map(), lateFixes = [], results = [], starts = []
   let phaseDiff = null, observed = new Map(), terminalAt = Infinity
   rows.forEach((row, at) => {
     if (!row) return
     if (row.type === 'started') {
       const label = String(row.label ?? '')
       agents.set(row.agentId, { label, at })
+      starts.push({ label, at })
       const late = /^late-fix:(.+):r\d+$/.exec(label)
       if (late) lateFixes.push({ at, origin: late[1] })
       if (label.startsWith('terminal:phase-')) terminalAt = Math.min(terminalAt, at)
@@ -200,6 +204,13 @@ export function parkedQuestions (rows, launch) {
     if (mine.some(p => p.at < startedAt)) return null
     return !mine.length || (mine.length === 1 && mine[0].retry) ? PENDING : mine.at(-1).files
   }
+  // A fix alone replaces nothing: when its worker is blocked, the engine parks the round before it.
+  // The re-audits of an ace commit, a floor fix and a late fix each park their own rows.
+  const replaced = (task, label, startedAt) => {
+    const later = starts.filter(s => s.at > startedAt), audits = later.filter(s => auditTask(s.label) === task)
+    const fix = later.find(s => s.label.startsWith(`fix:${task}:r`))
+    return (!label.endsWith(':rebut') && audits.some(s => s.label.endsWith(':rebut'))) || (!!fix && audits.some(s => s.at > fix.at))
+  }
   const out = new Map()
   const park = q => { if (!out.has(q.id)) out.set(q.id, q) }
   for (const { label, startedAt, result } of results) {
@@ -210,9 +221,8 @@ export function parkedQuestions (rows, launch) {
       for (const f of seatRows(result)) if (gateAuditRoute(f, phaseDiff) === 'ask') park(questionRow(launch, task, label, f))
       continue
     }
-    const seat = /^audit:(.+):[^:]+$/.exec(label.replace(/:rebut$/, '').replace(/:opus$/, ''))
-    if (!seat) continue
-    let task = seat[1], parks
+    let task = auditTask(label), parks
+    if (!task || replaced(task, label, startedAt)) continue
     const round = /^p.+-latefix-\d+$/.test(task) ? lateFixes.findLast(l => l.at < startedAt) : null
     if (/^p.+-polish$/.test(task)) parks = startedAt > terminalAt ? terminalParks : sweepParks
     else {
@@ -329,6 +339,14 @@ function mirrorNotes (s, book) {
 }
 const rulingOf = (book, q) => [...book.notes.values()].find(n => n.kind === 'ruling' && n.question === q.id && book.receipts.get(n.id)?.ending !== 'refused')
 export const isOpen = q => !q.answeredAt && !q.ruling && !q.withdrawnAt
+// `parked` is every question that the engine holds for this launch. A question that is no longer in
+// it is withdrawn, so no ruling goes to an ask that does not exist. Returns the ones not shown yet.
+function syncParked (s, launch, parked) {
+  for (const q of parked) if (!s.questions.some(x => x.id === q.id)) s.questions.push(q)
+  const mine = s.questions.filter(q => q.launch === launch)
+  for (const q of mine) if (parked.some(x => x.id === q.id)) delete q.withdrawnAt; else q.withdrawnAt ||= now()
+  return mine.filter(q => !q.shownAt && !q.withdrawnAt)
+}
 
 function git (cwd, ...args) {
   try { return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }) } catch (e) {
@@ -455,14 +473,9 @@ function cmdWatch (o) {
       if ((fault = j.gone || journalFault(j.rows))) return unreadable(fault)
       if (j.bad > bad) { bad = j.bad; process.stderr.write(`steer: ${bad} journal line(s) are not JSON rows and were skipped\n`) }
       // Print first, then record: a crash between the two shows a question twice, never zero times.
-      const parked = parkedQuestions(j.rows, o.launch)
-      const shown = !parked.length ? 0 : editStatus(run, s => {
-        const fresh = parked.filter(q => !s.questions.some(x => x.id === q.id && x.shownAt))
-        for (const q of fresh) {
-          showQuestion(q)
-          const old = s.questions.find(x => x.id === q.id)
-          if (old) old.shownAt = now(); else s.questions.push({ ...q, shownAt: now() })
-        }
+      const shown = editStatus(run, s => {
+        const fresh = syncParked(s, o.launch, parkedQuestions(j.rows, o.launch))
+        for (const q of fresh) { showQuestion(q); q.shownAt = now() }
         return fresh.length
       })
       if (shown) return EXIT.ok
@@ -557,7 +570,6 @@ function noteCommit (checkout, ref, id) {
     .filter(([sha]) => !log(`This reverts commit ${sha}`).length)
   return live.length ? live[0][0] : null
 }
-const addMissing = (s, questions) => { for (const q of questions) if (!s.questions.some(x => x.id === q.id)) s.questions.push(q) }
 function cmdReceipts (o) {
   need(o, 'run', 'launch', 'ref')
   if (!!o.died === !blank(o.from)) usage('give --from <phase return>, or --died for a launch that returned nothing')
@@ -590,13 +602,13 @@ function cmdReceipts (o) {
     }
     saveNotes(run, book)
     // The top-level asks keep the full finding, so a seat conflict is known there. The handoff drops it.
-    const asks = Array.isArray(ret.asks) ? ret.asks : isObj(ret.handoff) && Array.isArray(ret.handoff.asks) ? ret.handoff.asks : []
-    for (const a of asks.filter(a => isObj(a) && !blank(a.question))) {
-      const f = isObj(a.finding) ? a.finding : {}
-      const q = { ...questionRow(o.launch, a.task, a.seat, { ...f, ask: { question: a.question, fork: a.fork } }), conflict: isConflict(a) }
-      const old = s.questions.find(x => x.id === q.id)
-      if (old) old.conflict ||= q.conflict
-      else s.questions.push(q)
+    const asks = [ret.asks, isObj(ret.handoff) ? ret.handoff.asks : null].find(Array.isArray)
+    if (asks) {
+      const parked = asks.filter(a => isObj(a) && !blank(a.question)).map(a => ({ ...questionRow(o.launch, a.task, a.seat,
+        { ...(isObj(a.finding) ? a.finding : {}), ask: { question: a.question, fork: a.fork } }), conflict: isConflict(a) }))
+      syncParked(s, o.launch, parked)
+      for (const q of s.questions) if (parked.some(p => p.id === q.id && p.conflict)) q.conflict = true
+      launch.asksRead = true
     }
     launch.endedAt ||= now()
     mirrorNotes(s, book)
@@ -637,11 +649,11 @@ function cmdClose (o) {
   return editStatus(run, s => {
     const launch = launchOf(s, o.launch), book = loadNotes(run, o.launch)
     if (moves) { applyMoves(book, moves); saveNotes(run, book) }
-    // A question that a dead watcher missed is still in the journal, also when the return lost it.
-    if (launch.transcript) {
+    // The asks of the phase return are the truth. A launch that returned none still has its journal.
+    if (launch.transcript && !launch.asksRead) {
       try {
         const { rows } = readRows(readFileSync(join(launch.transcript, 'journal.jsonl'), 'utf8'))
-        if (!journalFault(rows)) addMissing(s, parkedQuestions(rows, launch.id))
+        if (!journalFault(rows)) syncParked(s, launch.id, parkedQuestions(rows, launch.id))
       } catch { /* the watcher already warned about this journal */ }
     }
     mirrorNotes(s, book)
@@ -657,7 +669,7 @@ function cmdClose (o) {
     const mine = s.questions.filter(q => q.launch === launch.id), brief = q => ({ id: q.id, task: q.task, question: q.question })
     const report = { launch: launch.id, phase: launch.phase, at: now(), ok: !problems.length, problems, notes,
       openNotes: notes.filter(n => n.moved?.returned).map(n => ({ id: n.id, text: n.text, reason: n.moved.returned })),
-      notShown: mine.filter(q => !q.shownAt).map(brief), unanswered: mine.filter(isOpen).map(brief), badRows: book.bad }
+      notShown: mine.filter(q => !q.shownAt && !q.withdrawnAt).map(brief), unanswered: mine.filter(isOpen).map(brief), badRows: book.bad }
     s.closeReports = [...s.closeReports.filter(r => r.launch !== launch.id), report]
     if (o.final && report.ok) s.state = 'done'
     for (const n of notes) print(`note ${n.id} (${n.kind}) ${n.ending ?? 'NO ENDING'}${n.moved ? ' ' + clean(JSON.stringify(n.moved)) : ''}: ${clean(n.text)}`)
