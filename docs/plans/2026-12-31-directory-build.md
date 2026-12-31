@@ -70,6 +70,7 @@ budget-check: not asked (no usage reading)
 | D14 | The `/war-review` issue | stays, with the same question first. The draft leaves out the plan path, plan, project, branch and file names of the user's project, and quoted project text. Run ids, status words, counts and WAR's own file names stay | PIN-14 · (user) 2026-12-31, who accepts less context in outside reports | end-state |
 | D15 | A public usage leaderboard | its own plan, after this one | PIN-15 · (user) 2026-12-31 | context |
 | D16 | Release size | this plan and the leaderboard plan each release as one patch, +0.0.1 | PIN-16 · (user) 2026-12-31 | slice (T4.1) |
+| D17 | Version after Anthropic accepts WAR | 1.0.0, as a separate release after this plan. This plan's own release stays +0.0.1 | PIN-17 · (user) 2026-12-31 | context |
 
 ## Assumptions ledger
 
@@ -87,6 +88,7 @@ budget-check: not asked (no usage reading)
 - A split of `workflow-template.js`.
 - A change to what `/war` files as issues in the user's own repository.
 - Edits to old comments on issue #2436, or to issue #2954.
+- The 1.0.0 release (PIN-17). It waits until Anthropic accepts WAR.
 - The usage leaderboard (PIN-15). The operator's wishes for its plan:
   - it shows good use of WAR, so it ranks by merged tasks or landed phases and shows tokens per merged task beside them. It never ranks by tokens alone
   - `/war-strategy` itself estimates the difficulty of each task and plan, before the run
