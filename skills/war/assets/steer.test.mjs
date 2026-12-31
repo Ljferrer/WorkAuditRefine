@@ -538,6 +538,26 @@ test('note-receipt: the note limits hold', t => {
   assert.equal(p.note('waive', 'x').code, EXIT.usage)
 })
 
+test('note-receipt: a stop note carries its task and End states, and a change note its file', t => {
+  const p = launched(t), wrote = (kind, ...more) => { const r = p.note(kind, 'x', ...more); assert.equal(r.code, 0, r.err) }
+  wrote('stop', '--task', '1.2', '--end-states', '3,1,3')
+  wrote('stop', '--task', '1.3', '--end-states', 'none')
+  wrote('change', '--file', './a/b.js')
+  wrote('change', '--task', '1.2', '--file', 'a/c.js')
+  // The row holds the kind, the text and the fields of its kind, and no other field.
+  const rows = readFileSync(p.init.notesFile, 'utf8').trim().split('\n').map(l => { const { id, launch, at, sig, ...row } = JSON.parse(l); return row })
+  assert.deepEqual(rows, [
+    { kind: 'stop', text: 'x', task: '1.2', endStates: [3, 1] },
+    { kind: 'stop', text: 'x', task: '1.3', endStates: [] },
+    { kind: 'change', text: 'x', file: 'a/b.js' },
+    { kind: 'change', text: 'x', task: '1.2', file: 'a/c.js' }
+  ])
+  const refusedArgs = [['stop', '--end-states', '1'], ['stop', '--task', '1.2', '--end-states', '0'], ['stop', '--task', '1.2', '--end-states', '1,'], ['stop', '--task', '1.2', '--end-states', 'none,1'],
+    ['change', '--file', '../a.js'], ['change', '--file', 'a/../b.js'], ['change', '--file', '/a.js'], ['change', '--file', 'C:\\a.js'], ['change', '--task', '1.2', '--file', '../a.js']]
+  for (const [kind, ...more] of refusedArgs) assert.equal(p.note(kind, 'x', ...more).code, EXIT.usage, more.join(' '))
+  assert.equal(readFileSync(p.init.notesFile, 'utf8').trim().split('\n').length, rows.length, 'a refused note writes no row')
+})
+
 test('note-receipt: a ruling needs an open question that is no seat conflict', t => {
   const p = launched(t), id = q => questionId(p.init.launch, '1.1', q), rule = (q, ruling = 'fix') => p.note('ruling', 'do it', '--question', id(q), '--ruling', ruling)
   writeFileSync(p.journal, lines(journal(['audit:1.1:correctness', seat(ask('one?'), ask('two?'), ask('Seat conflict on a.js: who?'))])))
