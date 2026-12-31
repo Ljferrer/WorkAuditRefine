@@ -399,6 +399,27 @@ test('steer-start: a watcher that starts after a launch died leaves the journal 
   assert.match(p.close().out, /not shown q\w{8}: only in the journal\?/)
 })
 
+// The oracle is the exit code and the printed text of the script, never a helper of steer.mjs.
+test('steer-start: a watcher that starts on an ended launch with an unreadable journal says that the launch ended', t => {
+  const ends = { died: p => ok(p.dir, 'receipts', ...p.at, '--ref', 'work', '--died'), returned: p => assert.equal(p.receipts({ operatorNotes: [] }).code, 0) }
+  const faults = { missing: null, empty: '', 'not JSON': 'not json\n', 'no label': '{"type":"launched"}\n{"type":"started","agentId":"a"}\n' }
+  for (const [how, end] of Object.entries(ends)) {
+    for (const [fault, text] of Object.entries(faults)) {
+      const p = launched(t), name = `${how}, journal ${fault}`
+      // The same journal on a live launch is the control: it is unreadable, and the phase runs on.
+      if (text !== null) writeFileSync(p.journal, text)
+      const live = p.watch()
+      assert.equal(live.code, EXIT.unreadable, name)
+      assert.match(live.out, /The phase runs on/, name)
+      end(p)
+      const late = p.watch()
+      assert.equal(late.code, EXIT.finished, name + late.err)
+      assert.equal(late.out, 'The launch ended, so the watcher stops.\n', name)
+      assert.equal(p.status().launches[0].watch.state, 'unreadable', name)
+    }
+  }
+})
+
 test('steer-start: close reads the journal of a launch that returned nothing', t => {
   const p = launched(t)
   assert.equal(p.watch().code, EXIT.unreadable)

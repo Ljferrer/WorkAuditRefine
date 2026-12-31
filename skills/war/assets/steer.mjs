@@ -469,8 +469,12 @@ function cmdWatch (o) {
   const startMs = millis(o['start-ms'], LIMITS.startMs), pollMs = millis(o['poll-ms'], LIMITS.pollMs)
   const setWatch = (state, fault) => editStatus(run, s => { Object.assign(launchOf(s, o.launch), { transcript: resolve(o.transcript), watch: { state, fault, at: now() } }) })
   const read = () => { try { return readRows(readFileSync(journal, 'utf8')) } catch (e) { return { rows: [], bad: 0, gone: `cannot read ${journal}: ${e.code || e.message}` } } }
+  const finished = () => { print('The launch ended, so the watcher stops.'); return EXIT.finished }
+  const ended = () => launchOf(loadStatus(run), o.launch).endedAt
   const unreadable = fault => {
     setWatch('unreadable', fault)
+    // An ended launch has no phase that runs on: `receipts` already left its questions to close.
+    if (ended()) return finished()
     print(`WARNING: the watcher cannot read the journal (${fault}). The phase runs on. Its questions appear in the close report.`)
     return EXIT.unreadable
   }
@@ -501,7 +505,7 @@ function cmdWatch (o) {
       })
       if (shown) return EXIT.ok
     }
-    if (launchOf(loadStatus(run), o.launch).endedAt) { print('The launch ended, so the watcher stops.'); return EXIT.finished }
+    if (ended()) return finished()
     sleep(pollMs)
   }
 }
