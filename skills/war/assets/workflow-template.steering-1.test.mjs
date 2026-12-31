@@ -203,6 +203,12 @@ test('steering-change: two notes on one file stay two rows with two commits', as
   const { out, calls } = await runPhase(STEER_ARGS(), steerImpl(), noteReads([noteRow(1, { file: 'src/a.js' }), noteRow(2, { file: 'src/a.js' })]))
   assert.deepEqual(labelsOf(calls).filter(l => /^merge:p3-latefix/.test(l)), ['merge:p3-latefix-1', 'merge:p3-latefix-2'])
   assert.deepEqual(out.operatorNotes.map(r => r.ending), ['applied', 'applied'])
+  // Two rulings on findings with one file and one title: only the note id tells the rows apart.
+  const second = { question: 'And the comment above it?', fork: ['keep', 'cut'] }
+  const asks = [STEER_ASK({ findingClass: 'behavior' }), STEER_ASK({ findingClass: 'behavior', ask: second })]
+  const ruled = await runPhase(STEER_ARGS(), steerImpl({ asks }), noteReads([rulingNote(1, 'fix'), rulingNote(2, 'fix', { ask: { task: 't1', question: second.question } })]))
+  assert.deepEqual(labelsOf(ruled.calls).filter(l => /^merge:p3-latefix/.test(l)), ['merge:p3-latefix-1', 'merge:p3-latefix-2'])
+  assert.deepEqual(ruled.out.operatorNotes.map(r => r.ending), ['applied', 'applied'])
 })
 
 test('steering-change: the pass before a later wave takes only the rows of notes', async () => {

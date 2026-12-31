@@ -184,7 +184,7 @@ const AUDIT_VERDICT = { type: 'object', required: ['seat', 'lens', 'verdict', 'f
     // ask (#1550, ADR 0013 amendment 2026-08-25): the question+fork field — MANDATORY on a
     // disposition:'ask' finding (the items-level if/then below, mirroring the top-level
     // escalate-boundary conditional): question is the decision needed, fork the two branches the
-    // operator rules between at the Checkpoint strike-list gate. Minor/Nit-only by construction:
+    // operator rules between, through a note or at the Checkpoint strike-list gate. Minor/Nit-only by construction:
     // dispositionOf is reachable only through the severity filter — Critical/Major findings route
     // via blockingOf and never carry a disposition.
     ask: { type: 'object', required: ['question', 'fork'], properties: {
@@ -5728,7 +5728,7 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
     // the non-approve demotion arm stays at the merge slot
     if (r.verdict !== 'approve') return
     try {
-      // Disposition routing (ADR 0013; ask arm #1550 — parked for the Checkpoint ruling gate,
+      // Disposition routing (ADR 0013; ask arm #1550 — parked for an operator ruling,
       // never aced, never filed). dispositionOf reads the task's diff probe (D4) and the intake
       // floor runs right after it (seat rows only). absorb splits further: fileless → severity
       // default (demotion); a release-slot filename → demote at birth (D2, PIN-11); run.ace off →
@@ -7323,7 +7323,7 @@ if (mergedTasksForGateAudit.length > 0 || noteFixedTasks.size > 0) {
   // dispatchKind: 'evidence' (stable discriminator — the evidence dispatch plan 2 added, tagged for parity).
   // Stamps per merged task: the gate-pin-status.sh proof (pin_status + observedHead = the _refinery tip the
   // proof ran against — the gate-audit seat's pin-equality expectation, D2) and the guard-specificity
-  // advisory token. On an INTRA-PHASE-DEP phase between SAME-REPO tasks it ALSO re-runs plan.gate once at
+  // advisory token. On an INTRA-PHASE-DEP phase between SAME-REPO tasks, or after a note's merged late fix (tipGate), it ALSO re-runs plan.gate once at
   // the final integration tip (the land-authoritative execution evidence feeding the D4 authoritative seat).
   // ALL fail-open: a failed/absent dispatch ⇒ no tokens ⇒ every seat keeps today's SOFT cannot-confirm path.
   // sameRepo: a superproject task (incl. a gitlink-bump, whose diff lands in the superproject) is one repo;
@@ -8431,7 +8431,7 @@ if (phaseCloseQueue.length > 0 && landDecision === 'landed') {
       log('phase-close sweep: ' + terminalQueue.length + ' queued finding(s) diverted to the terminal queue (unlanded by the sweep commit); the rest recorded aced at ' + polishSha + '.')
       // Merged-arm routing (#1377, D3a): sweep-raised Minor/Nits route by disposition — a cosmetic or
       // classless absorb (a behavior one left at the sweepMinors filter, PIN-21) joins the terminal queue (the terminal pass is the sweep's successor; the eligibility filter
-      // below judges it). A sweep-raised ask still parks (#1550) — the Checkpoint gate is Lead-side.
+      // below judges it). A sweep-raised ask still parks (#1550) — only the operator rules it.
       // A sweep-raised follow-up is stamped floorSkipped (no diff probe ran for the polish
       // pseudo-task; #2050-class, logged here so the stamp site is never silent).
       // Registry consult (mirrors routeTerminalMinors): a polish-seat re-mint of an already aced,
