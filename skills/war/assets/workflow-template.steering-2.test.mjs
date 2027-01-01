@@ -180,6 +180,18 @@ test('steering-stop: a stop binds a phase row that starts with its list number',
   assert.ok(plain.calls.some(isEndstateCheck))
   assert.ok(promptOf(plain.calls, 'gate-audit:t1:execution-evidence').includes('  2. 3) gamma holds across two lines [gate:]\n'))
   assert.ok(plain.logs.some(l => UNRESOLVED.test(l) && l.includes('row(s) [2]')))
+  // A seat can name the row with no number, with its list number, or with the number of the prompt line before it.
+  for (const plan_ref of ['beta holds', '2. beta holds', '1. 2. beta holds [check:] [not judged: the operator stopped its task]', 'gamma holds across two lines']) {
+    for (const fix of [{}, { suggested_fix: '' }]) {
+      const impl = gateSeat(steerImpl(), [GA_MAJOR({ file: 'src/b.js', plan_ref, ...fix })])
+      const cut = await runPhase(numbered(), impl, stop)
+      assert.ok(!cut.calls.some(isLateFixWorker), plan_ref + ': no agent builds the stopped work')
+      assert.deepEqual(cut.out.escalated.map(e => e.reason), ['escalate', 'dep-failed'], plan_ref + ': no gate-evidence and no late-defect row')
+      // Control: with no stop the same finding starts a late fix, or holds when it has no fix.
+      const open = await runPhase(numbered(), impl)
+      assert.ok(fix.suggested_fix === '' ? open.out.escalated.some(e => e.reason === 'gate-evidence') : open.calls.some(isLateFixWorker), plan_ref + ': control')
+    }
+  }
 })
 
 // ---- steering-endstate ----

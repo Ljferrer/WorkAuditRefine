@@ -722,6 +722,14 @@ The roster row whose `agentType` is the evidence member of `SEAT_AGENT_TYPES`, c
 **Digest manifest**:
 The payload-free manifest a worker commits at the path `MANIFEST_PATH_TEMPLATE` names.
 
+**Flame graph**:
+The text record of where one profiled run of a task's changed code spends its time: folded stacks, a
+ranked list of the widest bars and a coverage line, written by `flame.mjs` under `<worktree>/.war/profile/`.
+The worker makes it only when the task's roster has a `performance` seat at the start of the work, and only
+that seat gets the path ([flame-graph.md](skills/war/references/flame-graph.md)).
+_Avoid_: reading it as proof of a finding, because it is the worker's claim about one run; expecting one
+for a seat that joined later.
+
 ### Worker tiers (dispatch)
 
 **Lite worker tier**:

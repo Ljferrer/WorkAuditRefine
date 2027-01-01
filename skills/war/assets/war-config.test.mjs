@@ -625,6 +625,23 @@ test('run.evidence: absent is off, null is unset, non-boolean rejected, no prese
   }
 })
 
+// --- run.profile (the flame graph, plan 2026-12-30-steer-a-running-phase D23) ---
+test('run.profile: absent and null are unset, a one-line command passes, anything else is refused, no preset sets it', () => {
+  assert.equal(fillDefaults({}).run.profile, undefined, 'run.profile has no default: absence means the profiler that the language already has')
+  assert.equal(fillDefaults({ run: { profile: 'npm run profile' } }).run.profile, 'npm run profile')
+  for (const good of [undefined, null, 'npm run profile']) {
+    const r = validate({ run: { profile: good } })
+    assert.equal(r.valid, true, r.errors.join('\n'))
+  }
+  for (const bad of ['', '  ', 'a\nb', 'a\rb', 1, true, {}, ['npm run profile']]) {
+    const r = validate({ run: { profile: bad } })
+    assert.equal(r.valid, false, `run.profile ${JSON.stringify(bad)} must be rejected`)
+    assert.match(r.errors.join('\n'), /run\.profile must be a non-empty one-line string when set/)
+  }
+  for (const name of Object.keys(PRESETS)) assert.equal(presetConfig(name).run.profile, undefined, name)
+  assert.ok(readDoc('skills/war-room/SKILL.md').includes('- `run.profile` — '), '/war-room offers the key')
+})
+
 test('maxParallel absent passes and has no DEFAULTS.run entry', () => {
   assert.equal(validate({}).valid, true)
   assert.equal(Object.prototype.hasOwnProperty.call(DEFAULTS.run, 'maxParallel'), false,
@@ -2267,6 +2284,7 @@ test('node-test breadth: skills/ contains at least the expected set of *.test.mj
     // (not a *.test.mjs file). Each part is listed: a lost or renamed part file drops its tests silently.
     'skills/war/assets/workflow-template.engine-1.test.mjs',
     'skills/war/assets/workflow-template.engine-2.test.mjs',
+    'skills/war/assets/workflow-template.flame-1.test.mjs',
     'skills/war/assets/workflow-template.frozen-1.test.mjs',
     'skills/war/assets/workflow-template.git-1.test.mjs',
     'skills/war/assets/workflow-template.git-2.test.mjs',
@@ -2474,6 +2492,7 @@ const REFERENCES_NOT_SCANNED = {
   'backward-chain-examples.md': 'backward-chain examples bank, born cold, no moved SKILL.md block',
   'backward-chain-fix.md': 'fixer backward-chain doctrine, born cold, no moved SKILL.md block',
   'backward-chain-worker.md': 'worker backward-chain doctrine, born cold, no moved SKILL.md block',
+  'flame-graph.md': 'flame graph rules for the worker and the performance auditor, born cold, no moved SKILL.md block',
   'fix-round-doctrine.md': 'fixer rules canonical home (#2097), born cold, no moved SKILL.md block',
   // Lead doctrine born cold behind a SKILL.md trigger pointer: no moved SKILL.md block lives there.
   'artifact-evidence-lead.md': 'Lead REA evidence procedure, born cold (#2388), no moved SKILL.md block',

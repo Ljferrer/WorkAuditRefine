@@ -225,6 +225,8 @@ const VERB_SCAN_EXCLUSIONS = [
   // targets prompt-surface-budgets.test.mjs and assert-budget-raise-cited.sh — neither is a
   // scanned module, and it phrases no verb for any scanned module.
   'skills/war/references/budget-rebaseline.md',
+  // flame-graph.md names flame.mjs, which takes a path and flags and has no verb, and the Node profiler.
+  'skills/war/references/flame-graph.md',
   'skills/war/references/gastown-design-params.md', // no shell-out prose for the scanned modules
   // gate-failure-classification.md holds the `## Gate-failure classification` section evicted
   // byte-identical from agents/war-refiner.md (in-band-absorb-default D12, ADR 0042); its only
