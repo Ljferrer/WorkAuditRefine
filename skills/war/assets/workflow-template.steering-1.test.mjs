@@ -10,7 +10,7 @@ import * as steer from './steer.mjs'
 import {
   assert, src, schemasMd, runPhase, PROVISION_ARGS, defaultImpl, barrierEnv, ES_ARGS, FIX_APPLYING_BUILDS, LATE_TASK, LATE_FIX_ARGS, lateFixImpl,
   isLateFixWorker, seatOf, readFileSync, KNOWN_LAND_DECISIONS, GA_MAJOR,
-  CITED_ADJ, NOTE_KEY, NOTE_LAUNCH, noteRow, rulingNote, noteReads, STEER_ASK, STEER_ARGS, SOLO_STEER, steerImpl, withReply, receiptOf, labelsOf, promptBaseSrc, helperGuard,
+  CITED_ADJ, NOTE_KEY, NOTE_LAUNCH, noteRow, rulingNote, noteReads, STEER_ASK, STEER_ARGS, SOLO_STEER, steerImpl, withReply, receiptOf, labelsOf, promptBaseSrc, helperGuard, ES_STEER,
 } from './workflow-template.test-harness.mjs'
 
 // The third wave of the chain t1, t2, t3.
@@ -28,6 +28,7 @@ test('steering-off: with no notes file every label and prompt equals the engine 
     ['two waves', s => runPhase(PROVISION_ARGS(), defaultImpl, {}, s)],
     ['End states', s => runPhase(ES_ARGS(), defaultImpl, {}, s)],
     ['a parked ask and an integrated-tip seat', s => runPhase(STEER_ARGS(off), steerImpl({ asks: [STEER_ASK()] }), {}, s)],
+    ['an intent with End states', s => runPhase(ES_STEER(off), steerImpl(), {}, s)],
     ['a spent late fix', s => runPhase(LATE_FIX_ARGS(), lateFixImpl({ rejects: 99 }), {}, s)],
     ['a late fix in a two-wave phase', s => runPhase(STEER_ARGS(off), lateFixImpl(), {}, s)],
     ['a recovery', s => runPhase(STEER_ARGS({ ...off, recovery: { sanctioned: true } }), barrierEnv({ ok: true, preMerged: ['t1'], lateFixCharges: { t1: 2 } }), {}, s)],
