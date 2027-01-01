@@ -49,7 +49,7 @@ Given a plan like [docs/plans/2026-06-18-war-room.md](https://github.com/Ljferre
 3. **Lands** each phase onto your working branch as one `--no-ff` commit, pushes, and **checks in with you**.
 4. Opens **one PR** from the working branch to the landing branch at the end.
 
-Run autonomously inside a phase; gated by you between phases (`--afk` to loosen).
+A phase runs on its own and never waits for you. You can still steer it while it runs: answer a question of an auditor, add or narrow work, stop a task that has not started, or change an End state. WAR reads your signed notes at fixed points ([how it works](skills/war/references/steering.md)). Between phases, WAR stops for your go (`--afk` to loosen).
 
 ## Install
 
@@ -376,7 +376,7 @@ WAR runs on the generally-available `Workflow` + `Agent` tools — **not** Claud
 | Control flow lives in | your orchestration script (deterministic) | the agents' judgment (emergent) |
 | Agents are | ephemeral: prompt in → result out | long-lived, named, addressable peers |
 | Inter-agent comms | none — funnels through the orchestrator | direct `SendMessage` between teammates |
-| Human steering mid-run | no (runs to completion) | yes (converse with a running teammate) |
+| Human steering mid-run | yes, at fixed points ([signed notes](skills/war/references/steering.md), not a conversation) | yes, at any time (converse with a running teammate) |
 | Task graph | fixed when you write the script | grows dynamically (shared task list) |
 | Determinism / resume | high (same script+args → same shape; journal-resumable) | low (model-driven coordination) |
 | Gating | GA, no flag | `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` |

@@ -69,8 +69,9 @@ feature branch. 2B's wait-for-merge is the default *production* policy; reachabl
   merge — slower, but it never lands on a shared mainline unreviewed and never pins a squash-orphaned SHA. The opt-in
   buys full automation only where the operator has accepted that authority.
 - **Launch-time gating concentrates the questions.** Base-branch resolution, reachability, and AFK ownership are all
-  resolved at war-room / launch (the last interactive moment), not discovered mid-run — consistent with WAR
-  escalating ambiguity rather than guessing.
+  resolved at war-room / launch, before any agent starts, not discovered mid-run — consistent with WAR
+  escalating ambiguity rather than guessing. A running phase does read operator notes
+  ([ADR-0064](0064-operator-notes-enter-a-running-phase.md)), but no operator note can answer them.
 
 ## References
 
@@ -86,3 +87,4 @@ feature branch. 2B's wait-for-merge is the default *production* policy; reachabl
 ## Decision log
 
 - 2026-11-11 · adopted under the living-ADR law · #1850 (ADR 0063)
+- 2027-01-01 · the launch is no longer named as the end of operator input, because a running phase reads operator notes · #2988 (plan 2026-12-30-steer-a-running-phase, Task 6.3) · retired: docs/adr/0010-submodule-landing-authority.md @ 38ae700a

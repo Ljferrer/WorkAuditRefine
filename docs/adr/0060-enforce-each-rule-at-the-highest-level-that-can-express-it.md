@@ -90,13 +90,15 @@ true, and a stale guard rule is cheaper to revise than a card is to maintain.
 
 ### Named exceptions
 
-Three seats rely on level 6. All three write to shared state.
+Three seats rely on level 6, and each writes to shared state. One secret, the run key, has no guard
+on its read.
 
-| Seat | Prompt-only surface | Standing? |
+| Seat or secret | Surface with no guard above level 6 | Standing? |
 |---|---|---|
 | `war-refiner` | Every tool call. `validate-worktree-scope.sh` fails open for it (ADR 0002), with `refinery-surface.test.sh` as a level 5 backstop. | No. Issue #2787 tracks the design work. |
 | `war-worker` | Bash writes. `warn-bash-write-scope.sh` only warns. Write and Edit are hook-enforced. | No. Issue #2787 tracks the design work. |
 | The Lead (the main session) | Every tool call. `skills/war/SKILL.md` is its only control inside WAR. | Yes. The operator supervises the Lead. |
+| The run key | The key that signs operator notes ([ADR 0064](0064-operator-notes-enter-a-running-phase.md)) sits in a file in the run folder. The Bash of a worker or a refiner can read the key and append a signed note. The engine checks each signature (level 1), so a writer without the key is refused. | Yes. The operator accepted it (PIN-5). The Checkpoint lists every note with its text and receipt, so a forged note shows. |
 
 No new seat, dispatch kind or guard arm may add to this table without an operator ruling
 recorded in the Decision log below.
@@ -129,3 +131,4 @@ recorded in the Decision log below.
 - 2026-11-11 · the ADR 0042 citation names its folded D5 reason in the dated form · #1850 (ADR 0063)
 - 2026-11-12 · the setup-scout leaves the named exceptions: `plugin.json` registers `agents/war-setup-scout.md`, so its `tools:` line binds, and `validate-worktree-scope.test.sh` binds every card to that list · issue #2879 (plan 2026-11-08-doc-truth-drift-and-adr-hygiene, Task 3.7) · retired: docs/adr/0060-enforce-each-rule-at-the-highest-level-that-can-express-it.md @ 3bcda3f2
 - 2026-12-31 · `memory_query` is exempt from deferral · operator ruling
+- 2027-01-01 · the run key joins the named exceptions, by operator ruling PIN-5 · #2988 (plan 2026-12-30-steer-a-running-phase, Task 6.3) · retired: docs/adr/0060-enforce-each-rule-at-the-highest-level-that-can-express-it.md @ cf737642

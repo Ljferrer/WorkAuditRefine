@@ -923,20 +923,21 @@ exactly-once by finding identity) plus the lossy ninth `handoff.asks` key (quest
 task/seat/sha). Its producers are a seat's `ask`-dispositioned Minor/Nit, a **Hot spot** that asks, and the
 engine-made **Seat-conflict ask**, whose source findings are blocking (a Critical/Major paired with an
 approving seat's Minor/Nit). `demote()` refuses an ask loudly — log() + re-route onto `asks[]`, never
-`minorsFiled`/`notes`, never a throw.
-_Avoid_: filing from this channel; hardening the refusal to a throw (`held:workflow-error` omits the
+`minorsFiled`/`notes`, never a throw. An ask that an operator note ruled stays here with its `ruling`.
+_Avoid_: filing an unruled ask from this channel; hardening the refusal to a throw (`held:workflow-error` omits the
 handoff — the throw would destroy the parked records the refusal protects).
 
 **Ruled / unruled ask**:
 An ask is **unruled** until the operator rules its fork, through a note while the phase runs or at the
 Checkpoint; a **ruled** ask carries the
 operator's ruling and is minted as an adjudication row (the third producer) in standing-row format.
-Its fully-specified fix **executes in-run** (next-phase decompose injection, or the final phase's
+The ruling of a note takes effect in the same phase. After a ruling at the Checkpoint, the
+fully-specified fix **executes in-run** (next-phase decompose injection, or the final phase's
 polish-style dispatch); it files Lead-side with filing parity (`## Evidence artifacts` + dedup against
 engine-filed rows) **only** on cannot-execute or execution-failure, the ruling recorded either way
 (ADR 0013 amendment 2026-08-27).
 _Avoid_: treating the `--afk` no-match demotion (follow-up, question preserved) as a ruling; reading
-filing as a ruled ask's default outcome (it is filing-on-non-execution).
+filing as a ruled ask's default outcome (it is filing-on-non-execution, unless the operator rules *file*).
 
 **Never-filed-unruled**:
 The filing law: an unruled ask is excluded from in-phase consolidation and the `file-followups`
@@ -944,11 +945,15 @@ dispatch, and the Lead never re-adds one — filing happens only after a ruling.
 _Avoid_: "park it as a follow-up for now" (the decision-free filing the channel exists to prevent).
 
 **Strike-list ruling gate**:
-The ONE Checkpoint gate that rules all parked asks in a single pass — one row per ask (question + fork +
+The ONE Checkpoint gate that rules the open parked asks in a single pass — one row per ask (question + fork +
 task/seat/sha) — behind the **absolute advance floor**: the DAG never advances over an unruled ask.
+An ask that a note ruled during the phase shows there as answered, and the gate does not ask it again.
 Interactively a hard wait; under `--afk` an adjudication match resolves by citation, a no-match demotes
 to follow-up with the question preserved, and suppression rows are minted only from operator rulings.
 _Avoid_: per-ask mini-gates; any severity, count, or staleness exception to the floor.
+
+**Operator note** · **Note receipt** · **Run key** · **Watcher** · **Run status file**:
+when the operator corrects a running phase, read skills/war/references/glossary-cold.md
 
 **Grind measurement**:
 The #1664 backstop's read of decision-shaped round-grinding from three terminal sources — manifest
@@ -1312,7 +1317,8 @@ skills/war/references/glossary-cold.md
 An authoritative resolved ruling threaded to audit seats as an `args.adjudications` row — produced by
 the red-team report's `## Adjudications` block (version literals and grill decisions), by the
 Lead at the decompose gate / an escalation adjudication (scope deltas routed to follow-ups), **or** by
-the Checkpoint's ask rulings (each ruled ask minted as a row at the strike-list gate). Auditor
+the Checkpoint's ask rulings (each ruled ask, also one that a note ruled during the phase, minted as a
+row at the strike-list gate). Auditor
 scoring keys on it: version precedence (task instruction > red-team adjudication > plan body literal)
 and the adjudication-match confirmation-note rule.
 _Avoid_: "override", "waiver" — a row records a ruling already made and routed; it never waives a gate,
