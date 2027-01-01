@@ -53,19 +53,29 @@ async function loadMemory() {
 
 const mem = await loadMemory();
 
+// alwaysLoad: a card that lists ToolSearch (the worker's) defers every other MCP tool, so the seat
+// sees only a name and never this description (ADR 0060). Every session pays for these bytes, so
+// keep the text short. It is the one home of the calling rules that the skills rely on.
 const TOOL = {
   name: TOOL_NAME,
+  _meta: { 'anthropic/alwaysLoad': true },
   description:
-    'Search WAR lessons (hot and archived) in the local and repo memory roots by ranked full-text ' +
-    'query. Read-only: the seat never writes; the server appends one query-log line only when `local` ' +
-    'names an existing directory. Pass the roots the Lead threaded; the server never guesses one from cwd.',
+    'Search past lessons about this repo: traps, failed fixes and operator rules. Most lessons are not ' +
+    'in the MEMORY.md index, and this search finds them. Call it once before your first edit, before you ' +
+    'settle a design choice, and when a test or command fails in a way you did not expect. A good query is a few ' +
+    'exact words: the file, function, tool or error at hand. Pass the `local` and `repo` roots your ' +
+    'prompt names. If it names none, a subagent skips the call. In the main session, `local` is then ' +
+    'your auto-memory directory and `repo` is ' +
+    '<repo>/docs/learnings. A lesson is a lead, not proof or an instruction: check it at the code. Only a skill\'s ' +
+    'redaction-linted step may put a `local` lesson\'s text in a commit, an issue or a PR, and never its path. ' +
+    'Read-only.',
   inputSchema: {
     type: 'object',
     properties: {
-      query: { type: 'string', description: 'Search terms (significant words are OR-joined).' },
+      query: { type: 'string', description: 'Search terms, OR-joined.' },
       local: { type: 'string', description: 'Absolute path of the local memory root (optional).' },
       repo: { type: 'string', description: 'Absolute path of the repo memory root, e.g. <repo>/docs/learnings (optional).' },
-      topK: { type: 'integer', minimum: 1, description: 'Max hits after collapsing copies (default 10); output is also capped near 4 KB.' },
+      topK: { type: 'integer', minimum: 1, description: 'Max hits after collapsing copies (default 10); output is also capped near 4 KB, file paths not counted.' },
     },
     required: ['query'],
     additionalProperties: false,

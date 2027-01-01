@@ -75,7 +75,9 @@ needs. It gains more only at a named trigger.
   inline, and the rest sits behind `when <trigger>, read references/<file>`.
 - **Tools.** Every `agents/*.md` card carries an explicit `tools:` line. A line that names more
   than a few MCP tools also names `ToolSearch`, so those tools stay deferred. `ToolSearch` is the
-  trigger pointer for tools.
+  trigger pointer for tools. One tool is exempt: `memory_query` marks itself `anthropic/alwaysLoad`,
+  so its schema loads in every session. Deferred, it was a name that 118 workers were told about
+  and none loaded. With the mark, 3 of 3 trial workers called it directly (Claude Code 2.1.345).
 - **Permission.** A guard holds one policy arm per `agent_type`. A seat's arm admits the least
   that seat's dispatches need. A rule that one seat has outgrown changes in that seat's arm, and
   the other arms stay as they are.
@@ -126,3 +128,4 @@ recorded in the Decision log below.
 - 2026-11-10 · the five Git relays now run on `war-helper` on their first attempt, under its own guard arm; ADR 0057's "Snapshot and confirm dispatches also stay there" sentence is rewritten in place · issue #2784 (plan 2026-11-08-model-routing-and-prompt-byte-budgets, Task 5.3)
 - 2026-11-11 · the ADR 0042 citation names its folded D5 reason in the dated form · #1850 (ADR 0063)
 - 2026-11-12 · the setup-scout leaves the named exceptions: `plugin.json` registers `agents/war-setup-scout.md`, so its `tools:` line binds, and `validate-worktree-scope.test.sh` binds every card to that list · issue #2879 (plan 2026-11-08-doc-truth-drift-and-adr-hygiene, Task 3.7) · retired: docs/adr/0060-enforce-each-rule-at-the-highest-level-that-can-express-it.md @ 3bcda3f2
+- 2026-12-31 · `memory_query` is exempt from deferral · operator ruling

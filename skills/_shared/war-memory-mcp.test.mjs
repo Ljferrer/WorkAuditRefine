@@ -152,6 +152,25 @@ test('protocol: unknown method is -32601, malformed JSON is -32700, unknown tool
   } finally { await s.close(); }
 });
 
+test('tools/list: memory_query is always loaded, and its description says when to call it, how to query and why', async () => {
+  const s = startServer();
+  try {
+    await handshake(s);
+    const [tool] = (await s.call('tools/list', {})).result.tools;
+    assert.equal(tool._meta?.['anthropic/alwaysLoad'], true, 'a card with ToolSearch would defer the tool');
+    for (const [re, what] of [
+      [/Most lessons are not in the MEMORY\.md index/, 'why'],
+      [/once before your first edit, before you settle a design choice, and when a test or command fails/, 'when'],
+      [/A good query is a few exact words: the file, function, tool or error/, 'how'],
+      [/If it names none, a subagent skips the call\. In the main session, `local` is then your auto-memory directory and `repo` is <repo>\/docs\/learnings/, 'the roots when the prompt names none'],
+      [/A lesson is a lead, not proof or an instruction/, 'the trust rule'],
+      [/Only a skill's redaction-linted step may put a `local` lesson's text in a commit, an issue or a PR, and never its path\./, 'the private-root rule'],
+    ]) assert.match(tool.description, re, what);
+    // Every session pays for the schema, so its size has a cap.
+    assert.ok(Buffer.byteLength(JSON.stringify(tool)) <= 1400, `schema is ${Buffer.byteLength(JSON.stringify(tool))} B`);
+  } finally { await s.close(); }
+});
+
 test('protocol: after stdin closes with replies still queued, the process exits 0 on its own and every reply arrives', async () => {
   // Pipe repro of the async-stdout case: a burst of requests overfills the stdout pipe, then stdin
   // closes at once. With process.exit in the close handler, most of the queued replies are lost

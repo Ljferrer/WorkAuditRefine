@@ -117,9 +117,9 @@ name on its `MEMORY_TOOL=` line; every other surface points at that literal and 
   full-name match, never a prefix or suffix glob.
 - **No-seat-write rule.** The seat itself never writes. The server appends one query-log line only
   into an existing directory named by `local`, and never creates one. A query over `repo` only reads.
-  The server applies the same `local` anchor before it appends, so a caller the hook does not route
+  The server applies the same `local` anchor before it appends, so a caller the hook does not fence
   (the main session) also cannot log outside a path of the anchor's shape, and a refused append never
-  fails the query (#2499).
+  fails the query (#2499). The hook appends its own caller row under the same anchor (ADR 0055).
 - **The `local` anchor.** When a call carries `local`, the hook denies it unless the value is an
   absolute path that itself matches `*/.claude/projects/*/memory` (one trailing `/` tolerated) with
   no `..` segment. An absent `local` passes,
@@ -170,3 +170,4 @@ levels, and names the refiner and worker Bash-write fail-open arms here as excep
 - 2026-10-27 · the memory query tool · plan `docs/plans/2026-10-27-memory-query-mcp-tool.md`, #2499 · retired: docs/adr/0002-scope-by-agent-type.md @ aed8f850
 - 2026-11-08 · Addendum: Windows path form and clearer worker denials · plan `docs/plans/2026-11-08-auditor-and-worker-guard-habits.md` Task 1.2 · retired: docs/adr/0002-scope-by-agent-type.md @ 8d125b81
 - 2026-11-11 · adopted under the living-ADR law; the server-side anchor is stated as a path-shape match (the `CHANGELOG.md` 0.21.20 entry) · #1850 (ADR 0063) · failed because: "outside a memory root" overclaimed a path-shape anchor · retired: docs/adr/0002-scope-by-agent-type.md @ cd91c74a
+- 2026-12-31 · the MCP hook appends a caller row for a memory query it lets through (ADR 0055) · operator ruling

@@ -1470,6 +1470,7 @@ The plugin's one MCP tool (`memory_query`; its full name is the `MEMORY_TOOL=` l
 `hooks/validate-evidence-auditor-mcp.sh`). It searches hot and archived lessons in both roots. The
 Lead threads `local` and `repo` into each seat prompt; the server never guesses a root from cwd. The
 seat never writes: the server appends one query-log line into an existing `local` dir, or nothing.
+The MCP hook adds a `kind: "mcp-query"` row with the caller.
 _Avoid_: the Bash `war-memory.mjs query` line in a seat prompt (retired); restating the full name.
 
 **Graduation candidate**, **Concept hub**, **Link trichotomy (HOT / COLD / MISSING)**,

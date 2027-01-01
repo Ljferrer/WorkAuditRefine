@@ -1007,7 +1007,7 @@ The Lead-side retrieval step at phase launch: one query per prospective seat (ta
 seat's role/lens), each result capped and injected into that agent's spawn prompt. Per-seat queries
 mean different auditor lenses receive different lessons. Fails open — a phase without memory runs
 lesson-less, logged.
-_Avoid_: agents querying at spawn time (seats may, mid-task, as an extra); a shared identical
+_Avoid_: treating the prefetch as the only lookup (a worker also queries once before its first edit, and once at a fix round or an unexpected test failure; other seats may query mid-task); a shared identical
 memory block for all seats.
 
 ## Finding-match check

@@ -6,6 +6,7 @@ metadata:
   type: project
   keywords:
     - MEMORY_QUERY_TOOL_LINE
+    - WORKER_MEMORY_QUERY_LINE
     - MEMORY QUERY line
     - fix-round worker prompt
     - dispatch site coverage
@@ -37,7 +38,7 @@ metadata:
 
 **Why the gate stayed green.** End states 6 and 9 test the primary worker prompt and the four seat kinds. They do not test each dispatch family.
 
-**The fix shape.** Append `MEMORY_QUERY_TOOL_LINE` at each worker-family dispatch site. It renders as an empty string when `memoryLocalRoot` is not threaded, so a memory-less run stays byte-identical. The comment above the const now names the covered families.
+**The fix shape.** Append `WORKER_MEMORY_QUERY_LINE` at each worker-family dispatch site. It renders as an empty string when `memoryLocalRoot` is not threaded, so a memory-less run stays byte-identical. The comment above the const now names the covered families.
 
 **How to apply.**
 - If a standing card keys behavior on the presence of a dispatched line, list every dispatch family that builds a prompt for that role, and add the line to each.
@@ -46,6 +47,6 @@ metadata:
 
 Same family: [[standing-instruction-vs-dispatched-prompt-coverage-split]].
 
-**Locate-cue (verify the fixed form is still present before acting).** `skills/war/assets/workflow-template.js`, the `MEMORY_QUERY_TOOL_LINE` const and its comment, and each prompt build that appends it. `agents/war-worker.md`, the Prior-lessons sentence.
+**Locate-cue (verify the fixed form is still present before acting).** `skills/war/assets/workflow-template.js`, the `WORKER_MEMORY_QUERY_LINE` const and its comment, and each prompt build that appends it. `agents/war-worker.md`, the Prior-lessons sentence.
 
 > archived 2026-11-05: resolved — moved to archive
