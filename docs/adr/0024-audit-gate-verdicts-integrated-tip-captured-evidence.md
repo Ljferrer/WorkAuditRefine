@@ -39,8 +39,11 @@ serial merge queue — whose captured output feeds one authoritative `execution-
 base ([ADR 0012](0012-intra-phase-visibility-and-phase-close-sweep.md) grants a fast-forwarded base at
 dispatch, so within-phase cross-references are legal — which is *exactly* why their authoritative gate
 must be the integrated tip, not the per-branch base) is not trusted to have exercised the sibling code
-it references until the gate runs where that code is present. A phase with **no** intra-phase deps keeps
-today's per-task passes unchanged — no extra re-run, gate-audit prompts byte-identical to before.
+it references until the gate runs where that code is present. The late fix of an operator note is a second
+reason. When it merges before the evidence step, it changed a task after that task's gate ran, so the same
+re-run and seat start and the changed task joins the seat's list, also when it has no test or merged before
+a relaunch. A phase with **neither** reason keeps
+the per-task passes unchanged — no extra re-run, gate-audit prompts byte-identical to before.
 
 ### (B) The tree-fidelity proof is mechanical, not per-seat reconstruction
 
@@ -168,3 +171,4 @@ a HARD hold via this trigger.
 - 2026-11-11 · the pin-equality bullet's dated "Finalization amendment" run-in reads as body text · #1850 (ADR 0063) · retired: docs/adr/0024-audit-gate-verdicts-integrated-tip-captured-evidence.md @ 1bd9474b
 - 2026-11-11 · adopted under the living-ADR law · #1850 (ADR 0063) · retired: docs/adr/0024-audit-gate-verdicts-integrated-tip-captured-evidence.md @ 22ae82a9
 - 2026-11-12 · §(C) rewritten in place to match `gateHardOf`: HARD on an `escalate` verdict or a Critical/Major with a blank `suggested_fix`, and a blocker that names a fix rides the late-fix pass (ADR 0058) · #2664 · failed because: every Critical/Major held the land, though the late-fix pass now fixes one that names a fix · retired: docs/adr/0024-audit-gate-verdicts-integrated-tip-captured-evidence.md @ 22ae82a9
+- 2026-12-31 · §(A) gains a second reason for the integrated-tip re-run: a note's late fix that merged before the evidence step · #2967 (plan 2026-12-30-steer-a-running-phase, D18)

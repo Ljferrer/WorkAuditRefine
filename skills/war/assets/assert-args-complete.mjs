@@ -31,7 +31,7 @@
 //       its ledger source). The checks run in order and the first failing one exits: on a sanctioned
 //       recovery with --prior-manifest, a plugin root or version that differs from the prior
 //       manifest's (stderr prints both values and the `claude --plugin-dir <prior root>` form); a
-//       missing required field; a refused task routing field (routingRefusals: a bad class or
+//       missing required field; a notesFile with no noteKey (noteKeyRefusals); a refused task routing field (routingRefusals: a bad class or
 //       workerTier, or a lite or opusFloor task with no opus seat); an End state `check` or task `doneWhen` that does not parse as shell, or a
 //       `None — …` doneWhen; a staged doneWhen string that equals no plan `Done when:` bullet; an
 //       intent source line over text that plan.file does not hold; an operator answer line for a plan
@@ -383,6 +383,15 @@ export function boundaryWarnings (args) {
   return out
 }
 
+// ---- Operator notes (plan 2026-12-30-steer-a-running-phase D29) ---------------------------------
+// `steer.mjs init` returns notesFile and noteKey together. A launch with the file and no key refuses
+// every note of the operator, so it does not start. Returns one refusal line per failure (exit 1).
+export function noteKeyRefusals (args) {
+  const blank = v => typeof v !== 'string' || v.trim() === ''
+  return args && !blank(args.notesFile) && blank(args.noteKey)
+    ? ['notesFile is set and noteKey is not: thread both fields that steer.mjs init returned, or neither'] : []
+}
+
 // ---- Routing fields (#2534 D11, D30, D31, D36) ------------------------------------------------
 // A per-task `class` is absent or routine|boundary, and a per-task `workerTier` is absent or 'lite': an
 // absent value never trips the floor. A lite task (D31), and every task while args.routing.opusFloor is
@@ -711,6 +720,11 @@ if (invokedDirectly) {
   if (missing.length) {
     process.stderr.write(`assert-args-complete: launch args are dispatch-INCOMPLETE (${missing.length} missing field(s)):\n`)
     for (const line of missing) process.stderr.write(`  - ${line}\n`)
+    process.exit(1)
+  }
+  const unkeyed = noteKeyRefusals(parsed)
+  if (unkeyed.length) {
+    process.stderr.write('assert-args-complete: ' + unkeyed[0] + '\n')
     process.exit(1)
   }
   const routed = routingRefusals(parsed)

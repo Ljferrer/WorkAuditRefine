@@ -5934,7 +5934,7 @@ test('intake normalization: default-deny census (#1871, D26) — exactly one sea
   const keyBody = windowOf(src, 'const remintKey = f =>', '\n// asks[] parking')
   assert.ok(keyBody.includes('aceRelPath(f.file)'), 'remintKey normalizes file through aceRelPath (the ONE path normalizer)')
   const nfBody = windowOf(src, 'const normalizeFinding = f =>', '\nconst askShaped')
-  assert.ok(nfBody.includes('const { seats, merged, drainCause, demoteReason, ...rest } = f') && nfBody.includes('aceRelPath(rest.file)'), 'normalizeFinding strips seats/merged/drainCause/demoteReason (never task — see the control below) and normalizes file through aceRelPath')
+  assert.ok(nfBody.includes('const { seats, merged, drainCause, demoteReason, noteId, ...rest } = f') && nfBody.includes('aceRelPath(rest.file)'), 'normalizeFinding strips seats/merged/drainCause/demoteReason (never task — see the control below) and normalizes file through aceRelPath')
   assert.deepEqual(registrySlice().normalizeFinding({ severity: 'Nit', file: './skills/a.js', seats: ['forged'], merged: [{ title: 'forged' }], drainCause: { dispatch: 'forged', why: 'forged' }, demoteReason: 'forged' }), { severity: 'Nit', file: 'skills/a.js' },
     'normalizeFinding behavior: seats/merged/drainCause/demoteReason dropped (seat-supplied engine provenance never reaches the filing row), file aceRelPath-normalized (the source-text pins above are shape only)')
   // ONE content definition (#2132): the fold's hash and the demotion predicate both read
@@ -10345,7 +10345,7 @@ test('worker-site null (#2555): control — removing the nullDied route reds the
   assert.equal(esc.reason, 'escalate', 'without the route the null reads HARD escalate')
   assert.equal(esc.blocked, 'worker returned no result', 'without the route the null reads the generic reason')
   // The sibling worker sites route through nullDied too (fix round, floor fix, late fix, wave-side ace).
-  for (const site of ["nullDied(fix, 'fix:' + task.id + ':r' + (round + 1))", 'nullDied(floorFix, ', "nullDied(w, 'late-fix:' + lfOriginId + ':r' + lfRound)", "nullDied(ace, aceLabel(r, 'polish'))"]) {
+  for (const site of ["nullDied(fix, 'fix:' + task.id + ':r' + (round + 1))", 'nullDied(floorFix, ', "nullDied(w, 'late-fix:' + lfOriginId + lfNoteTag + ':r' + lfTurn)", "nullDied(ace, aceLabel(r, 'polish'))"]) {
     assert.ok(src.includes(site), 'the worker site routes a resolved null through nullDied: ' + site)
   }
 })
@@ -20173,7 +20173,7 @@ test('2485/ES13 census: the PROVISION_RERUN_CLAUSE and PROVISION_TREE_LINE inter
   const stray = provisionSiteCensus(src + "\nconst strayGate = () => dispatchSite(pt`gate` + PROVISION_RERUN_CLAUSE, { label: `stray:x` })\n")
   assert.ok(stray.includes('PROVISION_RERUN_CLAUSE @ strayGate'), 'a new site is classified by its construct')
   assert.notDeepEqual(stray, [...PROVISION_SITE_CENSUS].sort(), 'a new site reds the census')
-  const dropped = src.replace("      ? PROVISION_RERUN_CLAUSE + pt`INTRA-PHASE-DEP", "      ? pt`INTRA-PHASE-DEP")
+  const dropped = src.replace("      ? PROVISION_RERUN_CLAUSE + tipGateWhy", "      ? tipGateWhy")
   assert.notEqual(dropped, src, 'the integrated-tip site is present to drop')
   assert.ok(!provisionSiteCensus(dropped).includes('PROVISION_RERUN_CLAUSE @ evidence:phase-${ph.id}'), 'a dropped site loses its row')
   // Kept out of GATE_LOG_STAMP; the card mirror (equality row) and the provision_tree: token on the card.
