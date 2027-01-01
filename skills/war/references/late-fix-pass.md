@@ -10,7 +10,7 @@ Its queue holds late defects. A gate-audit-family seat feeds it. The seats are t
 
 One defect gets one late fix. If several seats raise the same file and title, the queue keeps the first row and logs each dropped copy. The dropped copy's seat is corroborated onto the kept row. The late-fix worker prompt carries each copy whose rationale or `suggested_fix` differs. A row with no file never dedups, because a bare title cannot show that two tasks' rows are one defect.
 
-If another hard escalation already holds the phase, the pass does not run. Each queued defect then rides a `late-defect` hold to the Lead, so it is never dropped.
+If another hard escalation already holds the phase, the pass does not run. Each queued defect then rides a `late-defect` hold to the Lead, so it is never dropped. The rows of a stop note are no such hold, so the pass runs beside them.
 
 ## The origin task
 

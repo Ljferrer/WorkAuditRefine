@@ -774,8 +774,9 @@ async function dispatch(prompt, opts) {
 }
 // Commander's Intent (ADR 0013): extracted VERBATIM by the Lead from the plan's `## Commander's
 // Intent` or `## AI-Commander's Intent` section (either heading) and threaded as args.intent
-// (string|null). null/absent ⇒ intentClause is '' and every prompt below is byte-identical to an
-// intent-less run (criterion 10) — literal behavior.
+// (string|null). null/absent, with no stop note and no End-state change ⇒ intentClause is '' and every
+// prompt below is byte-identical to an intent-less run (criterion 10) — literal behavior. With one of
+// them, noteStateLines gives a null intent the lines of the notes.
 const intent = (typeof A.intent === 'string' && A.intent) ? A.intent : null
 // memoryLocalRoot (spec §4, decision B): the absolute local memory root — the servitor's ONLY writable
 // path (learningsTarget is retained above untouched as the read-path repo root feeding
@@ -1425,7 +1426,8 @@ log('terminal pass: phase ' + ph.id + ' finality — args.finalPhase ' + (A.fina
 // floor. D6 recalibration (the #1666 both-directions miscalibration):
 //   - the scan is scoped to INTENT-BEARING text only — the intent string, and per-row check/why
 //     (backstops) / adjudicated/value (adjudications) / ruling+suggested_fix+findingTitle
-//     (ruledAsks, #1879 RULING 2) fields — never a whole-surface JSON.stringify,
+//     (ruledAsks, #1879 RULING 2) fields (endStateChanges rows join through their planFile stamp
+//     alone, and their texts are not scanned) — never a whole-surface JSON.stringify,
 //     whose schema KEY names ("check","why","source":"plan") let a foreign row vacuously satisfy the
 //     own-token floor;
 //   - own-token matching is ALPHANUMERIC-BOUNDARY (a letter or digit beside the token blocks it, an
@@ -4900,12 +4902,15 @@ const judgedOf = (v, who) => {
   if (cut) log('gate-audit: ' + cut + ' finding(s) of ' + who + ' name an End state of a stopped task. The log keeps them, and no queue takes them.')
   return { ...v, findings }
 }
+// flatText is for a compare alone. oneLine joins the lines of a text and keeps each other space, because
+// a check command can hold spaces that count.
 const flatText = s => String(s).replace(/\s+/g, ' ').trim()
+const oneLine = s => String(s).split('\n').map(l => l.trim()).filter(Boolean).join(' ')
 const END_STATE_TAGS = ['check:', 'gate:', 'HARD at audit_sha', 'backstop:']
 // An End-state item split into its condition, its tag and its check command (the code span that comes
 // directly after `check:`). The backtick comes from its char code, as in the End-state check step.
 const endStateParts = text => {
-  const flat = flatText(text), m = /\s*·\s*(check:|gate:|backstop:|HARD at audit_sha)/i.exec(flat)
+  const flat = oneLine(text), m = /\s*·\s*(check:|gate:|backstop:|HARD at audit_sha)/i.exec(flat)
   if (!m) return { condition: flat, tag: null, check: null }
   const tag = END_STATE_TAGS.find(t => t.toLowerCase() === m[1].toLowerCase()), tick = String.fromCharCode(96)
   const rest = flat.slice(m.index + m[0].length).trim()
@@ -5126,17 +5131,17 @@ const applyEndState = n => {
   if ((row.tag || old.tag) && !next.tag) return refuse('the new text drops the tag of End state ' + ord)
   if ((row.check || old.check) && !next.check) return refuse('the new text drops the check of End state ' + ord)
   const lines = liveIntent.split('\n'), [{ from, to }] = items
-  lines.splice(from, to - from + 1, /^\s*\d+[.)]\s+/.exec(lines[from])[0] + flatText(n.newText))
+  lines.splice(from, to - from + 1, /^\s*\d+[.)]\s+/.exec(lines[from])[0] + oneLine(n.newText))
   liveIntent = lines.join('\n')
   // A row that holds the whole item, with its tag and check, keeps that form.
-  const condition = flatText(row.condition) === flatText(n.oldText) ? flatText(n.newText) : next.condition
+  const condition = flatText(row.condition) === flatText(n.oldText) ? oneLine(n.newText) : next.condition
   const before = row.check || old.check
   Object.assign(row, { condition, tag: next.tag, check: next.check })
   endStateClaims[i] = condition
   for (const t of [...tasks, ...mergedTasksForGateAudit]) if (Array.isArray(t.claimedEndStateIds)) t.claimedEndStateIds = t.claimedEndStateIds.filter(x => String(x).trim() !== ord)
-  endStateChanges.set(Number(ord), flatText(n.newText))
+  endStateChanges.set(Number(ord), oneLine(n.newText))
   refreshIntent()
-  noteEnds(n.id, 'applied', 'End state ' + ord + ' changed. Old text: ' + flatText(n.oldText) + ' New text: ' + flatText(n.newText)
+  noteEnds(n.id, 'applied', 'End state ' + ord + ' changed. Old text: ' + oneLine(n.oldText) + ' New text: ' + oneLine(n.newText)
     + ' Old check: ' + (before || 'none') + ' New check: ' + (next.check || 'none'))
 }
 // A task whose deps all ended, with one or more that did not merge, never starts. The loop runs until no
@@ -8243,8 +8248,9 @@ async function lateFixPass (takes = () => true) {
   }
 }
 // Seeded-task cap rule (late-defects D9/D20, PIN-9/PIN-20): a seeded task out of fix rounds follows the
-// late-fix pass's cap rule. On the final phase, or a phase another hard escalation holds, it holds
-// 'late-defect' for a Lead ruling; else its row carries again on carriedTasks with the spent fixRounds.
+// late-fix pass's cap rule. On the final phase, or a phase another hard escalation holds (the rows of a
+// stop note are no such hold: holdsBesidesStop), it holds 'late-defect' for a Lead ruling; else
+// its row carries again on carriedTasks with the spent fixRounds.
 // Each row folded onto the task (foldedSeeds) follows the same rule as a row of its own.
 // The origin `task` stays the row's own, so the next round trip seeds it the same way. Never dropped (PIN-1).
 // It runs before the behavior-row sort and the late-fix pass, so a final-phase seed hold reaches both:
@@ -8264,8 +8270,9 @@ for (const { task: t, why } of seedCapped) for (const s of [t.seed, ...(t.folded
 // row stays queued, keyed on sortOwned to its owner, and demotes demote:exclusion-set at the sweep-time
 // drain naming why no late fix runs, so a late-defect hold the pass adds still carries it (D3b). Any such
 // owner wins over a stacked entry. Cosmetic and classless rows stay on the queue: the sweep and its
-// exclusion set judge them as before. A held phase, or one with no merged task, skips the sort: the
-// held arm below carries the whole queue and the relaunch sorts it again.
+// exclusion set judge them as before. A held phase (the rows of a stop note are no such hold:
+// holdsBesidesStop), or one with no merged task, skips the sort: the held arm below
+// carries the whole queue and the relaunch sorts it again.
 const sortOwned = new Map()
 {
   const rows = phaseCloseQueue.some(f => f && f.findingClass === 'behavior')

@@ -165,6 +165,7 @@ test('steer-watch: a polish seat that repeats a recorded row raises no question'
   // A polish row can name the task of an earlier row. The roster seat of that task raised it first.
   const own = { ...bare, findings: [{ ...bare.findings[0], task: '1.1' }] }
   assert.deepEqual(texts([['diff-probe:1.1', { diff_files: ['a.js'] }], ['audit:1.1:correctness', fixed], [two, own]]), [])
+  assert.deepEqual(texts([['gate-audit:1.1:execution-evidence', fixed], [two, own]]), [], 'the gate-audit seat of that task raised it first')
   assert.deepEqual(texts([['audit:1.1:correctness', seat()], [two, own]]), ['1.1|wrong at run time'], 'control')
 })
 
