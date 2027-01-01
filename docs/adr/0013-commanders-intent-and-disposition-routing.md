@@ -208,7 +208,7 @@ ace path and on the auditor's eligibility home:
   `workflow-template.js`'s fallback literal drift-guarded to it (operator-ratified). The ace ladder runs
   on its own absorb budget (below), never on the fix-round slots.
 
-### The `ask` disposition — park the finding, rule at the Checkpoint
+### The `ask` disposition — park the finding, rule it by a note or at the Checkpoint
 
 The ask-disposition plan (#1550; `docs/plans/2026-08-25-ask-disposition.md`) gives decision-shaped
 Minor/Nit findings a lawful channel — a policy question filed as a `follow-up` issue is a decision made

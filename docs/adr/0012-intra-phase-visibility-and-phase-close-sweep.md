@@ -52,8 +52,10 @@ frozen base or the resume guarantees. Full mechanics:
    plan's D3a/D3b (`docs/plans/2026-09-03-in-band-absorb-default.md`).
 5. **The sweep consumes `absorb` rows only.** The routing taxonomy of
    [ADR 0013](0013-commanders-intent-and-disposition-routing.md) carries a fourth Minor/Nit-only
-   member, `ask`: it parks in the artifact and is ruled at the Checkpoint strike-list gate, never
-   consumed by the sweep. The per-task ace ladder's regression recovery (bisection) is ADR 0013's
+   member, `ask`: it parks in the artifact, and the operator rules it through a note while the phase
+   runs or at the Checkpoint strike-list gate. The sweep never consumes an unruled ask. A *fix* ruling
+   of a note can send the row to the sweep as an `absorb`
+   ([ADR 0064](0064-operator-notes-enter-a-running-phase.md)). The per-task ace ladder's regression recovery (bisection) is ADR 0013's
    law too.
 
 ## Considered options
@@ -107,3 +109,4 @@ frozen base or the resume guarantees. Full mechanics:
 - 2026-08-25 · Cross-reference: the routing taxonomy gains a fourth Minor/Nit-only member, `ask`, never consumed by the sweep · #1550 · retired: docs/adr/0012-intra-phase-visibility-and-phase-close-sweep.md @ 10df1eef
 - 2026-09-04 · Cross-reference: the merged-sweep demote arm is retired; its successor is the terminal pass · plan 2026-09-03-in-band-absorb-default D3a/D3b · failed because: a sweep-raised absorb demoted to `follow-up` at the merged arm outlived the run as an issue · retired: docs/adr/0012-intra-phase-visibility-and-phase-close-sweep.md @ 85de3d86
 - 2026-11-11 · adopted under the living-ADR law; the polish worktree path reads `p<N>-polish` (ADR 0021 (D)), and the discard sentence names the item 4 arms · #1850 (ADR 0063) · retired: docs/adr/0012-intra-phase-visibility-and-phase-close-sweep.md @ 946b9431
+- 2027-01-01 · the operator can rule an ask through a note while the phase runs, and a *fix* ruling can reach the sweep · #2988 (plan 2026-12-30-steer-a-running-phase, Task 6.3) · retired: docs/adr/0012-intra-phase-visibility-and-phase-close-sweep.md @ 2e1a70b4

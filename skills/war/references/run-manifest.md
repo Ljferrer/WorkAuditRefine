@@ -29,6 +29,8 @@ Field names follow spec §4.A (nesting may be refined; the **MUST-carry** set is
 
 `runId` is minted by [launch-identity.md](launch-identity.md), persisted before dispatch and changed for a fresh run/Recovery relaunch; a same-journal resume rewrites the file in place (**latest-wins per runId**). Untracked-ness **rides the existing `.claude/` exclude** the provisioning `ensure-exclude` step writes into the main checkout's git dir — **no `.gitignore` change**.
 
+The run folder `<runId>/` beside the manifest also holds the files of the note script: the status file, and for each launch `<launch>.notes` and `<launch>.key`. They are no part of the manifest. The `transcriptDir` of the launch stamp is also the `--transcript` value of the watcher. When launching a phase, read [steering.md](steering.md) (§ Launch).
+
 ## Top-level fields — the field table (stamped at run start)
 
 This table is the one home of the manifest's top-level field list. `schemas.md` § Run manifest and

@@ -87,8 +87,8 @@ Asks are **Minor/Nit-only by construction**: a blocking decision gap is `escalat
 (name the missing plan decision in `escalate_reason`), never an ask. One exception: a hot spot of the
 performance seat asks at each severity, Major included, if its fix adds a cache, new state or a new order
 ([flame-graph.md](flame-graph.md)). An ask is **parked unruled**
-in the run artifact (the return's `asks[]` and the handoff's ninth `asks` key) and ruled at the
-Checkpoint strike-list gate — it is **never filed unruled**, never demoted by machinery, and
+in the run artifact (the return's `asks[]` and the handoff's ninth `asks` key) and ruled by the
+operator, through a note during the phase or at the Checkpoint strike-list gate — it is **never filed unruled**, never demoted by machinery, and
 never enters `--ace` or the phase-close sweep *while unruled* (a ruled ask with a fully-specified
 fix executes in-run — absorb-by-citation via the re-entry vehicle under `--afk`, or the Lead's
 decompose-injection / final-phase polish dispatch interactively, D15). A question you can answer

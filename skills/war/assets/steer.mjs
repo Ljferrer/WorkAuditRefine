@@ -5,9 +5,12 @@
 // never writes either file: a helper relays the notes file, and the engine returns receipts.
 //
 // Usage (<run> is the run folder, `.claude/war/runs/<runId>`):
-//   init     --run <run> [--phase <id> --working <branch> [--checkout <dir>] [--plan-file <repo path>] [--afk]] [--skill <name>]
+//   init     --run <run> [--phase <id> --working <branch> [--checkout <dir>] [--plan-file <repo path>] [--claimed <1,2|none>] [--afk]] [--skill <name>]
 //              Give --afk when the launch has `run.afk`, and --plan-file always. Without them the watcher can
 //              show a hot spot question, or a question on a stopped End state, that the engine does not hold.
+//              --claimed takes the numbers, in the End-state list of the plan, that the launch claims. Without
+//              it the watcher can hide a question that the engine holds: a stop can list an End state that
+//              the launch does not claim.
 //   record   --run <run> --file <json>       { state?, rounds?, questions?, close? }
 //   watch    --run <run> --launch <id> --transcript <dir> [--start-ms <n>] [--poll-ms <n>]
 //   note     --run <run> --launch <id> --kind <kind> --text-file <file>, plus by kind:
@@ -229,7 +232,7 @@ const auditTask = label => /^audit:(.+):[^:]+$/.exec(label.replace(/:rebut$/, ''
 // A question of a hot spot is different: the engine parks it when it reads the seat, and no later round
 // removes it.
 // `ended`: the launch is over, so no later row can end a wait and nothing is held back.
-// `more` comes from the launch row: `afk` (run.afk), and `key` and `endStates` for stoppedEndStates.
+// `more` comes from the launch row: `afk` (run.afk), and `key`, `endStates` and `claimed` for stoppedEndStates.
 export function parkedQuestions (rows, launch, ended = false, more = {}) {
   const stopped = stoppedEndStates(rows, launch, more)
   const agents = new Map(), probes = new Map(), gated = new Map(), lateFixes = [], results = [], tasks = new Map()
@@ -367,9 +370,11 @@ export function parkedQuestions (rows, launch, ended = false, more = {}) {
 // this function applies the test of applyStop: a task of the phase (the provision result has a charge for
 // each) that no step named before the read. `endStates` are the numbered items of the plan, and an
 // End-state note replaces one. Without a key or a plan nothing is stopped, and the question shows.
+// `claimed` holds the numbers that the launch claims. As in applyStop, a stop takes out only those. Without
+// the list (no --claimed at init) each number of the stop counts.
 // Two residuals: a stop on a task whose dep failed counts here although the engine refuses it, and a stop
 // whose End state the plan words in another way than the launch arguments hides nothing.
-function stoppedEndStates (rows, launch, { key, endStates = [] }) {
+function stoppedEndStates (rows, launch, { key, endStates = [], claimed }) {
   const labels = new Map(), begun = new Set(), phaseTasks = new Set(), read = new Set(), stopped = new Set(), text = new Map(endStates.map(i => [i.n, i.text]))
   for (const row of rows) {
     if (!row) continue
@@ -388,7 +393,7 @@ function stoppedEndStates (rows, launch, { key, endStates = [] }) {
       if (!verifyRow(note, key, launch) || read.has(note.id)) continue
       read.add(note.id)
       if (note.kind === 'end-state' && flat(text.get(note.ordinal) ?? '') === flat(note.oldText)) text.set(note.ordinal, note.newText)
-      if (note.kind === 'stop' && phaseTasks.has(note.task) && !begun.has(note.task) && Array.isArray(note.endStates)) for (const n of note.endStates) stopped.add(n)
+      if (note.kind === 'stop' && phaseTasks.has(note.task) && !begun.has(note.task) && Array.isArray(note.endStates)) for (const n of note.endStates) if (!claimed || claimed.includes(n)) stopped.add(n)
     }
   }
   return new Set([...stopped].map(n => unnumbered(text.get(n))).filter(Boolean))
@@ -539,7 +544,7 @@ export function endStateItem (planText, ordinal) {
 // What parkedQuestions needs of a launch beside its journal. Each part can be absent.
 function launchFacts (run, launch) {
   const keyFile = join(run, launch.id + '.key'), plan = launch.planFile && quietly(() => readText(join(launch.checkout, launch.planFile), 'the plan'))
-  return { afk: launch.afk === true, key: existsSync(keyFile) ? readFileSync(keyFile, 'utf8').trim() : '', endStates: plan ? endStateItems(plan) : [] }
+  return { afk: launch.afk === true, claimed: launch.claimed, key: existsSync(keyFile) ? readFileSync(keyFile, 'utf8').trim() : '', endStates: plan ? endStateItems(plan) : [] }
 }
 const flat = s => String(s).replace(/\s+/g, ' ').trim()
 
@@ -559,6 +564,7 @@ function cmdInit (o) {
   const checkout = phase ? resolve(git(resolve(o.checkout || '.'), 'rev-parse', '--show-toplevel').trim()) : null
   const planFile = phase && o['plan-file'] !== undefined ? repoPath(o['plan-file'], 'plan-file') : null
   if (planFile) readText(join(checkout, planFile), 'the plan')
+  const claimed = phase && o.claimed !== undefined ? ordinals(o.claimed, '--claimed takes the numbers of the End states that the launch claims') : null
   mkdirSync(run, { recursive: true })
   return withLock(run, () => {
     const fresh = !existsSync(join(run, STATUS_FILE))
@@ -569,7 +575,7 @@ function cmdInit (o) {
       const launch = randomBytes(4).toString('hex'), noteKey = randomBytes(32).toString('hex'), notesFile = notesPath(run, launch)
       writeWhole(join(run, launch + '.key'), noteKey + '\n')
       writeWhole(notesFile, '')
-      s.launches.push({ id: launch, phase: o.phase, startedAt: now(), endedAt: null, checkout, working: o.working, planFile, afk: !!o.afk, notesFile, transcript: null, watch: null })
+      s.launches.push({ id: launch, phase: o.phase, startedAt: now(), endedAt: null, checkout, working: o.working, planFile, claimed, afk: !!o.afk, notesFile, transcript: null, watch: null })
       s.state = 'running'
       Object.assign(out, { launch, notesFile, noteKey })
     }
@@ -669,6 +675,8 @@ function cmdWatch (o) {
 
 const noteSize = n => n.text.length + (n.oldText || '').length + (n.newText || '').length
 const repoPath = (p, flag) => /^(?:[\\/]|[A-Za-z]:)|(?:^|[\\/])\.\.(?:[\\/]|$)/.test(p) ? usage(`--${flag} must be a path inside the repository: ${p}`) : relPath(p)
+// A list of End-state numbers, `none` for the empty list.
+const ordinals = (v, rule) => !/^(none|[1-9]\d*(,[1-9]\d*)*)$/.test(v) ? usage(rule + ', as 1,2, or none') : v === 'none' ? [] : [...new Set(v.split(',').map(Number))]
 function noteFields (o, launch) {
   if (o.kind === 'ruling') {
     need(o, 'question', 'ruling')
@@ -681,8 +689,7 @@ function noteFields (o, launch) {
   }
   if (o.kind === 'stop') {
     need(o, 'task', 'end-states')
-    if (!/^(none|[1-9]\d*(,[1-9]\d*)*)$/.test(o['end-states'])) usage('--end-states takes the numbers that only this task and its dependents satisfy, as 1,2, or none')
-    return { task: o.task, endStates: o['end-states'] === 'none' ? [] : [...new Set(o['end-states'].split(',').map(Number))] }
+    return { task: o.task, endStates: ordinals(o['end-states'], '--end-states takes the numbers that only this task and its dependents satisfy') }
   }
   need(o, 'ordinal', 'plan-file', 'from', 'to')
   if (!/^[1-9]\d*$/.test(o.ordinal)) usage('--ordinal must be the number of an End state')
@@ -888,7 +895,7 @@ function cmdStatus (o) {
 }
 
 const FLAGS = {
-  init: ['run', 'phase', 'working', 'checkout', 'plan-file', 'afk', 'skill'],
+  init: ['run', 'phase', 'working', 'checkout', 'plan-file', 'claimed', 'afk', 'skill'],
   record: ['run', 'file'],
   watch: ['run', 'launch', 'transcript', 'start-ms', 'poll-ms'],
   note: ['run', 'launch', 'kind', 'text-file', 'question', 'ruling', 'task', 'file', 'end-states', 'ordinal', 'plan-file', 'from', 'to'],
