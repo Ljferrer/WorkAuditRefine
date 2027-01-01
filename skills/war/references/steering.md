@@ -47,7 +47,8 @@ The watcher ends each time it has something to say:
 - It says that the launch ended (`EXIT.finished`): start no new watcher.
 
 If *init* fails, correct the command. If it still fails, tell the operator, and launch without `notesFile`
-and `noteKey`. The phase then takes no notes.
+and `noteKey`. The phase then takes no notes. This launch has no `<launch>`. Start no watcher, and run no
+*receipts* and no *close* for it. The close gate does not apply to it.
 
 ## Question
 
@@ -201,8 +202,8 @@ the strike-list gate. For *file* and *drop*, `returned` says what you did.
   `<launch>` and the transcript dir of the replay.
 - **Read the End states from the plan on `origin/<working>`**, never from the arguments of the held launch.
 - **Pass `endStateChanges`** with one row `{ ordinal, oldText, newText, planCommit, planFile }` for each
-  applied End-state note. Take the fields from the note. Add a row for an End state that the operator
-  changed at the Checkpoint after a stop. Pass the rows at each relaunch until the integration branch holds
+  applied End-state note, in the order of the notes, oldest first. Take the fields from the note. Then add
+  a row for an End state that the operator changed at the Checkpoint after a stop. Pass the rows at each relaunch until the integration branch holds
   the new plan. A phase whose integration branch is cut after the push needs none.
 - **After a stop**, leave out the stopped task and each of its dependents, and keep every other task of the
   phase. This is the one exception to "pass the full original phase DAG". Leave out each End state that the

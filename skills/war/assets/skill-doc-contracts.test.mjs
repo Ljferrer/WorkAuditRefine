@@ -5810,7 +5810,9 @@ test('steering-lead: each launch runs init first, passes the notes file and the 
     [/Do these steps at every launch of a phase, a relaunch included\./, 'every launch'],
     [/Put `notesFile` and `noteKey` from its output into the launch arguments\./, 'both fields go into the arguments'],
     [/start the watcher as a background command/, 'the watcher runs in the background'],
+    [/The phase then takes no notes\. This launch has no `<launch>`\. Start no watcher, and run no \*receipts\* and no \*close\* for it\. The close gate does not apply to it\./, 'a launch without notes has an exit from the close gate'],
   ])
+  assert.match(lineWith(skillMd, 'Run **one Workflow per phase**'), /run `steer\.mjs init` first \(a replay runs none\)/, 'SKILL.md: a replay runs no init')
   steeringOrder('Launch', ['Before you assemble the launch arguments, run *init*', 'Put `notesFile`', 'Dispatch the phase.', '" watch --run'])
   steeringHas('Question', [[/^ ?Question 1\. Start the watcher again first\./, 'the watcher starts again after each question']])
 })
@@ -5901,7 +5903,8 @@ test('steering-lead: after a stop the operator decides each End state that was n
   steeringHas('Relaunch', [
     [/Read the End states from the plan on `origin\/<working>`/, 'the End states come from the pushed plan'],
     [/leave out the stopped task and each of its dependents, and keep every other task of the phase\. This is the one exception to "pass the full original phase DAG"\./, 'the one exception'],
-    [/for each applied End-state note\.[^|]*until the integration branch holds the new plan/, 'endStateChanges until the branch holds the plan'],
+    [/for each applied End-state note, in the order of the notes, oldest first\. Take the fields from the note\. Then add a row for an End state that the operator changed/, 'the newest text of an End state is the last row'],
+    [/for each applied End-state note,[^|]*until the integration branch holds the new plan/, 'endStateChanges until the branch holds the plan'],
   ])
   const runbook = resumeMd.slice(resumeMd.indexOf('### Held-partial-phase recovery runbook'))
   const arm = runbook.indexOf('0. **An `operatorStop` row'), step1 = runbook.indexOf('1. **Adjudicate the escalation.**')
@@ -5925,7 +5928,7 @@ test('steering-lead: SKILL.md points at each part of steering.md, and the three 
   const byNote = /through a note (?:while|during) the phase/
   assert.match(lineWith(skillMd, '**Assemble, thread, and record'), byNote, 'SKILL.md, the adjudication producers')
   assert.match(lineWith(skillMd, '- **Audits** — '), byNote, 'SKILL.md, the Audits bullet')
-  assert.match(lineWith(skillMd, '- **Ask ruling gate'), /An ask with a `ruling` was ruled by a note: show it as answered and do not ask it again\./, 'SKILL.md, the strike-list gate')
+  assert.match(lineWith(skillMd, '- **Ask ruling gate'), /An ask with a `ruling` was ruled by a note: show it as answered and do not ask it again\. Never start an applied ruling again, as a task or as a dispatch\./, 'SKILL.md, the strike-list gate')
   const eligibility = norm(readRefDoc('disposition-eligibility.md'))
   assert.match(eligibility.slice(eligibility.indexOf('Ask eligibility')), byNote, 'disposition-eligibility.md')
   assert.match(lineWith(readRefDoc('file-followups.md'), '**Ruled-ask filing parity'), byNote, 'file-followups.md')
