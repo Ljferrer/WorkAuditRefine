@@ -174,7 +174,7 @@ test('zero-in-status: a launched run never launches, and the launching session s
   assert.match(launch, /^In the launched run, the brief file is the operator's invocation\. A launched run never launches again\./m)
 })
 
-test('zero-in-status: the launch takes the model,the effort and the mode from the operator', () => {
+test('zero-in-status: the launch takes the model, the effort and the mode from the operator', () => {
   assert.match(status, /Take the model, the effort and the permission mode from the operator's request/)
   assert.match(status, /Never pick a permission mode that is wider than the mode of this session/)
 })
