@@ -247,6 +247,17 @@ test('steer-watch: a new hot spot question comes only from the first audit round
   assert.deepEqual(texts([[PERF, 'failed'], second]), ['1.1|second?'])
 })
 
+test('steer-watch: a late fix knows the hot spots of its origin task, so a polish seat that repeats one raises no question', () => {
+  // The first round raised a Major, and no record takes a Major. The late fix raises the same frame again
+  // as a Minor. The engine queues that row for the sweep, so the polish row near it is a repeat.
+  const probe = ['diff-probe:1.1', { diff_files: ['a.js'] }], first = [PERF, seat(hot({ disposition: 'absorb' }))]
+  const late = [['late-fix:1.1:r1', { status: 'implemented' }], ['audit:p2-latefix-1:performance', seat(hot({ disposition: 'absorb' }, { gain: 12 }))]]
+  const near = ['audit:p2-polish:correctness', { ...seat(behavior({ severity: 'Minor', task: '1.1', file: 'a.js', line: 5 })), seat: 's2' }], SHOWS = ['1.1|wrong at run time']
+  assert.deepEqual(texts([probe, first, PIN, ...late, near]), [])
+  assert.deepEqual(texts([probe, first, PIN, near]), SHOWS, 'control: the Major of the first round is no record')
+  assert.deepEqual(texts([probe, [PERF, seat()], PIN, ...late, near]), SHOWS, 'control: the origin task has no such hot spot, so the late fix takes none')
+})
+
 // ---- steer-watch: a stopped End state (Task 5.1) ----
 test('steer-watch: both copies of the stopped End state compare agree', () => {
   const engine = engineRules(), claims = ['beta holds', '2. beta holds', 'beta  holds · check: `x`', '  3) Beta holds [gate:]']
@@ -290,6 +301,33 @@ test('steer-watch: a gate-audit question on a stopped End state does not show', 
   assert.deepEqual(shown([provision, read(change, undo, stop()), ['notes-read:p2-2', { lines: [JSON.stringify(change)] }], gate('beta holds')]), [], 'a note counts at its first read')
   assert.deepEqual(shown([provision, read(stop()), gate('beta holds')], { endStates: more.endStates }), SHOWS, 'with no key no note counts')
   assert.deepEqual(shown([provision, read(stop()), gate('beta holds')], { key }), SHOWS, 'with no plan the question shows')
+})
+
+test('steer-watch: a stop hides a question only on an End state that the launch claims', t => {
+  const r = repo(t), start = (...more) => run(r.dir, 'init', '--run', r.runDir, '--phase', '2', '--working', 'work', '--plan-file', 'plan.md', ...more)
+  r.file('plan.md', "## Commander's Intent\n\nEnd state:\n1. alpha holds\n2. beta holds\n")
+  for (const bad of ['', '0', '1,0', '01', '1,', '1, 2', '1.5', '-1', 'x', 'none,1']) {
+    const refused = start('--claimed=' + bad)
+    assert.equal(refused.code, EXIT.usage, JSON.stringify(bad))
+    assert.match(refused.err, /--claimed takes/)
+  }
+  assert.ok(!existsSync(join(r.runDir, STATUS_FILE)), 'a refused init writes nothing')
+  const transcript = join(r.dir, 'wf_3'); mkdirSync(transcript)
+  const status = () => JSON.parse(readFileSync(join(r.runDir, STATUS_FILE), 'utf8'))
+  // The stop lists both End states, and a seat asks about each one. The question on no End state always shows.
+  for (const [flags, want] of [[['--claimed', '2,2'], ['alpha?', 'open?']], [['--claimed', '1,2'], ['open?']], [['--claimed', 'none'], ['alpha?', 'beta?', 'open?']], [[], ['open?']]]) {
+    const s = start(...flags), name = flags.join(' ') || 'no flag'
+    assert.equal(s.code, 0, s.err)
+    const i = JSON.parse(s.out), asked = () => status().questions.filter(q => q.launch === i.launch && !q.withdrawnAt).map(q => q.question)
+    writeFileSync(join(transcript, 'journal.jsonl'), lines(journal(['provision:phase-2', { ok: true, absorbCharges: { '1.3': 0 } }],
+      ['notes-read:p2-1', { lines: [JSON.stringify(signRow({ id: 'n00000001', launch: i.launch, kind: 'stop', at: 'now', text: 's', task: '1.3', endStates: [1, 2] }, i.noteKey))] }],
+      ['gate-audit:phase-2:end-state', seat(ask('alpha?', { plan_ref: '1. alpha holds' }), ask('beta?', { plan_ref: '2. beta holds' }), ask('open?'))])))
+    const w = run(r.dir, 'watch', '--run', r.runDir, '--launch', i.launch, '--transcript', transcript, '--start-ms', '300', '--poll-ms', '20')
+    assert.equal(w.code, EXIT.ok, w.err)
+    assert.deepEqual(asked(), want, name)
+    run(r.dir, 'close', '--run', r.runDir, '--launch', i.launch)
+    assert.deepEqual(asked(), want, name + ': close reads the journal with the same facts')
+  }
 })
 
 test('steer-watch: init records the plan and the unattended mode, and the watcher and close use them', t => {
