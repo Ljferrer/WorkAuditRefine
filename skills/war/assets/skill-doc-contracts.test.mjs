@@ -5044,6 +5044,28 @@ test('late-defect: doctrine thread — SKILL.md threads carriedTasks as args.see
   assert.match(ld, /Never edit a carried row\./, 'late-defects.md forbids editing a carried row')
 })
 
+test('late-defect: doctrine base check — the Lead reads each new seed at the launch base before it threads one, leaves out only a seed that a named ancestor commit fixes, and never checks a row whose position names its branch (#2950)', () => {
+  const sec = lateDefectsRead().match(/^## The base check\n[\s\S]*?(?=\n## )/m)
+  assert.ok(sec, 'late-defects.md must carry `## The base check`')
+  const body = norm(sec[0])
+  for (const [re, what] of [
+    [/Before you thread a row that is new to this launch, check it against the launch base\./, 'the check before the launch'],
+    [/new row is a `carriedTasks` row or a follow-up you ruled fix-now/, 'the rows it covers'],
+    [/`git merge-base --is-ancestor <commit> <base>` exits 0/, 'the ancestor proof'],
+    [/If you cannot show both, thread the row\./, 'the launch-on-doubt rule'],
+    [/A row with no `file` is always threaded\./, 'the fileless arm'],
+    [/A row you leave out is fixed, not dropped\. Write its `title`, its `file` and the fixing commit/, 'the record'],
+    [/Never check the held launch's own rows, or a record's `seed` and `foldedSeeds` rows\./, 'the rows it never covers'],
+    [/If no row is left for a seed-only phase, do not launch that phase\./, 'the empty seed-only phase'],
+  ]) assert.match(body, re, `late-defects.md § The base check must carry ${what}`)
+  const launch = norm(skillMd.split('\n').find(l => l.includes('verbatim as `args.seededTasks`')) || '')
+  assert.match(launch, /less each new row already fixed at the launch base/, 'the SKILL.md launch line names the exception to the verbatim thread')
+  const carry = norm((resumeMd.match(/^- \*\*Task carry \(late-defects D9\/PIN-9\)\*\*[^\n]*/m) || [''])[0])
+  assert.match(carry, /\[late-defects\.md\]\(late-defects\.md\) § The base check/, 'the Task carry bullet points at the base check')
+  const row = norm((schemasMd.match(/^Optional `seededTasks` [^\n]*/m) || [''])[0])
+  assert.match(row, /less each new row the base check leaves out/, 'the schemas.md seededTasks row names the exception')
+})
+
 test('late-defect: doctrine floor — a behavior follow-up halts the DAG advance until the Lead rules fix-now or accept-with-a-written-reason, and the old non-null `issue` floor no longer covers a behavior row', () => {
   const b = floorBullet()
   assert.match(b, /Never advance over a null `issue`\./, 'the floor bullet must keep its null-issue rule (the cosmetic and classless leg)')

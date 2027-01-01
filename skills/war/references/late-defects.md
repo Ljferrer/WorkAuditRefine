@@ -10,13 +10,28 @@ A cosmetic row, and a row with no `findingClass`, keep today's routes. The class
 
 ## The carry thread
 
-Every phase return carries a top-level `carriedTasks` array, landed or held. It is `[]` when nothing was carried. Thread it verbatim as the next launch's `args.seededTasks`: the next phase's launch after a landed phase, or the relaunch of a held one. Do this at every launch, beside the `carriedPhaseClose` → `args.seededPhaseClose` thread. Add one row for each behavior follow-up you ruled fix-now (see the floor below). Thread `[]` when there is nothing to seed.
+Every phase return carries a top-level `carriedTasks` array, landed or held. It is `[]` when nothing was carried. Thread it verbatim as the next launch's `args.seededTasks`: the next phase's launch after a landed phase, or the relaunch of a held one. Do this at every launch, beside the `carriedPhaseClose` → `args.seededPhaseClose` thread. Add one row for each behavior follow-up you ruled fix-now (see the floor below). Thread `[]` when there is nothing to seed. The one exception to the verbatim thread is a new row that [the base check](#the-base-check) leaves out.
 
 On the relaunch of a held phase, keep the held launch's own `args.seededTasks` rows first, in their order, then append the held return's `carriedTasks`. The engine names each seed by its row's `seedId` when it carries one, else `seed-<1-based row index>`, so each seed derives the same branch.
 
 A task that ends `env-died` or `env-blocked` returns no `carriedTasks` row for its seeds (#2641). Its `escalated[]` record carries them instead: `seed` (the row a seeded task was built from, stamped with its `seedId`) and `foldedSeeds` (the rows folded into its slice). When you relaunch that task, thread only those rows, verbatim, as the relaunch's `args.seededTasks`: `seed` first, then `foldedSeeds` in their order. A folded row has no `seedId`, so a folded row placed first takes index id `seed-1`, which may be a merged seed's id. The intake reuses `seedId`, so the seed keeps its id and branch. Never thread the launch's other rows: a merged seed or a seed the cap rule carried would run again. A seeded task needs no `args.tasks` entry, because its row mints it again. For a plan task, list it in `args.tasks` as usual, and its folded rows fold into it again. Never append a record's rows to `carriedTasks`, because the relaunch would run them twice. On the relaunch of a held phase, the rule above already threads the held launch's own rows, so add no record rows. A `held:workflow-error` return is a held phase too, so the same rule covers it, even when a record carries a stamp.
 
 Never edit a carried row. Its `planSlug` is the provenance coordinate the args floor checks, and its `task` is the origin task. The engine turns each row into one task, or folds it into the slice of the task that owns its file (PIN-9). On a sanctioned recovery relaunch that owner can be pre-merged. It then gets no worker, so the row goes to the [late-fix pass](late-fix-pass.md) under the owner's id, roster and fix budget (#2948). A seeded task starts at its row's `fixRounds`, so a row already at `run.roundLimit` meets the cap rule at its first audit (D17). A seeded task that runs out of fix rounds carries again. On the final phase, or on a phase another hard escalation holds, it holds as `late-defect`.
+
+## The base check
+
+Before you thread a row that is new to this launch, check it against the launch base. A new row is a `carriedTasks` row or a follow-up you ruled fix-now. An earlier fix in the run can already cover the defect (#2950). The worker then has nothing to commit and escalates, and the phase holds.
+
+`<base>` is the published working branch tip at the next phase's launch, and the integration branch tip at the relaunch of a held phase. Run `git fetch origin` first. Read the row's `file` with `git show <base>:<file>`, and find the construct that the row names. Leave the row out only when you can show both:
+
+- The text at `<base>` no longer has the defect that the row's `title` and `rationale` describe.
+- You can name the commit that fixed it, from `git log <base> -- <file>`, and `git merge-base --is-ancestor <commit> <base>` exits 0.
+
+If you cannot show both, thread the row. A row with no `file` is always threaded. The same check applies under `--afk`.
+
+A row you leave out is fixed, not dropped. Write its `title`, its `file` and the fixing commit into the ledger's phase `handoff` record of the phase that returned it, and into your phase report. If the row has a filed issue, comment there with the commit and close the issue. Each of these is a gh-write, so run `gh-preflight.sh` first. If no row is left for a seed-only phase, do not launch that phase.
+
+Never check the held launch's own rows, or a record's `seed` and `foldedSeeds` rows. A seed's position can name its branch, and the fix of a merged seed is on the base by design.
 
 ## The behavior follow-up floor
 
