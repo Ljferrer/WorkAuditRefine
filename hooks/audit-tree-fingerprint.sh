@@ -989,8 +989,8 @@ touch_operand() {
 # the Bash loop touches neither a pattern option nor its value. Checked
 # against git 2.54:
 #   grep        `-e <p>` (grep has no `--regexp`; `-f <file>` reads a file
-#               and stays a path). `-E` is a no-value letter, and `-A`, `-B`
-#               and `-C` take a line count (`-A 2` or `-A2`): the count names
+#               and stays a path). `-E`, `-o` and `-h` are no-value letters, and
+#               `-A`, `-B` and `-C` take a line count (`-A 2` or `-A2`): the count names
 #               no path, and the token after it is free (PIN-22, the forms
 #               validate-auditor-git.sh admits).
 #   log, show   the diff options below, and `--grep`, `--author`,
@@ -1018,7 +1018,7 @@ touch_operand() {
 pat_sub() {
   _pk=""; _p1=""; _pl=""; _pcnt=""; _plog=0; _pdif=0
   case "$1" in
-    grep) _pk=FnilwcE; _pl=e; _pcnt=ABC ;;
+    grep) _pk=FnilwcEoh; _pl=e; _pcnt=ABC ;;
     log) _pk=pusRzawbW; _p1=iEFPrtmcg; _pl=SGIL; _plog=1; _pdif=1 ;;
     show) _pk=pusRzawbW; _p1=iEFPrtmcg; _pl=SGI; _plog=1; _pdif=1 ;;
     diff) _pk=pusRzawbW; _p1=rtmc; _pl=SGI; _pdif=1 ;;

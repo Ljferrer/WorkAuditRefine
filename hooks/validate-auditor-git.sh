@@ -460,7 +460,8 @@ fi
 # ---------------------------------------------------------------------------
 # POLICED-FORM grep enforcement (D21, ADR 0029 Amendments 2026-10-22 and
 # 2026-11-08): `grep` is admitted in ONE shape — at most one selector, `-F`
-# (or `--fixed-strings`) or `-E` (with neither, git reads a basic regex),
+# (or `--fixed-strings`) or `-E` (with neither, git reads a
+# basic regex unless git config sets another pattern type),
 # plus one or more `-e <token>` — with optional `-n -i -l -w -c -o -h`
 # (bare, or in a short cluster parsed letter by letter), the context counts `-A <n>`, `-B <n>`, `-C <n>` and `-A<n>` (digits
 # only, each its own token), at most one bare revision, and an optional
@@ -651,8 +652,8 @@ fi
 #   *' --output-directory'*  : subsumed by '--output' prefix match above
 #   *' -o '*        : short form with argument: -o <file>
 #   *' -o'          : -o at end of command (pathological but blocked anyway)
-# grep skips the scan: its loop above denies every --output spelling, and its
-# -o prints only the matched text.
+# grep skips the scan: its loop above denies every --output flag (an
+# -e value or a pathspec of that spelling is data), and its -o prints only the matched text.
 # ---------------------------------------------------------------------------
 padded=" $rest "
 [ "$subcmd" = "grep" ] || case "$padded" in

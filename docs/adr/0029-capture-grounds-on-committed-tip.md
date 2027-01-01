@@ -68,7 +68,8 @@ dirty working tree) instead of the committed tip the fact is supposed to describ
    workflow runs had no `Grep` tool), so a verify-and-close claim had no search channel but whole-file
    Reads (plan [2026-10-20-rea-artifact-evidence](../plans/2026-10-20-rea-artifact-evidence.md) D21).
    `hooks/validate-auditor-git.sh` therefore admits `git grep` with `-F` (or `--fixed-strings`), `-E`
-   or neither — `-E -F` together denies, and with neither git reads a basic regex — plus one or
+   or neither — `-E -F` together denies, and with neither git reads a basic regex unless
+   git config sets another pattern type — plus one or
    more `-e <token>` (each value is data, as git reads it), optional `-n`, `-i`, `-l`, `-w`, `-c`, `-o`, `-h` (bare or
    in a short cluster parsed letter by letter), the context counts `-A <n>`, `-B <n>`, `-C <n>` and
    `-A<n>` (digits only, each its own token), at most one revision, and an optional

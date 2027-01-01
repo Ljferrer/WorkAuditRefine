@@ -7,7 +7,7 @@
 # `*war-evidence-auditor`, same deny set — group O), it allows
 # ONLY a single git read-subcommand (diff/log/show/merge-base/rev-parse/status/
 # ls-files/ls-tree/cat-file/blame, plus read-form branch, plus the one policed
-# grep form `git grep -F|-E -e <token>...` — groups P and GF) with no shell
+# grep form `git grep [-F|-E] -e <token>...` — groups P and GF) with no shell
 # metacharacters outside an admitted quoted value (group Q). Anything else → DENY
 # (exit 2). The war-helper arm has its own policy: the same set plus
 # ls-remote, rev-list, patch-id, hash-object and cherry, and one pipe between
@@ -553,8 +553,8 @@ expect_allow "P10: git grep --fixed-strings -e token → allowed (long -F spelli
 expect_allow "P11: git grep -nF -e token → allowed (short cluster parsed letter by letter)" \
   "$(auditor_cmd "git grep -nF -e token")"
 
-expect_allow "P12: git grep -F -n -i -l -w -c -e token → allowed (every optional read flag)" \
-  "$(auditor_cmd "git grep -F -n -i -l -w -c -e token")"
+expect_allow "P12: git grep -F -n -i -l -w -c -o -h -e token → allowed (every optional read flag)" \
+  "$(auditor_cmd "git grep -F -n -i -l -w -c -o -h -e token")"
 
 expect_allow "P13: git grep -F -e token HEAD~1 → allowed (one revision)" \
   "$(auditor_cmd "git grep -F -e token HEAD~1")"
@@ -1438,18 +1438,22 @@ gf_allow "GF9: git grep -nE -e 'a|b' HEAD -- 'docs/*.md' (-E in a cluster)" "git
 gf_allow "GF10: git branch --list war-x (--list plus one bare pattern)" "git branch --list war-x"
 gf_allow "GF11: git grep -F -e '--textconv' (a dash-led -e value is data)" "git grep -F -e '--textconv'"
 gf_allow "GF12: git grep -F -e '-O vim' (an -O spelling as -e data)" "git grep -F -e '-O vim'"
-gf_allow "GF32: git grep -n -e foo HEAD -- hooks (no selector, revision and pathspec)" "git grep -n -e foo HEAD -- hooks"
+gf_allow "GF39: git grep -n -e foo HEAD -- hooks (no selector, revision and pathspec)" "git grep -n -e foo HEAD -- hooks"
 gf_allow "GF33: git grep -hoE -e 'a|b' (-h and -o in a cluster)" "git grep -hoE -e 'a|b'"
+gf_allow "GF40: git grep -F -e --output=x (an --output spelling as -e data)" "git grep -F -e --output=x"
+gf_allow "GF41: git grep -e foo -- -o (an -o spelling as a pathspec)" "git grep -e foo -- -o"
 expect_deny_teach "GF34: git grep -e foo -O → denied (no selector opens no pager)" \
   "$(q_cmd "git grep -e foo -O")" "-O runs a pager command"
 expect_deny_teach "GF35: git grep -oO -e foo → denied (-O after -o in a cluster)" \
   "$(q_cmd "git grep -oO -e foo")" "-O runs a pager command"
 expect_deny_teach "GF36: git grep foo → denied (no selector, the pattern must ride -e)" \
   "$(q_cmd "git grep foo")" "at least one -e <token> is required"
+# GF37 is a labelled token-shape row (constraint 8's exception): git grep has
+# no --output option, so no git-valid form of this shape exists.
 expect_deny_teach "GF37: git grep -e foo --output=x → denied (the grep loop, not the output scan)" \
-  "$(q_cmd "git grep -e foo --output=x")" "git grep admits one form only"
-expect_deny_teach "GF38: git log -o x → denied (-o stays a file flag outside grep)" \
-  "$(q_cmd "git log -o x")" "output-to-file flag"
+  "$(q_cmd "git grep -e foo --output=x")" "'--output=x' is not part of that form"
+expect_deny_teach "GF38: git ls-files -o → denied (the output scan still reads every other verb)" \
+  "$(q_cmd "git ls-files -o")" "output-to-file flag"
 expect_deny_teach "GF13: git grep -F -e foo -O → denied" \
   "$(q_cmd "git grep -F -e foo -O")" "-O runs a pager command"
 expect_deny_teach "GF14: git grep -F -f pats -e foo → denied" \
@@ -1535,10 +1539,10 @@ done <<EOF
 $_gf_cmds
 EOF
 n=$((n + 1))
-if [ -z "$_gf_bad" ] && [ "$_gf_checked" = 14 ]; then
+if [ -z "$_gf_bad" ] && [ "$_gf_checked" = 16 ]; then
   printf 'ok %d - GF git_runs: all %d GF admit rows run under real git\n' "$n" "$_gf_checked"
 else
-  printf 'FAIL %d - GF git_runs: checked %d of 14, git refused: %s\n' "$n" "$_gf_checked" "$_gf_bad"; fails=$((fails + 1))
+  printf 'FAIL %d - GF git_runs: checked %d of 16, git refused: %s\n' "$n" "$_gf_checked" "$_gf_bad"; fails=$((fails + 1))
 fi
 # GF18's deny row names a git-valid command: branch x is merged, so -d exits 0.
 n=$((n + 1))
@@ -1546,6 +1550,13 @@ if git_runs "git branch -d x"; then
   printf 'ok %d - GF18 git_runs: git branch -d x is git-valid\n' "$n"
 else
   printf 'FAIL %d - GF18 git_runs: git refused git branch -d x: %s\n' "$n" "$(head -c 200 "$_GFR/gr.err")"; fails=$((fails + 1))
+fi
+# GF38 names a git-valid command: ls-files -o lists untracked files.
+n=$((n + 1))
+if git_runs "git ls-files -o"; then
+  printf 'ok %d - GF38 git_runs: git ls-files -o is git-valid\n' "$n"
+else
+  printf 'FAIL %d - GF38 git_runs: git refused git ls-files -o: %s\n' "$n" "$(head -c 200 "$_GFR/gr.err")"; fails=$((fails + 1))
 fi
 # GF31 and GF32 name a git-valid command: blame -e is --show-email.
 n=$((n + 1))

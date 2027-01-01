@@ -44,7 +44,8 @@ the grep grammar above is widened. The guard now admits several `-e <token>`, th
 onto both prompt mirrors.
 
 Note (2026-12-31, #2950, #2951): the selector is optional, and `-o` and `-h` join the optional flags.
-With neither `-F` nor `-E`, git reads the pattern as a basic regex, so an alternation needs `-E`.
+With neither `-F` nor `-E`, git reads the pattern as a basic regex (unless git config sets
+another pattern type), so an alternation needs `-E`.
 
 ## Domain and reserved lenses
 
