@@ -32,6 +32,7 @@ const PROOF = { frame: 'parse (src/a.js:10)', before_ms: 100, after_ms: 60, spre
 
 test('flame-severity: the engine sets the severity from the gain and not from the word of the seat', async () => {
   assert.ok(MAJOR > MINOR && MINOR > 0 && ROUNDS > 0, 'presence guard')
+  assert.deepEqual([MAJOR, MINOR, ROUNDS], [25, 10, 2], 'PIN-7 and PIN-8')
   for (const word of ['Critical', 'Major', 'Minor', 'Nit']) {
     const big = await play([perf(hotSpot({ severity: word }, { gain: MAJOR, share: 90 })), perf()])
     landed(big.out, word)
@@ -187,6 +188,18 @@ test('flame-severity: another blocker beside a hot spot keeps its rules', async 
   // With no hot spot a blocked worker holds the task, as before.
   const plain = await play([perf(bug())], { replies: { 'fix:t1:r1': [{ task_id: 't1', status: 'blocked', blocked_reason: 'x' }] } })
   assert.deepEqual(plain.out.landed, [])
+})
+
+test('flame-severity: a seat that escalates keeps that verdict when the engine judges its hot spot', async () => {
+  const why = 'the plan names no cache owner'
+  // The rows in order: a Minor that stays a finding, a Major that stays a blocker, a gain below the limit that is dropped.
+  for (const gain of [MINOR, MAJOR, MINOR - 1]) {
+    const { out, calls } = await play([{ ...perf(hotSpot({}, { gain })), verdict: 'escalate', escalate_reason: why }], { args: { run: { ace: false } } })
+    assert.deepEqual(out.landed, [], gain + ': the task does not merge')
+    assert.deepEqual(out.escalated.map(e => [e.task, e.reason, e.escalate_reason]), [['t1', 'escalate', 'performance: ' + why]], String(gain))
+    assert.deepEqual(fixesOf(calls), [], gain + ': an escalation gets no fix round')
+    assert.deepEqual(filedOf(out).filter(f => /^demote:hotspot-limit/.test(f.demoteReason)), [], gain + ': the escalation ends the task, not the hot spot limit')
+  }
 })
 
 test('flame-severity: a slowdown that the task adds, and a hot spot field of another lens, keep the rules of today', async () => {
