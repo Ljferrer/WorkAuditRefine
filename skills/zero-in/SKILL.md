@@ -18,6 +18,8 @@ MAIN=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)") && ba
 
 `$MAIN` is the main checkout, also in a linked worktree. The exclude must land there, because Git ignores an exclude that only a linked worktree holds.
 
+If the operator asked for a background run, follow `Launch a background run` with this folder, and start no status file here.
+
 If the whole argument is one absolute path that ends in `/.claude/war/runs/zero-in-<time>-<number>.txt`, a background launch started this run. Then that file is the `<args file>`, and the path without `.txt` is the `<run folder>`. Use that folder in place of the printed one. If the path holds a double quote, a backtick, a `$` or a backslash, stop.
 
 Then start the status file, and keep the folder path for the whole run:
@@ -153,8 +155,8 @@ When no question is open, go on from the step that stopped. After a `hold`, writ
 
 Launch only when the operator asked for it. The brief then counts as the operator's invocation, and it quotes the request.
 
-1. Run the first command of section 1. It prints the `<run folder>` of the new run, and the last part of that path is the `<run id>`.
-2. Write `<run folder>.txt` with the Write tool. Put the brief and its flags first, as the operator would type them. On the last line, write `Operator request:` and then the operator's request word for word in backticks, so its flag text sets no flag. Use one pair of backticks for each line, and write a backtick of the request as a single quote.
+1. Run the first command of section 1 once. It prints the `<run folder>` of the new run, and the last part of that path is the `<run id>`. If the path holds a double quote, a backtick, a `$` or a backslash, do not launch.
+2. Write `<run folder>.txt` with the Write tool. Put the brief and its flags first, as the operator would type them. Write an issue number as `#1234`, never as a bare number. On the last line, write `Operator request:` and then the operator's request word for word in backticks, so its flag text sets no flag. Use one pair of backticks for each line, and write a backtick of the request as a single quote.
 3. Parse that file with the command of section 1. If `errors` is not empty, print them and do not launch.
 4. Take the model, the effort and the permission mode from the operator's request. If it leaves one out, use the value of this session. Never pick a permission mode that is wider than the mode of this session, unless the operator names it. Print the three values, then launch. Only the path goes on the command line, never the brief:
 
