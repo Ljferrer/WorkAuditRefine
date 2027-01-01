@@ -42,7 +42,7 @@ A late defect with no merged origin task never enters a round: it keeps the `gat
 
 The branch stays unmerged and the pre-fix tip lands. No branch is force-moved. The defect then routes:
 
-- on a non-final phase that no other hard reason holds, to one row of the top-level `carriedTasks[]` return. The Lead threads that row as the next launch's `args.seededTasks`.
+- on a non-final phase that no other hard reason holds, to one row of the top-level `carriedTasks[]` return. The Lead threads that row as the next launch's `args.seededTasks`, unless the base check leaves it out ([late-defects.md](late-defects.md) § The base check).
 - on the final phase, or on a phase another hard escalation already holds, to `escalated.push({ task, reason: 'late-defect', fixRounds, detail })`, which holds the land as `held:escalation`.
 
 `late-defect` is a member of `HARD_ESCALATION_REASONS` in [`../assets/land-decision.mjs`](../assets/land-decision.mjs).

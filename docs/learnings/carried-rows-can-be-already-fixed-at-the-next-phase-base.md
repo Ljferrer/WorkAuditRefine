@@ -51,9 +51,9 @@ A worker that makes no commit and returns a `blocked_reason` starting with `LATE
 An approving re-audit drops the row, gives back the round's `origin.fixRounds` charge and records it on `lateFixed` with `atTip` (the `atTipFixed` flag).
 Otherwise the round stays charged and `lfPrior` drives the next round.
 There is still no pre-dispatch tip check, so each already-fixed row still spends one worker dispatch.
+Locate: the `LATE_FIX_AT_TIP` constant and the `atTipFixed` flag in `lateFixPass` (verify still present before acting, found at the model-routing plan's phase 5 landed tip).
 
 **Lead status (#2950).** The Lead now checks each new seed against the launch base before the launch, per `skills/war/references/late-defects.md` § The base check.
 That check is prose, so no code enforces it.
-Locate: the `LATE_FIX_AT_TIP` constant and the `atTipFixed` flag in `lateFixPass` (verify still present before acting, found at the model-routing plan's phase 5 landed tip).
 
 Related: [[audit-log-finding-can-be-stale-by-land-time]], [[late-fix-pass-shipped-with-known-relaunch-residuals]].
