@@ -69,6 +69,11 @@ test('flame-clause: a fix round asks for no graph, its audit keeps the first one
   assert.deepEqual(logs.filter(l => /flame graph/i.test(l)), ['Task t1: the flame graph has a gap: the run missed src/a.js'])
   // Control: a seat with no gap gives no line.
   assert.ok(!(await runPhase(FLAME_ARGS(), flameImpl())).logs.some(l => /flame graph/i.test(l)))
+  // A gap from a seat of a task with no profile path gives no line, and a blank gap gives none.
+  const stray = await runPhase(FLAME_ARGS(), withReply(flameImpl(), /^audit:t2:correctness$/, { profileGap: 'x' }))
+  assert.ok(!stray.logs.some(l => /flame graph/i.test(l)))
+  const blank = await runPhase(FLAME_ARGS(), withReply(flameImpl(), /^audit:t1:performance$/, { profileGap: ' ' }))
+  assert.ok(!blank.logs.some(l => /flame graph/i.test(l)))
 })
 
 test('flame-clause: a worker that reports no full sha leaves the folder name to the seat', async () => {

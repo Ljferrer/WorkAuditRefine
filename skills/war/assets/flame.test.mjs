@@ -123,6 +123,18 @@ test('flame-fold: the copy for a viewer has whole microseconds on each line, and
   const millis = read('stacks.folded').map((l) => l.match(/^(.*) (\d+\.\d{3})$/))
   assert.deepEqual(viewer.map((m) => [m[1], +m[2]]), millis.map((m) => [m[1], Math.round(+m[2] * 1000)]))
   assert.equal(viewer.reduce((sum, m) => sum + +m[2], 0), 100000)
+  // A weight with a part of a microsecond is rounded, down and up.
+  assert.equal(run(r, file(r, 'b.folded', 'a 1.0004\nb 1.0006\n')).status, 0)
+  assert.equal(fs.readFileSync(copy, 'utf8'), 'a 1000\nb 1001\n')
+})
+
+test('flame-fold: a frame with no position gets a row only when it is a V8 pseudo frame or no frame is placed', (t) => {
+  const r = repo(t)
+  // An outside frame alone places the first stack, and a repository frame alone places the other two.
+  const input = file(r, 'in.folded', 'boot (node:internal/bootstrap:1);nativeOnly 5\nf (src/same.mjs:1);nativeLeaf 5\nf (src/same.mjs:1);(garbage collector) 5\n')
+  const lines = ranked(r, input)
+  for (const name of ['nativeOnly', 'nativeLeaf']) assert.ok(!lines.some((l) => l.includes(name)), lines.join('\n'))
+  assert.equal(rowOf(lines, '(garbage collector)').ms, 5)
 })
 
 test('flame-fold: idle and child process rows stay when the list is cut or their time is zero', (t) => {
