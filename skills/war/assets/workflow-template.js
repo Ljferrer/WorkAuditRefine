@@ -6140,7 +6140,8 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
           if (!dupQ && f.phaseClose) {
             aceable.splice(aceable.indexOf(dup), 1)
             dup.phaseClose = true
-            queuedKeys.add(key, dup); phaseCloseQueue.push(dup)
+            // the survivor keeps its own key: it can be the plain row that a hot spot repeats (frameless)
+            queuedKeys.add(remintKey(dup), dup); phaseCloseQueue.push(dup)
             log('absorb-budget: the dropped copy of "' + (f.title ?? '') + '" (task ' + r.task.id + ') carries phaseClose:true — the ace-batch survivor is PROMOTED to the phase-close queue.')
           }
           return 'dropped'

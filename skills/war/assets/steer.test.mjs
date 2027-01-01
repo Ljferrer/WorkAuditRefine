@@ -237,7 +237,7 @@ test('steer-watch: a new hot spot question comes only from the first audit round
   assert.deepEqual(texts([['audit:p2-polish:performance', seat(hot({ severity: 'Minor' }))]]), [], 'the sweep takes no new one')
   const late = [['late-fix:1.1:r1', { status: 'implemented' }], ['audit:p2-latefix-1:performance', seat(hot({ severity: 'Minor' }))]]
   assert.deepEqual(texts(late), [], 'a late fix takes no new one')
-  assert.deepEqual(texts([row, PIN, ...late]), ['1.1|May I cache?'], 'a late fix reads the hot spots of its origin task')
+  assert.deepEqual(texts([row, PIN, ...late]), ['1.1|May I cache?'], 'a late fix adds no second question')
   // The first round raised it as a rewrite, so a later round cannot make it a question.
   assert.deepEqual(texts([[PERF, seat(hot({ disposition: 'absorb' }))], PIN, fix, row]), [])
   // Two performance seats of one round: the seat that started first names the question.
@@ -295,8 +295,11 @@ test('steer-watch: a gate-audit question on a stopped End state does not show', 
 test('steer-watch: init records the plan and the unattended mode, and the watcher and close use them', t => {
   const r = repo(t), start = (...more) => run(r.dir, 'init', '--run', r.runDir, '--phase', '2', '--working', 'work', ...more)
   r.file('plan.md', "## Commander's Intent\n\nEnd state:\n1. alpha holds\n2. beta holds\n")
-  assert.equal(start('--plan-file', 'missing.md').code, EXIT.usage)
-  assert.equal(start('--plan-file', '../plan.md').code, EXIT.usage)
+  for (const [path, why] of [['missing.md', /cannot read the plan/], ['../plan.md', /--plan-file must be a path inside the repository/]]) {
+    const refused = start('--plan-file', path)
+    assert.equal(refused.code, EXIT.usage, path)
+    assert.match(refused.err, why)
+  }
   const transcript = join(r.dir, 'wf_2'); mkdirSync(transcript)
   const launch = (...more) => { const s = start('--plan-file', 'plan.md', ...more); assert.equal(s.code, 0, s.err); return JSON.parse(s.out) }
   const steps = i => [['provision:phase-2', { ok: true, absorbCharges: { '1.3': 0 } }],
