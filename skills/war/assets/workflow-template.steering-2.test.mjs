@@ -77,20 +77,35 @@ test('steering-stop: an End state of a stopped task runs no check, takes no find
   // The log keeps what the seat said.
   assert.deepEqual(out.auditLog.find(e => e.gateEvidence).findings.map(f => [f.title, f.severity]), [['beta is absent', 'Major'], ['beta has no file', 'Nit'], ['delta is thin', 'Nit']])
   assert.ok(logs.some(l => /2 finding\(s\) of t1 name an End state of a stopped task/.test(l)))
-  // Control: with no stop the same seats send the blocker to the late-fix pass, and the row reads unverified after its fix.
+  // Control: with no stop the same seats send the blocker to the late-fix pass.
   const plain = await runPhase(ES_STEER(), impl)
   assert.ok(plain.calls.some(isEndstateCheck) && plain.calls.some(isLateFixWorker))
 })
 
 test('steering-stop: a blocker with no fix on a stopped End state does not hold at any gate-audit seat', async () => {
-  const impl = gateSeat(steerImpl(), [GA_MAJOR({ file: 'src/b.js', plan_ref: 'beta holds', suggested_fix: '' })])
+  const nit = { severity: 'Nit', title: 'beta has no file', file: 'src/b.js', rationale: 'r', disposition: 'absorb', suggested_fix: 'add it', plan_ref: 'beta holds' }
+  const impl = gateSeat(steerImpl(), [GA_MAJOR({ file: 'src/b.js', plan_ref: 'beta holds', suggested_fix: '' }), nit])
+  const queued = out => [...out.carriedPhaseClose, ...out.minorsFiled].some(f => f.title === nit.title)
   const noTests = { tasks: ES_STEER().tasks.map(t => ({ ...t, requiresTest: false })) }
   for (const [over, seats] of [[{}, ['gate-audit:t1:execution-evidence', 'gate-audit:phase-3:integrated-tip']], [noTests, ['gate-audit:phase-3:end-state']]]) {
     const { out, calls } = await runPhase(ES_STEER(over), impl, noteReads([stopNote(1, 't2', [2])]))
     for (const s of seats) assert.ok(labelsOf(calls).includes(s), 'presence guard: ' + s)
     assert.deepEqual(out.escalated.map(e => e.reason), ['escalate', 'dep-failed'], seats[0])
+    assert.ok(!queued(out), seats[0] + ': no queue takes the Nit')
     const plain = await runPhase(ES_STEER(over), impl)
     assert.ok(plain.out.escalated.some(e => e.reason === 'gate-evidence'), 'control: with no stop the blocker holds')
+    assert.ok(queued(plain.out), 'control: with no stop the Nit is queued')
+  }
+})
+
+test('steering-stop: a stop leaves a blocker on another End state, or on none, on its usual route', async () => {
+  const stop = noteReads([stopNote(1, 't2', [2])])
+  for (const ref of [{ plan_ref: 'delta holds' }, {}]) {
+    const go = over => runPhase(ES_STEER(), gateSeat(steerImpl(), [GA_MAJOR({ file: 'src/a.js', ...ref, ...over })]), stop)
+    const at = ref.plan_ref || 'no plan_ref', fixed = await go({}), fixless = await go({ suggested_fix: '' })
+    assert.match(receiptOf(fixed.out, 1).reason, /not judged in this phase: End state 2$/, 'presence guard: the stop covers a row')
+    assert.deepEqual([fixed.calls.some(isLateFixWorker), fixed.out.escalated.map(e => e.reason)], [true, ['escalate', 'dep-failed']], at + ': a late fix runs')
+    assert.deepEqual([fixless.calls.some(isLateFixWorker), fixless.out.escalated.some(e => e.reason === 'gate-evidence')], [false, true], at + ': the phase holds')
   }
 })
 
@@ -114,6 +129,9 @@ test('steering-stop: the rows of a stop do not hold the late-fix pass, the behav
   // lateFixPass: a gate-audit blocker on merged work is fixed, as in a phase that lands.
   const late = await runPhase(ES_STEER(), gateSeat(steerImpl(), [GA_MAJOR({ file: 'src/a.js' })]), note)
   assert.deepEqual([late.calls.some(isLateFixWorker), late.out.escalated.map(e => e.reason)], [true, ['escalate', 'dep-failed']])
+  // A late fix that does not merge carries its row to the next phase, as in a phase that lands.
+  const unmerged = await runPhase(ES_STEER({ finalPhase: false }), gateSeat(steerImpl({ mergeStatus: 'conflict' }), [GA_MAJOR({ file: 'src/a.js' })]), note)
+  assert.deepEqual([unmerged.out.carriedTasks.map(f => f.title), unmerged.out.escalated.map(e => e.reason)], [[GA_MAJOR().title], ['escalate', 'dep-failed']])
   // A dependent of a dependent: each of its failed deps ends at the stop.
   const chain = ES_STEER()
   chain.tasks.push(LATE_TASK({ id: 't5', issue: 105, title: 'T5', planSlice: 'slice 5', files: ['src/e.js'], deps: ['t3'] }))
@@ -133,7 +151,7 @@ test('steering-stop: the rows of a stop do not hold the late-fix pass, the behav
   const capped = (read, impl = block) => runPhase(ES_STEER({ seededTasks: [seed], run: { roundLimit: 1 }, finalPhase: false }), impl, read)
   const cap = await capped(note)
   assert.deepEqual([cap.out.carriedTasks.length, cap.out.escalated.map(e => e.reason)], [1, ['escalate', 'dep-failed']])
-  // Control: another hold in the same phase stops all three, also when a stop is there.
+  // Control: with another hold in the same phase the seed cap holds the seeded task, also when a stop is there.
   const blocked = (p, o) => o.label === 'work:t4' ? { task_id: 't4', status: 'blocked', blocked_reason: 'no' } : block(p, o)
   const both = await capped(note, blocked)
   assert.ok(both.out.escalated.some(e => e.reason === 'late-defect') && !both.out.carriedTasks.length)
@@ -158,6 +176,17 @@ test('steering-stop: a stop also ends a task that waits for the third wave, and 
 const NUMBERED_ROWS = [{ condition: '2. beta holds', tag: 'check:', check: 'test -f beta' }, { condition: '3) gamma holds across two lines', tag: 'gate:', check: null }, { condition: 'delta holds', tag: 'HARD at audit_sha', check: null }]
 const numbered = (rows = NUMBERED_ROWS) => ES_STEER({ phase: { ...ES_STEER().phase, endState: rows } })
 const UNRESOLVED = /match no single numbered End-state item/
+// The number of this row is the ordinal of another End state, so only its text names End state 2.
+const MISNUMBERED_ROWS = [{ condition: '1. beta holds', tag: 'check:', check: 'test -f beta' }]
+
+test('steering-stop: the text of a phase row decides its End state, not its list number', async () => {
+  const { out, calls } = await runPhase(numbered(MISNUMBERED_ROWS), steerImpl(), noteReads([stopNote(1, 't2', [2])]))
+  assert.match(receiptOf(out, 1).reason, /not judged in this phase: End state 2$/)
+  assert.ok(!calls.some(isEndstateCheck), 'the check of the stopped work does not run')
+  const other = await runPhase(numbered(MISNUMBERED_ROWS), steerImpl(), noteReads([stopNote(1, 't2', [1])]))
+  assert.match(receiptOf(other.out, 1).reason, /this phase does not claim End state 1$/)
+  assert.ok(other.calls.some(isEndstateCheck), 'control: a stop of End state 1 leaves the check')
+})
 
 test('steering-stop: a stop binds a phase row that starts with its list number', async () => {
   const stop = noteReads([stopNote(1, 't2', [2, 3])])
@@ -298,7 +327,7 @@ test('steering-endstate: a check that holds two spaces in a row keeps its bytes'
 
 test('steering-endstate: a change binds a phase row that starts with its list number, and the row keeps the number', async () => {
   const whole = ['2) ' + esItem(2), 'delta holds']
-  for (const [rows, condition] of [[NUMBERED_ROWS, '2. beta holds for two files'], [whole, '2) ' + NEW_BETA]]) {
+  for (const [rows, condition] of [[NUMBERED_ROWS, '2. beta holds for two files'], [MISNUMBERED_ROWS, '1. beta holds for two files'], [whole, '2) ' + NEW_BETA]]) {
     const { out, calls } = await runPhase(numbered(rows), gateSeat(steerImpl(), [], [[condition, 'met']]), noteReads([endStateNote(1, 2, NEW_BETA)]))
     assert.equal(receiptOf(out, 1).ending, 'applied', receiptOf(out, 1).reason)
     assert.deepEqual([out.handoff.endState[0].condition, out.handoff.endState[0].status], [condition, 'met'])
@@ -359,6 +388,9 @@ test('steering-fence: with each kind of note every scripted finding, severity an
   // The audit log holds the rows as the seats returned them. These lists hold them as the engine routed them.
   const routed = out => ({ asks: out.asks.map(r => [r.finding.title, r.finding.severity]), filed: out.minorsFiled.map(r => [r.title, r.severity]) })
   assert.deepEqual(routed(plain.out), { asks: [[t1Ask.title, 'Minor']], filed: [['the limit has no owner', 'Minor']] }, 'presence guard: the ask is parked and the follow-up is filed')
+  // One filed follow-up stands for each seat that raised it. A seat reads `<seat> (task <id>)`, and here its task comes first for `kept`.
+  const raisers = (kind, out) => kept(kind, out.minorsFiled.flatMap(r => r.seats.map(s => [/\(task (.+)\)$/.exec(s)[1], s, r.title]))).map(r => r.join(' / ')).sort()
+  assert.deepEqual(raisers('stop', plain.out).map(r => r.split(' / ')[0]), full, 'presence guard: each gate-audit seat raised the follow-up')
   // A drop ruling adds a note row of its own, so only the rows of the seats count. Each row keeps its task, because one task can lose a row that another task keeps.
   const noted = (kind, out) => kept(kind, out.notes.filter(r => ['delta is thin', 'spell it out'].includes(r.title)).map(r => [r.task, r.title, r.severity]))
   assert.deepEqual(noted('stop', plain.out).map(r => r.join(' / ')).sort(), [...full.map(t => t + ' / delta is thin / Minor'), 't2 / spell it out / Nit', 't4 / spell it out / Nit'].sort(), 'presence guard: each note row of a seat is recorded')
@@ -374,7 +406,8 @@ test('steering-fence: with each kind of note every scripted finding, severity an
     assert.equal(receiptOf(out, 1).ending, 'applied', kind + ': presence guard, the note took effect')
     assert.deepEqual(kept(kind, rows), kept(kind, plain.rows), kind)
     assert.deepEqual(routed(out), routed(plain.out), kind + ': each routed ask and follow-up stays, with its severity')
-    assert.deepEqual(noted(kind, out), noted(kind, plain.out), kind + ': each note row stays, with its task and severity')
+    assert.deepEqual(raisers(kind, out), raisers(kind, plain.out), kind + ': each filed follow-up keeps every seat that raised it')
+    assert.deepEqual(noted(kind, out),noted(kind, plain.out), kind + ': each note row stays, with its task and severity')
   }
 })
 
