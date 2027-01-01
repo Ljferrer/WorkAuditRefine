@@ -574,8 +574,8 @@ doc_f 'with the Trials run block beside it'
 doc_f 'Stage 5 stays the two'
 # The usage comment is opt-in (plan 2026-12-31-directory-build, PIN-6, PIN-7). Both texts that
 # tell an interviewer to post are read whole, with their lines joined, and each is checked on its
-# own, so one text never carries the other. Every row needs a present phrase in the same text, so
-# an empty text fails every row. End state 5 greps three of the four row names: keep them exact.
+# own, so one text never carries the other. The first row below fails when either text is empty.
+# End state 5 greps three of the four `usage comment` row names: keep them exact.
 # r13 below holds the absence of the retired unconditional sentence.
 join_lines() { tr '\n' ' ' | tr -s ' '; }
 uc_text="$(awk 'index($0, "**The usage comment.**") == 1 { f = 1 } f && /^## / { exit } f' "$TRIALS" | join_lines)"
