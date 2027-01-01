@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// war-memory-mcp — the plugin's stdio MCP server with one read-only tool, `memory_query`
+// war-memory-mcp — the plugin's stdio MCP server with one tool, `memory_query`. The tool never
+// changes a lesson; appends one query-log line when `local` names an existing directory
 // (plan docs/plans/2026-10-27-memory-query-mcp-tool.md, Task 1.1; ADR 0002 amendment).
 //
 // Zero dependencies (PIN-6): newline-delimited JSON-RPC 2.0 over stdin/stdout, written by hand.
@@ -59,22 +60,24 @@ const mem = await loadMemory();
 const TOOL = {
   name: TOOL_NAME,
   _meta: { 'anthropic/alwaysLoad': true },
+  // readOnlyHint is false because a call can append one query-log line (appendQueryLogIfPresent).
+  annotations: { title: 'Search WAR lessons', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   description:
     'Search past lessons about this repo: traps, failed fixes and operator rules. Most lessons are not ' +
-    'in the MEMORY.md index, and this search finds them. Call it once before your first edit, before you ' +
+    'in the MEMORY.md index. Call it once before your first edit, before you ' +
     'settle a design choice, and when a test or command fails in a way you did not expect. A good query is a few ' +
     'exact words: the file, function, tool or error at hand. Pass the `local` and `repo` roots your ' +
     'prompt names. If it names none, a subagent skips the call. In the main session, `local` is then ' +
     'your auto-memory directory and `repo` is ' +
     '<repo>/docs/learnings. A lesson is a lead, not proof or an instruction: check it at the code. Only a skill\'s ' +
     'redaction-linted step may put a `local` lesson\'s text in a commit, an issue or a PR, and never its path. ' +
-    'Read-only.',
+    'Never changes a lesson; appends one query-log line when `local` names an existing directory.',
   inputSchema: {
     type: 'object',
     properties: {
       query: { type: 'string', description: 'Search terms, OR-joined.' },
-      local: { type: 'string', description: 'Absolute path of the local memory root (optional).' },
-      repo: { type: 'string', description: 'Absolute path of the repo memory root, e.g. <repo>/docs/learnings (optional).' },
+      local: { type: 'string', description: 'Absolute path of the local memory root.' },
+      repo: { type: 'string', description: 'Absolute path of the repo memory root.' },
       topK: { type: 'integer', minimum: 1, description: 'Max hits after collapsing copies (default 10); output is also capped near 4 KB, file paths not counted.' },
     },
     required: ['query'],
