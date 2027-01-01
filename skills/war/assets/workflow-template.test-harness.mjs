@@ -2427,9 +2427,9 @@ const BARE_INTERPOLATION_CENSUS = [
   // probeBase (#2057): the diff-probe range base — ph.integrationBranch, or a submodule task's
   // targetBase with its own '<targetBase>' placeholder fallback — construction-guaranteed a string.
   'phaseBaseCmd', 'tip', 'probeBase',
-  // flameWorkClause (steering Task 4.1): base is the same value as probeBase, and profileCommand is a trimmed
-  // string that renders only when it is not empty.
-  'base', 'profileCommand',
+  // flameWorkClause (steering Task 4.1): flameBase is the same value as probeBase (named so the bare generic
+  // `base` never sits in this list), and profileCommand is a trimmed string that renders only when it is not empty.
+  'flameBase', 'profileCommand',
   // terminalCharge / terminalSha (in-band-absorb-default D3a, terminal-pass): the `Ace-Charge:
   // p<N>-polish:<n>` trailer value (concatenation-built from the polish pseudo-task id and its
   // seeded integer counter) and the terminal tip probe's tip_sha (isSha-checked by usableTipProbe)

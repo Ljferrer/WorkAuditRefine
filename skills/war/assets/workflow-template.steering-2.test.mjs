@@ -181,7 +181,7 @@ test('steering-stop: a stop binds a phase row that starts with its list number',
   assert.ok(promptOf(plain.calls, 'gate-audit:t1:execution-evidence').includes('  2. 3) gamma holds across two lines [gate:]\n'))
   assert.ok(plain.logs.some(l => UNRESOLVED.test(l) && l.includes('row(s) [2]')))
   // A seat can name the row with no number, with its list number, or with the number of the prompt line before it.
-  for (const plan_ref of ['beta holds', '2. beta holds', '1. 2. beta holds [check:] [not judged: the operator stopped its task]']) {
+  for (const plan_ref of ['beta holds', '2. beta holds', '1. 2. beta holds [check:] [not judged: the operator stopped its task]', 'gamma holds across two lines']) {
     for (const fix of [{}, { suggested_fix: '' }]) {
       const impl = gateSeat(steerImpl(), [GA_MAJOR({ file: 'src/b.js', plan_ref, ...fix })])
       const cut = await runPhase(numbered(), impl, stop)

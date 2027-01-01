@@ -4095,10 +4095,10 @@ const FLAME_MJS = '"${CLAUDE_PLUGIN_ROOT}/skills/war/assets/flame.mjs"'
 const profileCommand = typeof run.profile === 'string' ? run.profile.trim() : ''
 const hasPerformanceSeat = task => task.roster.some(s => s.lens === 'performance')
 const profilePathOf = (task, sha) => task.worktree + '/.war/profile/' + sha
-const flameWorkClause = (task, base) => !hasPerformanceSeat(task) ? '' : pt`\nFLAME GRAPH (rules: ` + FLAME_MD
+const flameWorkClause = (task, flameBase) => !hasPerformanceSeat(task) ? '' : pt`\nFLAME GRAPH (rules: ` + FLAME_MD
   + pt`): after your last commit, profile one run of the code path that this task changed. `
   + (profileCommand ? pt`Run this command for it: ${profileCommand} (it writes the profile). Never install a profiler. ` : pt`Use the profiler that the language already has, and never install one. `)
-  + pt`Then run node ` + FLAME_MJS + pt` <profile> --base ${base} --root ${task.worktree} --out ${profilePathOf(task, '<sha>')} (<sha>: the full HEAD sha). If you can make no graph, say why in \`notes\`.`
+  + pt`Then run node ` + FLAME_MJS + pt` <profile> --base ${flameBase} --root ${task.worktree} --out ${profilePathOf(task, '<sha>')} (<sha>: the full HEAD sha). If you can make no graph, say why in \`notes\`.`
 const flameAuditClause = (task, lens) => lens !== 'performance' || !task.profilePath ? '' : pt`\nPROFILE PATH: ${task.profilePath ?? '<unset>'}/ranked.txt (rules: ` + FLAME_MD
   + pt`). Read it before you judge. If it is absent, or its coverage line misses the changed code, set \`profileGap\` to one sentence that says so and review as you do with no graph. A gap is no finding.`
 
