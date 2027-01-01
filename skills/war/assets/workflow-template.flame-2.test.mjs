@@ -338,6 +338,7 @@ const assertCharged = prompt => {
   const charge = prompt.split('\nHOT SPOT FIX')[1]
   assert.match(charge, /The output must stay the same/)
   assert.match(charge, /commit body must give the time before, the time after and the spread/)
+  assert.match(charge, /A gain that is not larger than the spread is a Major\./)
 }
 test('flame-gain: a Minor hot spot gets its own commit and the full panel judges it', async () => {
   const { out, calls } = await play([perf(hotSpot({}, { gain: MINOR }), tidy), perf()], { args: PAIR, replies: { 'ace:polish:t1:a1': aceReply('abc10'), 'ace:reentry:t1:a2': aceReply('abc20', { gains: [PROOF] }) } })
@@ -537,8 +538,7 @@ test('flame-gain: a hot spot in the phase-close sweep keeps the proof and its ow
   const swept = await runPhase(SWEEP_ARGS(roster), withReply(sweepBase([queued]), /^polish:/, { gains: [{ ...PROOF, after_ms: 99 }] }))
   const polish = swept.calls.find(c => /^polish:/.test(c.opts.label))
   assert.match(polish.prompt, /HOT SPOT/)
-  assert.match(polish.prompt, /is the one exception to the one-commit rule/)
-  assert.match(polish.prompt, /list its files in `ace_diff_files` too/)
+  assert.match(polish.prompt, /is the one exception to the one-commit rule: commit it before the other commit, and list its files in `ace_diff_files` too/)
   assert.deepEqual(swept.out.aced, [])
   assert.equal(swept.out.notes.filter(n => n.hotspot).length, 1)
   const good = await runPhase(SWEEP_ARGS(roster), withReply(sweepBase([queued]), /^polish:/, { gains: [PROOF] }))
