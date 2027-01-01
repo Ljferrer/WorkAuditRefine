@@ -5,11 +5,12 @@
 // checks grep the name prefixes `steering-ruling: `, `steering-change: `, `note-receipt: `, `note-key: `
 // and `steering-off: `. Keep each test flat, and put no number sign in a name.
 import { test } from 'node:test'
+import { win32 } from 'node:path'
 import * as steer from './steer.mjs'
 import {
   assert, src, schemasMd, runPhase, PROVISION_ARGS, defaultImpl, barrierEnv, ES_ARGS, FIX_APPLYING_BUILDS, LATE_TASK, LATE_FIX_ARGS, lateFixImpl,
   isLateFixWorker, seatOf, readFileSync, KNOWN_LAND_DECISIONS, GA_MAJOR,
-  NOTE_KEY, NOTE_LAUNCH, NOTES_FILE, noteRow, rulingNote, noteReads, STEER_ASK, STEER_ARGS, SOLO_STEER, steerImpl, receiptOf, labelsOf, promptBaseSrc, helperGuard,
+  CITED_ADJ, NOTE_KEY, NOTE_LAUNCH, noteRow, rulingNote, noteReads, STEER_ASK, STEER_ARGS, SOLO_STEER, steerImpl, receiptOf, labelsOf, promptBaseSrc, helperGuard,
 } from './workflow-template.test-harness.mjs'
 
 // The third wave of the chain t1, t2, t3.
@@ -120,10 +121,21 @@ test('note-key: a row that was copied wrong is read once more, and a good copy a
 })
 
 test('note-key: a dead, throwing or garbled read holds nothing', async () => {
-  for (const reply of [null, {}, { detail: 'fatal: no such path' }, { lines: 'x' }, { added: 3, lines: ['not json', null, 7, '[1]'] },
+  // A bare null means the healthy default of the harness, so the dead read is a function that returns null.
+  const dead = () => null
+  for (const reply of [dead, {}, { detail: 'fatal: no such path' }, { lines: 'x' }, { added: 3, lines: ['not json', null, 7, '[1]'] },
     () => { throw new Error('schema') }, () => { throw new Error('session limit') }]) {
-    const { out } = await runPhase(STEER_ARGS(), steerImpl(), { 'notes-read': reply })
+    const { out, logs } = await runPhase(STEER_ARGS(), steerImpl(), { 'notes-read': reply })
     assert.deepEqual([out.landDecision, out.landed, out.escalated, out.operatorNotes], ['landed', ['t1', 't2'], [], []], String(reply))
+    if (reply === dead) assert.ok(logs.some(l => /returned no lines/.test(l)), 'the engine saw the dead read')
+  }
+})
+
+test('note-key: a notes file path with backslashes names the same launch', async () => {
+  // The path that steer.mjs writes on Windows. The control is the same path with the name of another launch.
+  for (const [launch, ending] of [[NOTE_LAUNCH, 'applied'], ['ffffffff', 'refused']]) {
+    const { out } = await runPhase(STEER_ARGS({ notesFile: win32.join('C:\\repo\\.claude\\war\\runs\\run-2026', launch + '.notes') }), steerImpl(), noteReads([noteRow(1, { task: 't2' })]))
+    assert.deepEqual([out.landDecision, receiptOf(out, 1).ending, /another launch/.test(receiptOf(out, 1).reason)], ['landed', ending, ending === 'refused'])
   }
 })
 
@@ -191,6 +203,23 @@ test('steering-ruling: file makes one follow-up with the operator words, and dro
   const drop = await runPhase(STEER_ARGS(), steerImpl({ asks }), noteReads([rulingNote(1, 'drop')]))
   assert.deepEqual([drop.out.minorsFiled, receiptOf(drop.out, 1).ending, drop.out.handoff.asks[0].ruling.ruling], [[], 'applied', 'drop'])
   assert.ok(drop.out.notes.some(n => /operator ruling drop \(note n00000001\): keep the old name/.test(n.rationale)), 'the report holds the ruling')
+})
+
+test('steering-ruling: a citation absorb that the sweep merges leaves a ruled ask in place', async () => {
+  const cite = { severity: 'Minor', title: 'spell the name one way', file: 'src/a.js', line: 9, disposition: 'absorb', findingClass: 'cosmetic', phaseClose: true, rationale: 'r', suggested_fix: 'f',
+    ask: STEER_ASK().ask, citation: { row: CITED_ADJ[0], rationale: 'the row covers the trade-off' } }
+  const run = (afk, ...notes) => runPhase(STEER_ARGS({ adjudications: CITED_ADJ, run: { afk } }), withReply(steerImpl({ asks: [STEER_ASK(), cite] }), /^polish:/, { ace_diff_files: ['src/a.js'] }), noteReads(notes))
+  for (const afk of [true, false]) {
+    const { out, logs } = await run(afk, rulingNote(1, 'drop'))
+    assert.ok(out.aced.some(a => a.finding.title === cite.title && a.citation), 'presence guard: the sweep merged the citation absorb')
+    assert.deepEqual([out.landDecision, receiptOf(out, 1).ending, out.asks.length], ['landed', 'applied', 1], 'afk ' + afk)
+    assert.deepEqual(out.handoff.asks[0].ruling, { note: 'n00000001', ruling: 'drop', text: 'keep the old name' })
+    assert.ok(!('citationPrefill' in out.handoff.asks[0]), 'a ruled ask asks for no confirmation')
+    assert.ok(logs.some(l => /parked ask that note n00000001 already ruled/.test(l)))
+  }
+  // Control: an unruled ask keeps the old arms.
+  assert.deepEqual((await run(true)).out.asks, [])
+  assert.ok((await run(false)).out.handoff.asks[0].citationPrefill)
 })
 
 test('steering-ruling: a ruling that fits no open ask is refused with a reason', async () => {
@@ -474,6 +503,7 @@ test('note-receipt: a fix ruling is applied only when the report of the commit n
     const at = name + ', final ' + finalPhase, labels = labelsOf(calls)
     assert.deepEqual([out.landDecision, out.operatorNotes.length, receiptOf(out, 1).ending, receiptOf(out, 1).sha], ['landed', 1, landed ? 'applied' : 'expired', landed || undefined], at)
     assert.equal(labels.includes('merge:p3-terminal'), landed !== SWEEP, at + ': the terminal pass runs only for a row that the sweep did not prove')
+    if (landed) assert.equal(receiptOf(out, 1).reason, landed === SWEEP ? 'the phase-close sweep merged it' : 'the terminal pass merged it', at)
     if (!landed) assert.match(receiptOf(out, 1).reason, /no report of the terminal commit shows a change to src\/a\.js/, at)
     if (landed !== SWEEP) assert.ok(calls.find(c => c.opts.label === 'terminal:phase-3').prompt.includes('Operator-Note: n00000001'), at + ': the terminal commit names the note')
     assert.deepEqual([out.carriedTasks, out.carriedPhaseClose, out.minorsFiled, out.asks.length], [[], [], [], 1], at)
@@ -533,5 +563,4 @@ test('note-receipt: the engine and the documents use the lists that steer.mjs ex
     const md = readFileSync(new URL(f, import.meta.url), 'utf8')
     assert.ok(md.includes('NOTE_FIX_ROUNDS') && !/NOTE_FIX_ROUNDS[^.\n]*\b(2|two)\b/.test(md), f)
   }
-  assert.equal(NOTES_FILE.split('/').pop(), NOTE_LAUNCH + '.notes')
 })

@@ -59,7 +59,7 @@ import { spawnOpts, validateRoster, widenRoster, resolveWidenSource, resolveGate
 import { extractInterpolations, extractArgsFields, EXEMPT_FIELDS, ptSpanRanges } from './assert-args-complete.mjs'
 import { MANIFEST_PATH_TEMPLATE, MANIFEST_KEYS } from './target-artifacts.mjs'
 import { stripFullLineComments } from './stage-workflow.mjs'
-import { signRow } from './steer.mjs'
+import { notesPath, signRow } from './steer.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const auditorMd = readFileSync(join(here, '../../../agents/war-auditor.md'), 'utf8')
@@ -2931,7 +2931,7 @@ const lateFixImpl = ({ gaFindings = [GA_MAJOR()], gaVerdict = 'request_changes',
 // and one after the last merge. steerImpl adds `asks` to t1's roster seat.
 // ---------------------------------------------------------------------------
 const NOTE_KEY = 'ab'.repeat(32), NOTE_LAUNCH = '0a1b2c3d'
-const NOTES_FILE = '/abs/repo/.claude/war/runs/run-2026/' + NOTE_LAUNCH + '.notes'
+const NOTES_FILE = notesPath('/abs/repo/.claude/war/runs/run-2026', NOTE_LAUNCH)
 const noteRow = (n, fields, key = NOTE_KEY) => signRow({ id: 'n0000000' + n, launch: NOTE_LAUNCH, kind: 'change', at: '2026-12-31T00:00:00.000Z', text: 'also trim the name', ...fields }, key)
 const rulingNote = (n, ruling, over = {}) => noteRow(n, { kind: 'ruling', question: 'q0000000' + n, ruling, ask: { task: 't1', question: STEER_ASK().ask.question }, text: 'keep the old name', ...over })
 const noteReads = (...batches) => ({ 'notes-read': (prompt, opts) => {
@@ -4296,7 +4296,6 @@ export {
   lateFixImpl,
   NOTE_KEY,
   NOTE_LAUNCH,
-  NOTES_FILE,
   noteRow,
   rulingNote,
   noteReads,

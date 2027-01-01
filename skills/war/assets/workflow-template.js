@@ -2344,7 +2344,7 @@ for (const q of phaseCloseQueue) queuedKeys.add(remintKey(q), q)
 const terminalQueue = []
 const fileFollowUp = f => { minorsFiled.push(f); filedKeys.add(remintKey(f), f) }
 const recordAced = (f, sha, extra) => {
-  if (f.noteId) { noteEnds(f.noteId, 'applied', 'the phase-close sweep merged it', sha); return }
+  if (f.noteId) { noteEnds(f.noteId, 'applied', extra && extra.terminal ? 'the terminal pass merged it' : 'the phase-close sweep merged it', sha); return }
   acedKeys.add(remintKey(f), f)
   if (extra && extra.citation) {
     // Unpark match (D11, #1863): the parked record's key came from the round-1 ask's `question`.
@@ -2364,7 +2364,10 @@ const recordAced = (f, sha, extra) => {
     if (hits.length > 1) {
       log('citation absorb matched ' + hits.length + ' parked asks (row "' + extra.citation.row + '"): "' + (f.title ?? '(untitled)') + '" (task ' + (f.task ?? '?') + ') aced at ' + sha + ' — no unique parked record, so NO ask is unparked or prefilled (#1863).')
     } else if (i !== -1) {
-      if (run.afk === true) {
+      if (asks[i].ruling) {
+        // The operator already ruled this ask through a note: the record keeps that ruling in both modes.
+        log('citation absorb matched a parked ask that note ' + asks[i].ruling.note + ' already ruled (row "' + extra.citation.row + '"): "' + (f.title ?? '(untitled)') + '" (task ' + (f.task ?? '?') + ') aced at ' + sha + ' — the ask keeps its ruling, with no unpark and no prefill.')
+      } else if (run.afk === true) {
         asks.splice(i, 1)
         log('parked ask resolved by citation (row "' + extra.citation.row + '"): "' + (f.title ?? '(untitled)') + '" (task ' + (f.task ?? '?') + ') executed as an absorb at ' + sha + ' — the aced record carries row-id + match rationale.')
       } else {
@@ -4849,12 +4852,13 @@ const hmacHex = (key, text) => {
 const sortedKeys = v => Array.isArray(v) ? v.map(sortedKeys)
   : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sortedKeys(v[k])])) : v
 const noteText = ({ sig, ...rest }) => JSON.stringify(sortedKeys(rest)).replace(/[\u007f-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))
-// Why a row is no note of this launch, or null. steer.mjs names the file <launch id>.notes.
+// Why a row is no note of this launch, or null. steer.mjs names the file <launch id>.notes, and its
+// path has backslashes on Windows.
 const noteFault = row => {
   if (blankText(A.noteKey)) return 'the launch has no note key'
   if (typeof row.sig !== 'string') return 'the note has no signature'
   if (row.sig !== hmacHex(A.noteKey, noteText(row))) return 'the signature does not match'
-  return row.launch === A.notesFile.replace(/^.*\//, '').replace(/\.notes$/, '') ? null : 'the note names another launch'
+  return row.launch === A.notesFile.replace(/^.*[\\\/]/, '').replace(/\.notes$/, '') ? null : 'the note names another launch'
 }
 
 // One read of the notes file, asked once more when a row is missing or does not verify, because one
@@ -7949,7 +7953,8 @@ async function lateFixPass (takes = () => true) {
     // late-fix probe (#2622, operator ruling 2026-11-08); a failed late-fix probe falls back to the
     // origin's probe alone. The late-fix id is never registered in diffFilesByTask. With noReentry
     // both arms end at the sweep, or, for a behavior row, at carryLate (non-final) or a filed
-    // follow-up "raised after the late-fix pass" (final), PIN-21.
+    // follow-up "raised after the late-fix pass" (final), PIN-21. An early pass for notes differs: it runs
+    // before the behavior-row sort, so its behavior rows still meet that sort.
     const lfRecord = [...liveTaskRecords].find(r => r.task === origin) || { task: origin }
     const lfNoReentry = 'born at the late-fix re-audit of ' + id + ' for task ' + origin.id + ' — past the wave side, so re-entry can never dispatch; the phase-close sweep is the vehicle'
     let stop = holding.length ? 'the phase already holds (' + holding.join(', ') + '), so the late-fix pass never ran' : null

@@ -317,7 +317,7 @@ function loadStatus (run) {
 const saveStatus = (run, s) => { s.updatedAt = now(); writeWhole(join(run, STATUS_FILE), JSON.stringify(s, null, 2) + '\n') }
 const editStatus = (run, fn) => withLock(run, () => { const s = loadStatus(run), out = fn(s); saveStatus(run, s); return out })
 const launchOf = (s, id) => s.launches.find(l => l.id === id) || usage(`no launch ${id} in this run`)
-const notesPath = (run, launch) => join(run, launch + '.notes')
+export const notesPath = (run, launch) => join(run, launch + '.notes')
 const saveNotes = (run, book) => writeWhole(notesPath(run, book.launch), book.lines.map(l => l + '\n').join(''))
 // Only signed rows count. A bad row stays in the file as evidence, and the close report counts it.
 function loadNotes (run, launch) {

@@ -56,6 +56,7 @@ A note of the operator can also need a late fix: a change to a task that already
 - **Trailers.** Each commit carries `Late-Fix: <task id>:0`, where 0 means no charge, and `Operator-Note: <note id>`. The merge returns `conflict` when a commit lacks either one.
 - **Own row.** The note id is part of the queue key, so two notes on one file make two rows and two commits.
 - **Endings.** A row that does not merge sets only the receipt of its note. The note is refused when a seat escalates. It expires on every other stop: no merged origin task, a phase that already holds, a spent budget, or a stopped fix. It never holds the phase and never enters `carriedTasks[]`.
+- **Re-audit rows.** The pass for notes runs before the behavior-row sort. So a `behavior` absorb that its re-audit raises goes through that sort, and the pass before the land decision can fix it in this phase.
 - **Evidence.** The gate of the origin task ran before the change. So a merged late fix of a note starts the integrated-tip gate and its seat, and the origin task joins the list that the seat judges.
 
 ## A relaunch
