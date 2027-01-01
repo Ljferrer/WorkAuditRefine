@@ -5946,12 +5946,12 @@ test('steering-lead: the note kinds, rulings, endings and flags of steering.md a
   assert.deepEqual(ticks(/Each note ends ([^.]*)\./.exec(note)[1]), RECEIPT_ENDINGS)
   for (const m of doc.matchAll(/`EXIT\.(\w+)`/g)) assert.ok(Object.hasOwn(EXIT, m[1]), m[0])
   for (const v of [STATUS_FILE, LIMITS.noteChars.toLocaleString('en-US'), String(LIMITS.noteChars)]) assert.ok(!doc.includes(v), `steering.md names the export, not the value ${v}`)
-  // The flags of each command line. Another task of phase 6 adds `--claimed` to init.
+  // The flags of each command line.
   const src = readFileSync(join(HERE, 'steer.mjs'), 'utf8'), seen = []
   for (const [, verb, rest] of doc.matchAll(/steer\.mjs" ([a-z]+) (.*)/g)) {
     const known = ticks(new RegExp(`^  ${verb}: \\[(.*)\\],$`, 'm').exec(src)[1].replaceAll("'", '`'))
     seen.push(verb)
-    for (const [, flag] of rest.matchAll(/--([a-z-]+)/g)) assert.ok(known.includes(flag) || (verb === 'init' && flag === 'claimed'), `${verb} takes no --${flag}`)
+    for (const [, flag] of rest.matchAll(/--([a-z-]+)/g)) assert.ok(known.includes(flag), `${verb} takes no --${flag}`)
   }
   assert.deepEqual(seen, ['init', 'watch', 'note', 'receipts', 'close'])
 })
