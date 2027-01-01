@@ -865,7 +865,7 @@ if (priorReturnArg != null) {
 // assert-args-complete.mjs compiles that line.
 // endStateChanges: ordinal → the new text. It starts with the rows of args.endStateChanges, the changes of
 // an earlier launch and of the operator after a stop. stoppedTasks: task id → the intent ordinals of its End states, from a stop note.
-// Both lists are empty in a phase with no note, so intentClause then keeps its old bytes.
+// Both lists are empty in a phase with no note and no args.endStateChanges row, so intentClause then keeps its old bytes.
 let liveIntent = intent
 const endStateChanges = new Map((Array.isArray(A.endStateChanges) ? A.endStateChanges : []).filter(r => r && typeof r === 'object').map(r => [Number(r.ordinal), r.newText]))
 const stoppedTasks = new Map()
