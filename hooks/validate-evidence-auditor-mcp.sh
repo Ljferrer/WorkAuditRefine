@@ -53,8 +53,9 @@
 #   query it lets through, from a seat, the main session or any other agent,
 #   appends one `kind: "mcp-query"` row with `seat` and `agent` to the query
 #   log in `local`. The row has no `topSlugs`, so it never counts as a hit.
-#   No `local` means no row, as in the server. The write is telemetry: a
-#   failure never changes the decision.
+#   As in the server, there is no row if `local` is absent, fails the
+#   server's anchor or is not an existing directory. The write is telemetry:
+#   a failure never changes the decision.
 #
 # RESIDUAL (accepted)
 #   This guard sees only tool calls whose name matches the hooks.json matcher
