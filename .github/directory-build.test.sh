@@ -9,7 +9,9 @@ TOOL="$HERE/directory-build.mjs"
 unset $(git rev-parse --local-env-vars)
 cd "$HERE/.." || exit 1
 
-T="$(cd "$(mktemp -d)" && pwd -P)"
+# The trap deletes T, so the suite stops here unless T is a new folder. `cd ""` stays in the repository.
+T="$(mktemp -d)" && [ -n "$T" ] && [ -d "$T" ] || { echo 'directory-build.test: mktemp failed' >&2; exit 1; }
+T="$(cd "$T" && pwd -P)" && [ -n "$T" ] || exit 1
 trap 'rm -rf "$T"' EXIT
 
 fails=0
@@ -24,6 +26,32 @@ red() {
   "$@" >"$T/log" 2>&1; rc=$?
   if [ "$rc" -eq 1 ] && grep -qF -- "$reason" "$T/log"; then pass "$text"; else fail "$text"; fi
 }
+
+# --- The temporary folder: with no new folder from mktemp, the suite stops before its trap ---
+# <G>/root/.github/head.sh is this suite up to its trap line, so <G>/root stands for the repository.
+G="$T/guard"
+mkdir -p "$G/root/.github" "$G/bin" "$G/kept" "$G/locked"
+sed -n '1,/^trap /p' "$HERE/${0##*/}" >"$G/root/.github/head.sh"
+: >"$G/root/canary"
+chmod 000 "$G/locked"
+# head_with <mktemp body>: run the head with a mktemp that has this body
+head_with() {
+  printf '#!/bin/sh\n%s\n' "$1" >"$G/bin/mktemp"; chmod +x "$G/bin/mktemp"
+  PATH="$G/bin:$PATH" bash "$G/root/.github/head.sh"
+}
+# stops <mktemp body>: the head exits 1 and deletes nothing
+stops() { head_with "$1"; [ $? -eq 1 ] && [ -e "$G/root/canary" ] && [ -d "$G/kept" ]; }
+# cleans: the head reaches its trap, which deletes the new folder and nothing else
+cleans() { head_with "mkdir '$G/new' && echo '$G/new'" && [ ! -e "$G/new" ] && [ -e "$G/root/canary" ]; }
+row 'T: with a new folder, the head reaches its trap and deletes only that folder' cleans
+row 'T: a mktemp that fails and prints nothing stops the suite' stops 'exit 1'
+row 'T: a mktemp that exits 0 and prints nothing stops the suite' stops 'exit 0'
+row 'T: a mktemp that prints a path with no folder stops the suite' stops "echo '$G/none'"
+row 'T: a mktemp that fails and prints a folder stops the suite' stops "echo '$G/kept'; exit 1"
+if [ "$(id -u)" -ne 0 ]; then
+  row 'T: a folder that cd cannot enter stops the suite' stops "echo '$G/locked'"
+fi
+chmod 700 "$G/locked"
 
 # ---------------------------------------------------------------------------
 # The judge. It has its own rules and shares no code with the build script.
