@@ -277,7 +277,7 @@ const WAR_REF_DOCS = [
   'artifact-evidence-lead.md', 'auditor-teach.md', 'backward-chain-audit.md', 'backward-chain-examples.md',
   'backward-chain-fix.md', 'backward-chain-worker.md', 'budget-raise-floor.md', 'budget-rebaseline.md',
   'design.md', 'disposition-eligibility.md', 'docker-gate.md', 'file-followups.md', 'finding-class.md',
-  'fix-round-doctrine.md', 'gastown-design-params.md', 'gate-audit-checklist.md',
+  'fix-round-doctrine.md', 'flame-graph.md', 'gastown-design-params.md', 'gate-audit-checklist.md',
   'gate-failure-classification.md', 'glossary-cold.md', 'late-defects.md', 'late-fix-pass.md',
   'launch-identity.md', 'learnings-publication.md', 'merge-provenance.md', 'model-routing.md',
   'pin-transfer.md', 'refiner-recovery.md', 'resume-and-recovery.md', 'retired-token-sweep.md',

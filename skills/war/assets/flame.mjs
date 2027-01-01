@@ -7,6 +7,9 @@
 // A folded frame with a source position has the form `name (path:line)`. A relative path counts as
 // a repository path only when the file exists under the root, so give a profiler its full-path option.
 // The script writes <dir>/stacks.folded and <dir>/ranked.txt, and prints the ranked list.
+// It also writes <dir>/stacks.microseconds.folded and names it on stderr. That copy is for a viewer such
+// as speedscope, which skips a line whose weight is no whole number. Do not give the copy to this
+// script, because this script reads each weight as milliseconds.
 // Exit codes: 0 done, 2 unusable input or a git error.
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -104,8 +107,11 @@ function rank(stacks) {
   for (const [frames, ms] of stacks) {
     const leaf = frames.at(-1)
     const seen = new Set()
+    // A native frame has no position. It gets no row when another frame of its stack has one.
+    const placed = frames.some((f) => f.file || f.outside)
     for (const f of frames) {
       if (f.outside || seen.has(f.text)) continue // A recursive function counts once per stack.
+      if (placed && f.where === '[no path]' && !f.text.startsWith('(')) continue
       seen.add(f.text)
       add(f.text, f.name, NOTES[f.text] ?? f.where, ms, f.text === leaf.text ? ms : 0)
     }
@@ -164,9 +170,13 @@ function main() {
   ])
   const list = rankedList({ stacks, commit, changed, top: Number(v.top) })
   fs.mkdirSync(v.out, { recursive: true })
-  fs.writeFileSync(path.join(v.out, 'stacks.folded'), stacks.map(([frames, ms]) => `${frames.map((f) => f.text).join(';')} ${ms.toFixed(3)}\n`).join(''))
+  const fold = (weight) => stacks.map(([frames, ms]) => `${frames.map((f) => f.text).join(';')} ${weight(ms)}\n`).join('')
+  const viewer = path.join(v.out, 'stacks.microseconds.folded')
+  fs.writeFileSync(path.join(v.out, 'stacks.folded'), fold((ms) => ms.toFixed(3)))
+  fs.writeFileSync(viewer, fold((ms) => Math.round(ms * 1000)))
   fs.writeFileSync(path.join(v.out, 'ranked.txt'), list)
   process.stdout.write(list)
+  process.stderr.write(`flame: a viewer such as speedscope draws ${viewer}\n`)
 }
 
 try {
