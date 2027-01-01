@@ -434,6 +434,11 @@ test('flame-gain: a hot spot that repeats a ruled question of the operator gets 
   landed(out)
   assert.deepEqual(labelsOf(calls).filter(l => /^ace:/.test(l)), [], 'the ruled row in the sweep is the one fix')
   assert.equal(calls.find(c => /^polish:/.test(c.opts.label || '')).prompt.split('] parse reads the file twice').length, 2)
+  // With the ace off, the hot spot never waits for its own commit. The sweep still has one row for it.
+  const off = await run({ ruledAsks: [ruled], run: { ace: false } })
+  landed(off.out)
+  assert.equal(off.calls.find(c => /^polish:/.test(c.opts.label || '')).prompt.split('] parse reads the file twice').length, 2, 'ace off')
+  assert.equal((await run({ ruledAsks: [{ ...ruled, findingTitle: 'another place' }], run: { ace: false } })).calls.find(c => /^polish:/.test(c.opts.label || '')).prompt.split('] parse reads the file twice').length, 2, 'control: ace off, another title')
   // Control: a ruled row with another title leaves the hot spot its own commit.
   const apart = await run({ ruledAsks: [{ ...ruled, findingTitle: 'another place' }] })
   assert.deepEqual(labelsOf(apart.calls).filter(l => /^ace:/.test(l)), ['ace:reentry:t1:a1'])
