@@ -3684,6 +3684,9 @@ test('roster — seat count equals roster length: a 5-seat roster spawns 5 disti
   const labels = audits.map(c => c.opts.label)
   assert.equal(new Set(labels).size, 5, 'the five audit:<task>:<lens> labels are DISTINCT (no modulo duplicates)')
   for (const l of FIVE) assert.ok(labels.includes(`audit:t1:${l}`), `label audit:t1:${l} present`)
+  // The roster holds a performance seat, so the worker makes a flame graph and that seat alone gets its path.
+  assert.match(calls.find(c => c.opts.label === 'work:t1').prompt, /\nFLAME GRAPH /)
+  assert.deepEqual(audits.filter(c => c.prompt.includes('PROFILE PATH')).map(c => c.opts.label), ['audit:t1:performance'])
 })
 
 test('roster — auto-escalate default fallback: a solo Critical with NO widen nomination convenes the trio-union roster (original lens once, defaults appended, ≤5)', async () => {
@@ -3777,6 +3780,8 @@ test('roster — auto-escalate nominated widening: a lone seat naming valid cata
   const labels = calls.filter(isRegularAudit).map(c => c.opts.label)
   // The nominated lenses convene; the trio defaults (correctness/cascading-impact/plan-faithfulness) do NOT.
   assert.equal(labels.filter(l => l === 'audit:t1:performance').length, 1, 'nominated performance lens convenes exactly once')
+  // A seat that joins by widening gets no flame graph: no prompt of the phase asks for one or names one.
+  assert.deepEqual(calls.filter(c => /FLAME GRAPH|PROFILE PATH/.test(c.prompt)).map(c => c.opts.label), [])
   assert.equal(labels.filter(l => l === 'audit:t1:usability').length, 1, 'nominated usability lens convenes exactly once')
   assert.equal(labels.filter(l => l === 'audit:t1:security').length, 2, 'the lone security seat is kept (once per round)')
   assert.ok(!labels.includes('audit:t1:cascading-impact') && !labels.includes('audit:t1:plan-faithfulness'),

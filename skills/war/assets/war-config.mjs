@@ -465,6 +465,9 @@ export function validate(input) {
   // When set it must be a boolean. true is the run-side half of the evidence-seat gate (the Lead also
   // resolves REA presence before launch); the knob alone never seats an evidence auditor.
   if (c.run.evidence != null && typeof c.run.evidence !== 'boolean') errors.push(`run.evidence must be a boolean when set (got ${JSON.stringify(c.run.evidence)})`)
+  // run.profile (the flame graph, D23) is optional with no DEFAULTS.run entry: absent or null means the
+  // profiler that the language already has. It rides the worker prompt inside one line, so it is one line.
+  if (c.run.profile != null && (typeof c.run.profile !== 'string' || !c.run.profile.trim() || /[\r\n]/.test(c.run.profile))) errors.push(`run.profile must be a non-empty one-line string when set (got ${JSON.stringify(c.run.profile)})`)
   if (!Number.isInteger(c.run.redteamRoundLimit) || c.run.redteamRoundLimit < 1) errors.push(`run.redteamRoundLimit must be an integer >= 1 (got ${JSON.stringify(c.run.redteamRoundLimit)})`)
   if (typeof c.run.afk !== 'boolean') errors.push('run.afk must be a boolean')
   if (typeof c.run.ace !== 'boolean') errors.push('run.ace must be a boolean')

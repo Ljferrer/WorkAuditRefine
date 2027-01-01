@@ -386,6 +386,7 @@ const QUALIFIED_HEADERS_EXEMPT = new Map([
   ['budget-rebaseline.md', 'born cold: the operator re-baseline pass, never moved off a card'],
   ['file-followups.md', 'moved off agents/war-refiner.md under ADR 0042, but its header makes no byte-identity claim (the dispatched prompt carries the instructions verbatim), so there is no claim to qualify'],
   ['fix-round-doctrine.md', 'born cold: the canonical home by the #2097 ruling, its rules section pinned byte-equal by the engine fixture'],
+  ['flame-graph.md', 'born cold: the flame graph rules for the worker and the performance auditor, never moved off a card'],
   ['gastown-design-params.md', 'born cold: a design-parameter record, never moved off a card'],
   ['late-fix-pass.md', 'born cold: no eviction (see Arm 8 below)'],
   ['launch-identity.md', 'born cold: the Lead run-id doctrine, never moved off a card'],

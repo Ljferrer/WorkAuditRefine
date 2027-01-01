@@ -94,7 +94,7 @@ export const meta = {
 //                                     // ruling #2404); non-boolean refused.
 //     targetArtifacts?,               // optional [{ path, sha256, provider }] — the target-artifacts.mjs output the Lead threads (the block
 //                                     // signal; never a plan-text scan here); entry-validated; off + rows ⇒ one loud log line, run proceeds.
-//     run:    { roundLimit, absorbRounds, maxParallel, afk, evidence },  // roundLimit used here; absorbRounds = the per-task absorb budget (the ace
+//     run:    { roundLimit, absorbRounds, maxParallel, afk, evidence, profile },  // roundLimit used here; absorbRounds = the per-task absorb budget (the ace
 //                                     // ladder's own meter, D5; absent ⇒ 6, the DEFAULTS.run.absorbRounds mirror); afk gates recordAced's
 //                                     // citation unpark (#1879 RULING 1 — otherwise Lead-side)
 //                                     // maxParallel (optional positive integer) is the GLOBAL ceiling on agent dispatches
@@ -103,6 +103,8 @@ export const meta = {
 //                                     // evidence (optional boolean, REA artifact evidence D8) is the run-side half of the
 //                                     // evidence-seat gate: validateRoster admits a war-evidence-auditor seat row only while
 //                                     // it is true; absent/null/false ⇒ every evidence-type row is refused at entry
+//                                     // profile (optional string) is the command that the worker of a task with a performance
+//                                     // seat runs for its flame graph; absent ⇒ the profiler that the language already has
 //     backstops }                     // array|null of { check, why, runner, source:'plan'|'auto', aiDeclared?, planFile? } — every
 //                                     // validation this phase deferred (Lead is the single normalization point: plan-declared
 //                                     // + Setup auto-recorded merged here). Passed through UNTOUCHED into handoff.backstops[].
@@ -232,6 +234,9 @@ const AUDIT_VERDICT = { type: 'object', required: ['seat', 'lens', 'verdict', 'f
   // finding severity and never a status; the seat re-runs the diff itself, so it is the independent
   // checker that keeps the subset rule honest.
   scopeBreach: { type: 'boolean' },
+  // profileGap (steering D9, PIN-9): a performance seat whose prompt names a profile path found no graph,
+  // or a graph that misses the changed code. Optional. auditRound logs it once per task; it routes nothing.
+  profileGap: { type: 'string' },
   // endStateAttestations (D8, precision-chain Task 3.2): the POSITIVE End-state channel — returned by
   // the three gate-audit-family seats ONLY (per-task (post-merge), integrated-tip, end-state-only;
   // the shared endStateBlock carries the requirement), one row per claimed condition: condition VERBATIM (the
@@ -4080,6 +4085,22 @@ const BACKWARD_CHAIN_WORK_CLAUSE = pt`\nBACKWARD-CHAIN WORK (canonical home: `
   + pt`): lock the finish line and chain backward from it before your first edit; write the \`Critical path:\` block, then \`Ignore for now:\`, into notes (a fix-applying dispatch carries the fixer's block instead, never this one).\n`
   + BACKWARD_CHAIN_WORKER_RULES + '\n'
 
+// FLAME GRAPH (plan 2026-12-30-steer-a-running-phase D9/D23, PIN-9; home: flame-graph.md). The roster at
+// the work: dispatch decides once. The worker of a task with a performance seat gets flameWorkClause, and
+// its return stamps task.profilePath. flameAuditClause needs that stamp, so a seat that joins by widening
+// and the seats of a late fix or a sweep get no path. No fix-applying build carries either clause. The
+// seat clause keeps the no-graph rule inline, because a read-only seat can fail to resolve FLAME_MD.
+const FLAME_MD = '${CLAUDE_PLUGIN_ROOT}/skills/war/references/flame-graph.md'
+const FLAME_MJS = '"${CLAUDE_PLUGIN_ROOT}/skills/war/assets/flame.mjs"'
+const profileCommand = typeof run.profile === 'string' ? run.profile.trim() : ''
+const hasPerformanceSeat = task => task.roster.some(s => s.lens === 'performance')
+const profilePathOf = (task, sha) => task.worktree + '/.war/profile/' + sha
+const flameWorkClause = (task, base) => !hasPerformanceSeat(task) ? '' : pt`\nFLAME GRAPH (rules: ` + FLAME_MD
+  + pt`): after your last commit, profile one run of the code path that this task changed. `
+  + (profileCommand ? pt`Run this command for it: ${profileCommand} (it writes the profile). Never install a profiler. ` : pt`Use the profiler that the language already has, and never install one. `)
+  + pt`Then run node ` + FLAME_MJS + pt` <profile> --base ${base} --root ${task.worktree} --out ${profilePathOf(task, '<sha>')} (<sha>: the full HEAD sha). If you can make no graph, say why in \`notes\`.`
+const flameAuditClause = (task, lens) => lens !== 'performance' || !task.profilePath ? '' : pt`\nPROFILE PATH: ${task.profilePath ?? '<unset>'}/ranked.txt (rules: ` + FLAME_MD
+  + pt`). Read it before you judge. If it is absent, or its coverage line misses the changed code, set \`profileGap\` to one sentence that says so and review as you do with no graph. A gap is no finding.`
 
 // Evidence seat skeleton (REA D3, G7/G8): the two rule lines below are byte-identical to the card's
 // `ADR 0041 rung:` and `HOLD only on` lines in agents/war-evidence-auditor.md (same commit; the End-state
@@ -4238,6 +4259,7 @@ function auditPrompt(task, lens, depth, peers, workerTests, pin, correctiveRound
     // BACKWARD-CHAIN AUDIT (D6, PIN-10): the caller threads the corrective round; absent or 1 ⇒ '' ⇒ the
     // prompt is byte-identical to a round-omitted build. Roster seats only — never the gate-audit family.
     + chainAuditClause(task, correctiveRound)
+    + flameAuditClause(task, lens)
   // A reported worker pin is checked against read-only Git by the seat. Conflicts require
   // reconciliation; no mismatched work audit can approve by demoting its findings (#2141).
   if (isSha(pin)) {
@@ -4321,6 +4343,9 @@ async function auditRound(task, peers, workerTests, pin, extra, rosterOverride, 
   // Intake normalization (verdict-integrity D2, PIN-6) at the ONE collection site every auditRound
   // caller shares — roster seats, the rebuttal round and every re-audit pass through here.
   const seats = results.filter(s => s && !deathOf(s)).map(s => normalizeSeat(s, task.id))
+  // profileGap: one log line per task, not one per round. oneLine keeps seat text inside that line.
+  const gap = task.profilePath && !task.profileGapLogged && seats.map(s => s.profileGap).find(g => typeof g === 'string' && g.trim())
+  if (gap) { task.profileGapLogged = true; log('Task ' + task.id + ': the flame graph has a gap: ' + oneLine(gap)) }
   // Every panel resolves its reported object names through independent, read-only Git. Equal
   // strings alone are not evidence: abbreviations may be ambiguous or name no object at all.
   // Keep the original reported names for provenance; the proof records their full Git identities.
@@ -4902,8 +4927,10 @@ const ROW_NUMBER = /^\s*\d+[.)]\s+/
 const noteOrdinalByRow = endStateRows.map(r => intentOrdinalOf(String(r.condition).replace(ROW_NUMBER, '')))
 // onStoppedRow: the finding names an End state that a stop covers. queueLateFix skips it. judgedOf is a
 // gate-audit verdict without such findings: the floor pass and the gate-evidence hold read it. The log
-// entry of the seat keeps every finding.
-const onStoppedRow = f => [...stoppedRows.keys()].some(n => normRef(endStateClaims[n - 1]) === normRef(f && f.plan_ref))
+// entry of the seat keeps every finding. The gate-audit prompt shows a numbered row as `1. 2. beta holds`,
+// and a seat can copy both numbers, one or none. So the compare drops each leading number on both sides.
+const unnumbered = s => normRef(String(s || '').replace(/^(?:\s*\d+[.)]\s+)+/, ''))
+const onStoppedRow = f => [...stoppedRows.keys()].some(n => unnumbered(endStateClaims[n - 1]) === unnumbered(f && f.plan_ref))
 const judgedOf = (v, who) => {
   const findings = (v.findings || []).filter(f => !onStoppedRow(f))
   const cut = (v.findings || []).length - findings.length
@@ -6277,6 +6304,10 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
           + pt`Dep submodule task landed SHA: ${depSha}. Submodule path: ${submodPath}. `
           + pt`Run: git -C ${mainCheckout || '<superproject>'} add ${submodPath} — stage the submodule at the dep SHA, then commit the bump.`
       }
+      // #2057: a submodule task's worktree is the submodule checkout, where the superproject's
+      // integration branch does not exist. So the flame graph and the diff probe compare with the
+      // submodule base (targetBase), the same split the worker prompt and the merge dispatch model.
+      const diffBase = task.taskType === 'submodule' ? (task.targetBase || '<targetBase>') : ph.integrationBranch
       const impl = await dispatchAgent(
         depClause(task)
         + pt`Implement WAR task ${task.id} in the ALREADY-PROVISIONED worktree at ${task.worktree} (branch ${task.branch}, cut from ${ph.integrationBranch}).\n`
@@ -6292,6 +6323,7 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
         + pt`Sub-issue #${task.issue ?? '<unset>'} — ${task.title}\nPlan slice: ${task.planSlice ?? '<unset>'}\nPlan file: ${(plan && plan.file) ?? '<unset>'}\nGate: ${plan.gate}${doneWhenClause(task)}${workerIntentClause}`
         + taskProvenanceClause + MEMORY_QUERY_TOOL_LINE + workerMemClause(task.id) + provisionClause + reaClauseOf(task) + workerExtraCtx
         + '\n' + COMMENT_LAG_RULE + '\n' + PLAN_DEFECT_RULE + '\n' + FILES_CHANGED_RULE + '\n' + ACCEPTANCE_IDS_RULE
+        + flameWorkClause(task, diffBase)
         // BACKWARD-CHAIN WORK (D1/D5): the worker `## The rules` block rides the work: build ONLY.
         + BACKWARD_CHAIN_WORK_CLAUSE,
         { agentType: NS + 'war-worker', phase: 'Work', label: `work:${task.id}`, schema: WORKER_RESULT, ...routeWorker(task, null) })
@@ -6311,6 +6343,8 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
       // D23 (#2667): the worker's `notes`, a non-empty string, else null — auditPrompt quotes it as the
       // WORKER REPORT block, and landMerged threads it to the per-task post-merge gate-audit seat.
       task.workerReport = (typeof impl.notes === 'string' && impl.notes.trim()) ? impl.notes : null
+      // The commit that the worker profiled. A fix round never moves it. With no full sha the seat puts its own in.
+      if (hasPerformanceSeat(task)) task.profilePath = profilePathOf(task, fullSha(impl.head_sha) ? impl.head_sha : '<audit_sha>')
 
       // DIFF PROBE (in-band-absorb-default D4, PIN-6): ONE helper dispatch per task between the
       // worker's green return and the seat convene — `git diff --name-only <base>...<tip>` in
@@ -6323,11 +6357,7 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
       // skipped (its filed seat rows carry demote:floor-skipped). Never a hold, never a fix loop.
       {
         const tip = (typeof impl.head_sha === 'string' && impl.head_sha) ? impl.head_sha : 'HEAD'
-        // #2057: a submodule task's worktree is the submodule checkout, where the superproject's
-        // integration branch does not exist — its dispatch base is the submodule base (targetBase),
-        // the same split the worker prompt and the merge dispatch already model.
-        const probeBase = task.taskType === 'submodule' ? (task.targetBase || '<targetBase>') : ph.integrationBranch
-        diffFilesByTask.set(task.id, await probeDiff(task, probeBase, tip))
+        diffFilesByTask.set(task.id, await probeDiff(task, diffBase, tip))
       }
 
       // A seeded task starts at its carried fixRounds (D17), clamped to roundLimit so its first audit

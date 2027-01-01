@@ -106,6 +106,23 @@ test('flame-fold: the ranked list has the commit, the rows by width, and the cov
   const widths = lines.slice(1, -1).map((l) => +l.match(/([\d.]+) ms/)[1])
   assert.deepEqual(widths, [...widths].sort((a, b) => b - a))
   assert.ok(!lines.join('\n').includes(r.root), 'no absolute path')
+  // `spawn` has no position, and the stack above it has one.
+  assert.ok(!lines.some((l) => l.includes('[no path]')), lines.join('\n'))
+})
+
+test('flame-fold: the copy for a viewer has whole microseconds on each line, and stderr names it', (t) => {
+  const r = repo(t)
+  const p = run(r, file(r, 'a.cpuprofile', JSON.stringify(profile(r))))
+  assert.equal(p.status, 0, p.stderr)
+  const copy = path.join(r.out, 'stacks.microseconds.folded')
+  assert.ok(p.stderr.includes(copy), p.stderr)
+  const read = (name) => fs.readFileSync(path.join(r.out, name), 'utf8').trimEnd().split('\n')
+  // The line pattern of the speedscope importer. It skips a line that does not match.
+  const viewer = read('stacks.microseconds.folded').map((l) => l.match(/^(.*) (\d+)$/))
+  assert.ok(viewer.every(Boolean))
+  const millis = read('stacks.folded').map((l) => l.match(/^(.*) (\d+\.\d{3})$/))
+  assert.deepEqual(viewer.map((m) => [m[1], +m[2]]), millis.map((m) => [m[1], Math.round(+m[2] * 1000)]))
+  assert.equal(viewer.reduce((sum, m) => sum + +m[2], 0), 100000)
 })
 
 test('flame-fold: idle and child process rows stay when the list is cut or their time is zero', (t) => {

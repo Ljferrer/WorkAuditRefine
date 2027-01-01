@@ -2427,6 +2427,9 @@ const BARE_INTERPOLATION_CENSUS = [
   // probeBase (#2057): the diff-probe range base — ph.integrationBranch, or a submodule task's
   // targetBase with its own '<targetBase>' placeholder fallback — construction-guaranteed a string.
   'phaseBaseCmd', 'tip', 'probeBase',
+  // flameWorkClause (steering Task 4.1): base is the same value as probeBase, and profileCommand is a trimmed
+  // string that renders only when it is not empty.
+  'base', 'profileCommand',
   // terminalCharge / terminalSha (in-band-absorb-default D3a, terminal-pass): the `Ace-Charge:
   // p<N>-polish:<n>` trailer value (concatenation-built from the polish pseudo-task id and its
   // seeded integer counter) and the terminal tip probe's tip_sha (isSha-checked by usableTipProbe)
@@ -2977,6 +2980,13 @@ const promptBaseSrc = (ref = process.env.WAR_PROMPT_BASE) => {
   assert.ok(ref.trim() && r.status === 0, 'WAR_PROMPT_BASE names no commit with the engine: "' + ref + '" ' + r.stderr)
   return runnable(r.stdout)
 }
+// The flame graph (steering Task 4.1). t1 has a performance auditor and t2 has none. FLAME_TEXT matches
+// each part of a prompt that asks for a graph or names one.
+const FLAME_ROSTER = [{ lens: 'correctness' }, { lens: 'performance' }]
+const FLAME_SHA = 'f1a3e'.repeat(8)
+const FLAME_TEXT = /FLAME GRAPH|PROFILE PATH|flame\.mjs|flame-graph\.md|\.war\/profile/
+const FLAME_ARGS = (over = {}) => PROVISION_ARGS({ tasks: [LATE_TASK({ roster: FLAME_ROSTER, worktree: '/wt/t1' }), LATE_TASK({ id: 't2', issue: 102, title: 'T2', planSlice: 'slice 2', files: ['src/b.js'] })], ...over })
+const flameImpl = () => withReply(defaultImpl, /^work:t1$/, { head_sha: FLAME_SHA })
 
 // ===========================================================================
 // FIX-ROUND DOCTRINE (#2097, engine-and-audit-verdict-integrity Task 1.4, D24/PIN-27) — the
@@ -4326,6 +4336,11 @@ export {
   receiptOf,
   labelsOf,
   promptBaseSrc,
+  FLAME_ROSTER,
+  FLAME_SHA,
+  FLAME_TEXT,
+  FLAME_ARGS,
+  flameImpl,
   dropDoctrineAt,
   chainRefMd,
   chainRulesSection,
