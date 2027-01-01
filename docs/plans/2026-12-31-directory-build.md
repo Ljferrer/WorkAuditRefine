@@ -59,7 +59,7 @@ budget-check: not asked (no usage reading)
 
 ## Pivotal constraints
 
-- This plan runs after the pull request of `docs/plans/2026-12-30-steer-a-running-phase.md` merges. Both change `war-config.mjs`, `war-config.test.mjs`, `skill-doc-contracts.test.mjs`, `skills/war-room/SKILL.md`, `schemas.md`, the README, `GLOSSARY.md`, `CLAUDE.md`, `CHANGELOG.md` and the two manifests.
+- This plan runs after the pull request of `docs/plans/2026-12-30-steer-a-running-phase.md` merges. On 2026-12-31 the operator replaced this wait: the plan runs on a branch stacked on the steering branch. Both change `war-config.mjs`, `war-config.test.mjs`, `skill-doc-contracts.test.mjs`, `skills/war-room/SKILL.md`, `schemas.md`, the README, `GLOSSARY.md`, `CLAUDE.md`, `CHANGELOG.md` and the two manifests.
 - After that merge and before the launch, the Lead does the checks in `## Re-check after the steering merge`.
 - The working branch holds `.claude-plugin/icon.png` before Phase 2 starts. It is committed with this plan.
 - The operator does these steps outside the run: request Verified status, ask Anthropic about rule 1.G, submit the plugin.
@@ -149,7 +149,7 @@ budget-check: not asked (no usage reading)
   6. After a prompt, no file of the Reply Standard hooks holds prompt text (PIN-9). The seat log exists only if the user turns it on (PIN-18) · check: `set -o pipefail && bash hooks/reply-standard/gate.test.sh | sed -nE 's/^ok [0-9]+ - (no prompt text on disk|no seat log by default)$/\1/p' | sort -u | grep -c . | grep -x 2` · red at base: TRIAL-4
   7. `memory_query` carries its annotations · check: `set -o pipefail && node --test --test-reporter=tap skills/_shared/war-memory-mcp.test.mjs | grep -E '^ok [0-9]+ - annotations[^#]*$'` · red at base: TRIAL-4
   8. `PRIVACY.md` names each item that WAR stores or sends, with what, where, why, how long and how to delete it (PIN-8). The README links to it · check: `set -o pipefail && bash .github/privacy-inventory.test.sh | sed -nE 's/^ok [0-9]+ - (PV[1234]): .*/\1/p' | sort -u | grep -c . | grep -x 4` · red at base: TRIAL-4
-  9. The four version slots move together to the next patch above the live base (PIN-16) · check: `node --test skills/war/assets/version-slots.test.mjs >/dev/null && git fetch -q origin master && b=$(git show origin/master:.claude-plugin/plugin.json | jq -r .version) && v=$(jq -r .version .claude-plugin/plugin.json) && [ "$v" = "$(echo "$b" | awk -F. '{print $1"."$2"."$3+1}')" ] && echo "RELEASE $v"` · red at base: TRIAL-4
+  9. The four version slots move together to the next patch above the steering release, which is the live base of this stacked branch (PIN-16) · check: `node --test skills/war/assets/version-slots.test.mjs >/dev/null && git fetch -q origin dev/2026-12-31-2026-12-30-steer-a-running-phase && b=$(git show origin/dev/2026-12-31-2026-12-30-steer-a-running-phase:.claude-plugin/plugin.json | jq -r .version) && v=$(jq -r .version .claude-plugin/plugin.json) && [ "$v" = "$(echo "$b" | awk -F. '{print $1"."$2"."$3+1}')" ] && echo "RELEASE $v"` · red at base: TRIAL-4
   10. The repository gate passes with the two new shell suites in it · gate: `node skills/war/assets/repo-gate.mjs`
   11. The `/war-review` issue draft leaves out the names and text of the user's project, and WAR still asks before it files (PIN-14) · check: `set -o pipefail && node --test --test-reporter=tap skills/war/assets/skill-doc-contracts.test.mjs | grep -E '^ok [0-9]+ - war-review issue draft[^#]*$'` · red at base: TRIAL-4
 
@@ -179,7 +179,7 @@ Phase 1 (send and store less) → Phase 2 (the build) → Phase 3 (the privacy t
 
 ### Task 1.3: Annotations on the memory tool
 - Files: `skills/_shared/war-memory-mcp.mjs`, `skills/_shared/war-memory-mcp.test.mjs`
-- Plan slice: add the annotations of PIN-12 to the `TOOL` object, with a comment that names the query-log line as the reason for `readOnlyHint: false`. The title is `Search WAR lessons`, in `annotations.title`. The header comment and `TOOL.description` say "read-only" today: reword both to "never changes a lesson; appends one query-log line when `local` names an existing directory". Test the annotations through `tools/list`. Name the test `annotations …`, with no `#` in the title.
+- Plan slice: add the annotations of PIN-12 to the `TOOL` object, with a comment that names the query-log line as the reason for `readOnlyHint: false`. The title is `Search WAR lessons`, in `annotations.title`. The header comment and `TOOL.description` say "read-only" today: reword both to "never changes a lesson; appends one query-log line when `local` names an existing directory". Test the annotations through `tools/list`. Name the test `annotations …`, with no `#` in the title. The test of the serialized schema caps it at 1,400 bytes, and it has 1,374 bytes at the base. The annotations need 112 bytes. First shorten text that says a thing twice, but keep each calling rule that the tests pin. If that is not enough, raise the cap to the new size and give the reason in the test comment.
 - Done when: `node --test skills/_shared/war-memory-mcp.test.mjs`
 - requiresTest: true
 - requiresPackaging: false
@@ -222,12 +222,13 @@ Before the launch of this phase, the Lead changes two comments and one command i
   - the worktree folders with their `.war-task` and `.war/` files (gate logs, done-when logs), and the lines that WAR adds to `info/exclude`
   - committed files: plans, red-team reports, roadmaps, specs, lessons, and commit trailers such as `WAR-Task`
   - where `repo-gate.mjs` runs: `war-gate-times.json` and the `war-gate-*` logs in the temporary folder
-  - the stores of the steering plan: see `## Re-check after the steering merge`
+  - the stores of the steering plan: in the run folder under `.claude/war/runs/`, the `status.json` file (questions, answers, notes with the operator's words, close report), the `.notes` file and the `.key` file of each launch, the run folder of `/zero-in` and the brief file of its background launch. In a worktree, `.war/profile/` holds flame graph files. In Git, the local ref `refs/war/notes/` keeps plan commits
+  - one reader: the watcher of a phase reads `journal.jsonl` of Claude Code's workflow folder and copies the text of a question to `status.json`
 
   Say for each item who deletes it. If nothing deletes it, say so. Say also that older versions wrote `card.log` in their own version folders, where that is, and give one delete command (PIN-19). A second table lists what leaves the computer. Cover at least these, and search for more:
   - in the user's own repository: issues, comments, labels, closed issues, branches, pull requests, lessons in `memory-mined` issues, and lessons that `memory.commitLearnings` commits. All are public if the repository is public
   - pull requests to the own remote of a submodule
-  - push notifications to the user's own devices
+  - push notifications to the user's own devices, one for a question of a running phase included
   - the three posts to the author's repository that need a yes: the usage comment, the `/war-review` issue, and the seed-candidate issue, which holds the full lesson
   - the GitHub search for `Seed-candidate: <slug>` before that yes, and the label that WAR makes after it (PIN-20)
   - the optional REA setup, which asks the npm registry for a package
@@ -243,7 +244,7 @@ Before the launch of this phase, the Lead changes two comments and one command i
 
 ### Task 4.1: The release
 - Files: `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `README.md`, `CHANGELOG.md`
-- Plan slice: move the four version slots to the next patch above the live base (PIN-16). Run `git fetch origin master` before the bump. The notes say first that WAR no longer posts a usage comment without a yes and no longer keeps prompt text. They also say that a `/war-review` issue no longer names the user's project, that the seat log is now opt-in, and how to delete the `card.log` files of older versions (PIN-19).
+- Plan slice: move the four version slots to the next patch above the live base (PIN-16). The live base is the version on `origin/dev/2026-12-31-2026-12-30-steer-a-running-phase` (0.22.0), because this branch is stacked on it: run `git fetch origin` before the bump. The notes say first that WAR no longer posts a usage comment without a yes and no longer keeps prompt text. They also say that a `/war-review` issue no longer names the user's project, that the seat log is now opt-in, and how to delete the `card.log` files of older versions (PIN-19).
 - Done when: `node --test skills/war/assets/version-slots.test.mjs`
 - requiresTest: false
 - requiresPackaging: false
@@ -260,7 +261,9 @@ Before the launch of this phase, the Lead changes two comments and one command i
 
 ## Re-check after the steering merge
 
-The Lead does this once, on the merged `master`, before the launch.
+The Lead does this once, before the launch.
+
+Done on 2027-01-01 at `933ee31f`, the tip of the steering branch. The operator said "Build em all. Don't wait", so this plan is stacked on that branch and does not wait for the merge. Results: each edit place is there by its text. End states 1 to 9 and 11 are red. ADR 0065 is free. The trial build has 424 files and passes the strict check with Claude Code 2.1.345. `CLAUDE.md` has 1,278 free bytes. The config sections did not change. End state 9 and Task 4.1 now name the steering branch as the live base. Tasks 1.3 and 3.1 now hold the byte cap and the new stores.
 
 1. Find each edit place by its text. The two plans share the files that the first Pivotal constraint names.
 2. Run End states 1 to 9 and 11 again. Each must be red.
