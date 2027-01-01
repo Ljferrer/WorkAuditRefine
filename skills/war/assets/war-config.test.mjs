@@ -2282,6 +2282,7 @@ test('node-test breadth: skills/ contains at least the expected set of *.test.mj
     'skills/war/assets/workflow-template.prompt-size-1.test.mjs',
     'skills/war/assets/workflow-template.recovery.test.mjs',
     'skills/war/assets/workflow-template.routing-1.test.mjs',
+    'skills/war/assets/workflow-template.steering-1.test.mjs',
     'skills/war/assets/workflow-template.submodule-1.test.mjs',
     'skills/war/assets/workflow-template.submodule-2.test.mjs',
     'skills/war/assets/workflow-template.submodule-3.test.mjs',

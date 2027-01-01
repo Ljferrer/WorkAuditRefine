@@ -224,8 +224,10 @@ by whoever closes the backlog, not by the operator while the context is live:
   never a throw (a throw would destroy the parked records the refusal exists to protect).
 - **Never filed unruled.** Unruled asks park in the artifact — the top-level return's `asks[]`
   beside `minorsFiled`, plus a lossy ninth handoff key — and are excluded from in-phase
-  consolidation and issue filing. Ruling happens at ONE Checkpoint strike-list gate: a single
-  pass rules all parked asks, behind an **absolute advance floor** — the DAG never advances over
+  consolidation and issue filing. The operator rules an ask through a signed note while the phase
+  runs, or at the ONE Checkpoint strike-list gate. A note rules it *fix*, *file* or *drop*, and the
+  ask stays in `asks[]` with its `ruling`. The gate rules every ask that is still open in a single
+  pass, behind an **absolute advance floor** — the DAG never advances over
   an unruled ask. The floor binds interactively; under `--afk` a standing-adjudication match
   resolves by citation, a no-match demotes to follow-up with the question preserved (visibly not
   loss-free), and a suppression row is minted only from an operator ruling, provenance-marked.
@@ -527,3 +529,4 @@ PIN-17) bounds Decision 4's `note` clause on two points (#2056):
 - 2026-11-11 · the relaunch-seed twin phrase reads `carried no map`, matching `schemas.md` · #2801 · retired: docs/adr/0013-commanders-intent-and-disposition-routing.md @ 06660104
 - 2026-11-12 · Decision 4 states the seat-conflict posture in place: a seat conflict with no fix parks its ask and holds the phase on purpose, and a fixable blocker takes a fix round first · #2557
 - 2026-11-12 · the `DEMOTE_REASONS` failed-attempt list matches GLOSSARY.md's **Demote reason prefix** entry: a dead ace worker leaves it, and a non-moved tip and a regressed multi-commit range join it · #2485 D2/D4 (plan 2026-11-08-doc-truth-drift-and-adr-hygiene D42) · failed because: a dead ace worker with a moved tip is re-audited, so it is no longer a failed attempt · retired: docs/adr/0013-commanders-intent-and-disposition-routing.md @ 49afcb1d
+- 2026-12-31 · the operator can rule an ask through a note while the phase runs, beside the Checkpoint gate · #2967 (plan 2026-12-30-steer-a-running-phase, Task 2.1)

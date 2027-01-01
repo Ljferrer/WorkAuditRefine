@@ -16,8 +16,10 @@
 #   (`*war-auditor` does not capture `<ns>:war-evidence-auditor`); its MCP
 #   tools are gated by validate-evidence-auditor-mcp.sh, never here.
 #   war-helper (ADR 0057) has its own arm and its own policy (PIN-26): it
-#   keeps Bash only to read Git, and it runs the audit-pin and diff-probe
-#   dispatches and the snapshot, confirm, pin and tip-probe relays. The helper
+#   keeps Bash only to read Git, and it runs the audit-pin, diff-probe and
+#   notes-read dispatches (the last reads one file outside the index with
+#   `git diff --no-index /dev/null <path>`, which the read-only set admits)
+#   and the snapshot, confirm, pin and tip-probe relays. The helper
 #   policy is the read-only set below plus ls-remote, rev-list, patch-id,
 #   hash-object and cherry (see HELPER RELAY VERBS), and one pipe whose two
 #   sides are each a git command the helper policy admits (see HELPER PIPE).

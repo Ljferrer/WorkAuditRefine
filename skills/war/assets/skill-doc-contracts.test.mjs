@@ -3261,7 +3261,7 @@ test('D37a — the widened **Disposition**/**Clean handoff** entries and the CLA
         'sanctioned rewording, never drop the widening to make it pass',
     )
   }
-  // GLOSSARY.md **Clean handoff** — the ninth `asks` key inside the 9-key handoff list, and the
+  // GLOSSARY.md **Clean handoff** — the `asks` key inside the handoff list, and the
   // parked-ask disposal arm.
   const handoff = glossaryMd.match(/^\*\*Clean handoff\*\*[\s\S]*?(?=\n\*\*[^\n*]+\*\*|\n### )/m)
   assert.ok(
@@ -3277,8 +3277,8 @@ test('D37a — the widened **Disposition**/**Clean handoff** entries and the CLA
   )
   assert.match(
     h,
-    /\{ tipSha, polish, absorbed, followUps, asks, notes, endState, intentPresent, backstops \}/,
-    'the **Clean handoff** entry must render the 9-key handoff list with `asks` fifth (#1550)',
+    /\{ tipSha, polish, absorbed, followUps, asks, notes, endState, intentPresent, backstops, operatorNotes \}/,
+    'the **Clean handoff** entry must render the handoff list with `asks` fifth (#1550) and `operatorNotes` last',
   )
   assert.match(
     h,
@@ -3466,7 +3466,7 @@ test('D40 — schemas.md carries the widened enum/field/return/handoff/producer 
     [/"absorb"\|"follow-up"\|"note"\|"ask"/, 'the four-member disposition enum comment'],
     [/ask\?,\s+\/\/ \{ question, fork \} — MANDATORY on a disposition:'ask' finding/, 'the mandatory ask field row (question+fork)'],
     [/asks: \[ \{ task, seat, sha, question, fork, finding \} \]/, 'the top-level return `asks` row (full finding kept)'],
-    [/asks: \[ \{ task, seat, sha, question, fork, corroborators\?, citationPrefill\? \} \]/, 'the handoff ninth `asks` row (lossy projection, with the optional spread keys, D9/#2137)'],
+    [/asks: \[ \{ task, seat, sha, question, fork, ruling\?, corroborators\?, citationPrefill\? \} \]/, 'the handoff ninth `asks` row (lossy projection, with the optional spread keys, D9/#2137)'],
     [/NINTH handoff key, ADDITIVE/, "the ninth key's additive law (no exact-key validator)"],
     [/refuses an ask/i, "demote()'s ask refusal in the routing sentence"],
     [/The set's \*\*producers\*\* are the plan's red-team report[^\n]*the Lead's own decompose-gate[^\n]*and the Checkpoint ask rulings/, 'the member-naming adjudications producers paragraph (no count word, #2136)'],
@@ -4315,7 +4315,7 @@ test('demote-prefix-term — the GLOSSARY.md **Demote reason prefix** entry name
 // workflow-template.engine-1.test.mjs's registry rows (Task 10.1); this row binds only the glossary copy.
 test('unverified-triggers — the GLOSSARY.md **`unverified`** entry names exactly the engine\'s record-only endstate artifact states', () => {
   const start = workflowTemplateSrc.indexOf('ENDSTATE-CHECK DISPATCH for WAR phase')
-  const end = workflowTemplateSrc.indexOf('if (mergedTasksForGateAudit.length > 0)')
+  const end = workflowTemplateSrc.indexOf('if (mergedTasksForGateAudit.length > 0 || noteFixedTasks.size > 0)')
   assert.ok(start > 0 && end > start, 'could not locate the endstate build region (ENDSTATE-CHECK DISPATCH … END-STATE CHECK) in workflow-template.js — the extraction anchors rotted')
   const region = workflowTemplateSrc.slice(start, end)
   const FRAME = ['tip_sha', 'exit_code']
