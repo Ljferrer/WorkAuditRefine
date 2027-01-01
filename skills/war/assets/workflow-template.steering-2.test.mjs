@@ -302,6 +302,9 @@ test('steering-fence: with each kind of note every scripted finding, severity an
   // The audit log holds the rows as the seats returned them. These lists hold them as the engine routed them.
   const routed = out => ({ asks: out.asks.map(r => [r.finding.title, r.finding.severity]), filed: out.minorsFiled.map(r => [r.title, r.severity]) })
   assert.deepEqual(routed(plain.out), { asks: [[t1Ask.title, 'Minor']], filed: [['the limit has no owner', 'Minor']] }, 'presence guard: the ask is parked and the follow-up is filed')
+  // A drop ruling adds a note row of its own, so only the rows of the seats count. Each row keeps its task, because one task can lose a row that another task keeps.
+  const noted = (kind, out) => kept(kind, out.notes.filter(r => ['delta is thin', 'spell it out'].includes(r.title)).map(r => [r.task, r.title, r.severity]))
+  assert.deepEqual(noted('stop', plain.out).map(r => r.join(' / ')).sort(), [...full.map(t => t + ' / delta is thin / Minor'), 't2 / spell it out / Nit', 't4 / spell it out / Nit'].sort(), 'presence guard: each note row of a seat is recorded')
   const kinds = {
     ruling: [rulingNote(1, 'drop')],
     change: [noteRow(1, { task: 't2' })],
@@ -313,7 +316,8 @@ test('steering-fence: with each kind of note every scripted finding, severity an
     const { out, rows } = await seen(...notes)
     assert.equal(receiptOf(out, 1).ending, 'applied', kind + ': presence guard, the note took effect')
     assert.deepEqual(kept(kind, rows), kept(kind, plain.rows), kind)
-    assert.deepEqual(routed(out), routed(plain.out), kind + ': each routed row stays, with its severity')
+    assert.deepEqual(routed(out), routed(plain.out), kind + ': each routed ask and follow-up stays, with its severity')
+    assert.deepEqual(noted(kind, out), noted(kind, plain.out), kind + ': each note row stays, with its task and severity')
   }
 })
 
