@@ -333,6 +333,12 @@ test('flame-gain: a plain finding that a hot spot moves to the sweep still takes
   assert.deepEqual(row.finding.seats, ['audit:t1:correctness (task t1)', 'performance (task t1)', third + ' (task t1)'])
 })
 
+// The engine cannot read a commit body, so the charge makes the panel check the output and the numbers.
+const assertCharged = prompt => {
+  const charge = prompt.split('\nHOT SPOT FIX')[1]
+  assert.match(charge, /The output must stay the same/)
+  assert.match(charge, /commit body must give the time before, the time after and the spread/)
+}
 test('flame-gain: a Minor hot spot gets its own commit and the full panel judges it', async () => {
   const { out, calls } = await play([perf(hotSpot({}, { gain: MINOR }), tidy), perf()], { args: PAIR, replies: { 'ace:polish:t1:a1': aceReply('abc10'), 'ace:reentry:t1:a2': aceReply('abc20', { gains: [PROOF] }) } })
   landed(out)
@@ -345,8 +351,18 @@ test('flame-gain: a Minor hot spot gets its own commit and the full panel judges
   assert.equal(labels.slice(labels.indexOf('ace:polish:t1:a1'), labels.indexOf('ace:reentry:t1:a2')).filter(x => /^audit:t1:/.test(x)).length, 1, 'control: only the seat that raised a plain absorb judges its fix')
   assert.deepEqual(since('ace:reentry:t1:a2').sort(), ['audit:t1:correctness', 'audit:t1:performance'])
   const seat = calls.filter(c => c.opts.label === 'audit:t1:correctness').at(-1)
-  assert.match(seat.prompt, /HOT SPOT FIX/)
+  assertCharged(seat.prompt)
   assert.deepEqual(out.aced.map(a => a.finding.title), ['tidy import', 'parse reads the file twice'])
+})
+
+test('flame-gain: a Minor hot spot shares no commit with a plain finding that waits before or after it', async () => {
+  const spot = hotSpot({}, { gain: MINOR }), near = { ...tidy, title: 'late tidy', line: 12 }
+  for (const [queue, hot] of [[[near, spot], [false, true]], [[spot, near], [true, false]]]) {
+    const { out, calls } = await play([perf(spot, tidy), perf(...queue), perf()], { args: PAIR, replies: { 'ace:polish:t1:a1': aceReply('abc10'), 'ace:reentry:t1:a2': aceReply('abc20', { gains: [PROOF] }), 'ace:reentry:t1:a3': aceReply('abc30', { gains: [PROOF] }) } })
+    landed(out, String(hot))
+    assert.deepEqual(calls.filter(c => /^ace:/.test(c.opts.label || '')).map(c => [c.opts.label, /HOT SPOT/.test(c.prompt), c.prompt.includes('] late tidy')]),
+      [['ace:polish:t1:a1', false, false], ['ace:reentry:t1:a2', hot[0], !hot[0]], ['ace:reentry:t1:a3', hot[1], !hot[1]]])
+  }
 })
 
 // The engine knows a hot spot by its frame (D20). So a row of another seat on a near line of the same
@@ -429,6 +445,8 @@ test('flame-gain: the sweep takes a Minor hot spot on a fenced file, and one who
   const spot = hotSpot({}, { gain: MINOR })
   const fenced = await play([perf({ ...spot, file: 'src/peer.js' }), perf()], { args: { ...PAIR, sweepExclude: [{ slug: 'p', files: ['src/peer.js'] }] } })
   assert.ok(!labelsOf(fenced.calls).some(l => l.startsWith('ace:')), 'the file of a parallel plan')
+  assert.deepEqual(fenced.out.landed, ['t1'])
+  assert.deepEqual(fenced.out.minorsFiled.map(f => [f.title, f.demoteReason.split(' ')[0]]), [['parse reads the file twice', 'demote:exclusion-set']])
   const red = await swept([spot, tidy], [perf({ severity: 'Major', title: 'the import was live', file: 'src/a.js', line: 1, rationale: 'r', suggested_fix: 'keep it' }), perf()])
   assert.match(red, /parse reads the file twice/)
 })
@@ -520,6 +538,7 @@ test('flame-gain: a hot spot in the phase-close sweep keeps the proof and its ow
   const polish = swept.calls.find(c => /^polish:/.test(c.opts.label))
   assert.match(polish.prompt, /HOT SPOT/)
   assert.match(polish.prompt, /is the one exception to the one-commit rule/)
+  assert.match(polish.prompt, /list its files in `ace_diff_files` too/)
   assert.deepEqual(swept.out.aced, [])
   assert.equal(swept.out.notes.filter(n => n.hotspot).length, 1)
   const good = await runPhase(SWEEP_ARGS(roster), withReply(sweepBase([queued]), /^polish:/, { gains: [PROOF] }))
@@ -529,7 +548,7 @@ test('flame-gain: a hot spot in the phase-close sweep keeps the proof and its ow
   assert.ok(!labelsOf(missed.calls).some(l => /^terminal:/.test(l)), 'no terminal worker for the hot spot alone')
   assert.match(filedOf(missed.out)[0].demoteReason, /^demote:hotspot-limit — .*terminal pass/)
   assert.match(swept.calls.filter(c => /^audit:p\d+-polish/.test(c.opts.label)).map(c => c.prompt).join(''), /^(?![\s\S]*HOT SPOT FIX)/, 'a dropped change needs no charge')
-  assert.match(good.calls.find(c => /^audit:p\d+-polish/.test(c.opts.label)).prompt, /HOT SPOT FIX/)
+  assertCharged(good.calls.find(c => /^audit:p\d+-polish/.test(c.opts.label)).prompt)
   const plain = await runPhase(SWEEP_ARGS(), sweepBase([{ ...tidy, phaseClose: true }]))
   assert.doesNotMatch(plain.calls.find(c => /^polish:/.test(c.opts.label)).prompt, /HOT SPOT/)
 })
