@@ -357,6 +357,15 @@ reached by `when <trigger>, read` pointers from `plan-interview.md` Stage 1b and
    `agents.redteam`, read fail-open; no new `agents/*.md` card exists. `/war-room` offers the keys
    of `DEFAULTS.interview` and the tier, and an interview may override a bound on the record as a
    `(user)` fact in the Trials header, never written back.
+
+   The section also holds the usage-comment opt-in, `interview.postUsageComment`, default
+   `false`. An absent or unreadable config means off. When the key is `true` and the plan file
+   exists, the interviewer shows the operator the exact text and asks. It posts that text on issue
+   #2436 only after a yes. The text holds no plan path. An unattended run never posts, because
+   nobody can answer. `fork-trials.md` is the only home of the template. The same rule, off until
+   the user says so, governs the seat log: `hooks.seatMeter`, default `false`, turns on
+   `subagent-meter.log`. That log lets a person compare the seat scores of many plans. It stays on
+   the user's computer, and WAR never sends it.
 7. **The AFK shape.** Under `/war-machine --afk` fact trials run unattended with `AI-declared`
    rows. For a pair beat the drafter authors both candidates from one frozen brief and picks; the
    Source cell reads `PIN-n · AI-declared [assumed: picked on the frozen criteria, TRIAL-n — if
@@ -435,3 +444,4 @@ recorded on the pair row with the grafts each contributed.
 - 2026-11-11 · Decision item 4 states the converged D4 and D5 connectives, and the Consequences no longer exempt decision records from the pin sweep · #1498, #1850 (ADR 0063) · retired: docs/adr/0044-authoring-contract-and-merged-artifact.md @ eca7a57b
 - 2026-11-12 · fourth interview key (alwaysAskAdvancedPlanning), fourth leak shape, fourth Trials header line · #2436, #1848 · retired: docs/adr/0044-authoring-contract-and-merged-artifact.md @ 2b1ac17d
 - 2026-11-13 · the Done-when law gains `overrides.doneWhenPreamble`, the run-level setup line staged above a bare command · #1837, #2928
+- 2027-01-01 · the usage comment and the seat log become opt-in (`interview.postUsageComment`, `hooks.seatMeter`, both default `false`), and the comment needs a yes for its exact text · #2997 (plan `docs/plans/2026-12-31-directory-build.md`, PIN-6, PIN-7, PIN-18) · failed because: each interview was told to post a comment that named the user's plan path, and nobody was asked

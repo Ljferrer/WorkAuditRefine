@@ -268,8 +268,9 @@ printf '{}' | node "${CLAUDE_PLUGIN_ROOT}/skills/war/assets/war-config.mjs" --st
 
 and read the `interview` section: `trialWallSeconds` (the wall cap per trial, written into
 `bound:` before the run), `commandTimeoutSeconds` (the per-command cap inside a trial and
-the sweep) and `excerptLines` (the `observed` cap). Beside the three bounds, read the
-boolean knob `alwaysAskAdvancedPlanning` (the § Budget check always-ask switch). The retry
+the sweep) and `excerptLines` (the `observed` cap). Beside the three bounds, read two
+boolean knobs: `alwaysAskAdvancedPlanning` (the § Budget check always-ask switch) and
+`postUsageComment` (the usage-comment opt-in, § Grandfather and reporting). The retry
 count is doctrine, not config: fixed at 1, only on `infra-failed`.
 
 **The live read, fail-open.** At interview start, read the repo's config the way `/red-team`
@@ -337,14 +338,23 @@ probes as one "Probes this interview ran" row in its Evidence consumed block. Th
 legacy and stays as written. Every plan authored after this doctrine landed records its
 trials in the `**Trials run**` block, never as an Evidence row.
 
-**The usage comment.** After the plan file is written (the interview's `## Terminal state`),
-post one comment on issue #2436 of the plugin repo. The issue body holds the template; it
-reads:
+**The usage comment.** It is off by default. Offer it only when
+`interview.postUsageComment` is `true` in the live read of § Bounds and the plan file exists
+(the interview's `## Terminal state`). An absent or unreadable config means off. This
+file is the only home of the template:
 
 ```
-<plan path> · <date> · trials: <n> (fact <a> / pair <b> / sweep <c>) · verifier passes: <n> · subagent tokens: <n> · wall: <m> min · red-team verdict: <when known>
+<date> · trials: <n> (fact <a> / pair <b> / sweep <c>) · verifier passes: <n> · subagent tokens: <n> · wall: <m> min · red-team verdict: <when known>
 ```
 
-The token and wall figures are the header's `tokens:` and `wall:` lines. This is the one
-network write the doctrine makes, and it happens after the file exists, never inside a
-trial.
+The token and wall figures are the header's `tokens:` and `wall:` lines.
+
+1. Show the operator the exact text. Say that it becomes a public comment on issue #2436 of
+   the plugin repo, under their GitHub name.
+2. Ask whether to post it.
+3. Post that exact text only after a yes. On any other answer, post nothing. If the text
+   changes, show it and ask again.
+
+Under `--afk`, never post it, because nobody can answer. The same rule holds for every other
+unattended run. This is the one network write the doctrine allows, and it happens after the
+file exists, never inside a trial.

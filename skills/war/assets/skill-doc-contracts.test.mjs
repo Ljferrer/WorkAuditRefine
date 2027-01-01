@@ -5616,6 +5616,32 @@ test('pst T1.5: no war-review text names the site-less ace label (absent-pin, PI
   assert.doesNotMatch(wrJoined(warReviewSkillMd), /ace:<task>:a<n>/i, 'war-review/SKILL.md still names the site-less `ace:<task>:a<n>` label')
 })
 
+// Plan 2026-12-31-directory-build, Task 1.4 (PIN-14). The title carries no `#`: an End-state check greps it.
+// Each pin is a full sentence, so a negated or shortened rule goes red.
+test('war-review issue draft names no project, and WAR asks before it files', () => {
+  const doc = readFileSync(join(HERE, '..', '..', 'war-review', 'references', 'offer-issue.md'), 'utf8')
+  const steps = doc.split(/^(?=\d+\. )/m).slice(1).map(wrJoined)
+  const at = (opener) => {
+    const i = steps.findIndex((s) => s.includes(opener))
+    assert.ok(i >= 0, `offer-issue.md: no step opens with ${opener}`)
+    return i
+  }
+  const draft = at('**Draft one issue**'), show = at('**Show the drafted issue and the resolved target**')
+  assert.ok(draft < show, 'the draft comes before the question')
+  for (const [sentence, what] of [
+    ['The issue is public, so these rules limit all that the title and the body take from the run:', 'the scope of the rules'],
+    ["The title and the body leave out the plan path, the plan, project, branch and file names of the user's project, and quoted text from it.", 'what goes'],
+    ['Replace each one with a neutral word, for example "the plan" or "task 6.1".', 'the neutral word'],
+    ["Only these stay: random run ids, status words, counts, the operating system, the plugin version and WAR's own file names.", 'the closed list of what stays'],
+    ["Anything else goes or becomes a neutral word: free-text reasons, issue numbers, commit ids and absolute paths of the user's repository.", 'all other evidence'],
+    ['A scavenged or old run id contains the plan name, so write "a scavenged run" or "an old run".', 'the run id made from a plan name'],
+    ["If the reviewed repository is WAR's own, the names stay, because they are the evidence.", "the exception for WAR's own repository"],
+    ["It is WAR's own only when its `origin` remote is the target repo of step 2.", "how the step knows WAR's own repository"],
+    ['The local review file keeps all names.', 'the local review file'],
+  ]) assert.ok(steps[draft].includes(sentence), `the draft step must state ${what}: ${sentence}`)
+  assert.ok(steps[show].includes('then file **only on explicit confirmation**. No confirmation → nothing is filed.'), 'the question must come before the filing')
+})
+
 test("pst T1.5: the grind row's regression signal excludes the engine's two named hold arms (PIN-16)", () => {
   const row = wrRow('grind measurement')
   for (const prefix of [

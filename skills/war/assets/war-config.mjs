@@ -133,11 +133,16 @@ export const DEFAULTS = {
   // hooks.replyStandard: the plugin-shipped Reply Standard hook family (hooks/reply-standard/):
   // card.py on UserPromptSubmit + meter.py on Stop (main loop), and the WAR-seat pair —
   // subagent-start.py injects the seat-edition card via SubagentStart additionalContext and
-  // subagent-stop.py meters seats into subagent-meter.log, both matched to
-  // work-audit-refine:war-* agent types. Default ON. Consumed fail-open by the
+  // subagent-stop.py meters seats into subagent-meter.log (only with hooks.seatMeter), both matched
+  // to work-audit-refine:war-* agent types. Default ON. Consumed fail-open by the
   // hooks/reply-standard/gate.py wrapper in the project the hook fires in — never by the phase
   // engine, so no workflow-template.js mirror. Only an explicit `false` disables; absent, null
   // hooks block, or an unreadable config all mean on.
+  // hooks.seatMeter: opt-in for the seat log, subagent-meter.log. Default OFF (PIN-18 of plan
+  // 2026-12-31-directory-build). Only an explicit `true` enables; absent, null, or an unreadable
+  // config all mean off. Subordinate to replyStandard: when that is false, no seat log is written.
+  // The log lets a person compare the seat scores of many plans. It stays on the user's computer.
+  // Read by the same gate.py wrapper, never by the phase engine.
   // hooks.valeMarkdown: the plugin-shipped advisory Vale Markdown lint (hooks/vale-md/vale-md.py
   // on PostToolUse Edit|Write, .md files only). Default ON. Self-gated fail-open by the script
   // itself in the project the hook fires in — never by the phase engine, so no workflow-template.js
@@ -149,17 +154,19 @@ export const DEFAULTS = {
   // hooks/vale-md/styles/; 'custom' reads the project-side
   // .claude/war/vale/.vale.ini written by the /war-room interview (fail-open to the
   // default when absent). Subordinate to valeMarkdown: when that is false, nothing runs.
-  hooks: { replyStandard: true, valeMarkdown: true, valeStyle: 'workAuditRefine' },
+  hooks: { replyStandard: true, seatMeter: false, valeMarkdown: true, valeStyle: 'workAuditRefine' },
   // interview.*: the fork-trial bounds /war-strategy's plan interview reads fail-open (D7, D11):
   // trialWallSeconds is the wall cap per trial, commandTimeoutSeconds the per-command timeout inside
   // the sweep, excerptLines the fenced-excerpt cap. The three bounds are each a positive integer.
   // alwaysAskAdvancedPlanning (PIN-13, #2436) is a boolean: true makes the interviewer always ask
-  // before fork trials and pair beats (fork-trials.md § Budget check). An explicit null on any key
+  // before fork trials and pair beats (fork-trials.md § Budget check). postUsageComment (PIN-6 of plan
+  // 2026-12-31-directory-build) is a boolean: true lets the interviewer offer the usage comment, shown
+  // in full and posted only after a yes (fork-trials.md "The usage comment"). An explicit null on any key
   // reads as unset (the run.maxParallel `!= null` idiom) and the interview falls back to this value
   // per key. No preset sets the section and nothing threads it into Workflow args — the phase engine
   // never reads it, so no workflow-template.js mirror. The retry rule (one retry, on infra-failed
   // only) is doctrine in fork-trials.md, never a key here.
-  interview: { trialWallSeconds: 600, commandTimeoutSeconds: 120, excerptLines: 20, alwaysAskAdvancedPlanning: false },
+  interview: { trialWallSeconds: 600, commandTimeoutSeconds: 120, excerptLines: 20, alwaysAskAdvancedPlanning: false, postUsageComment: false },
   // overrides.testPattern: the run's declared test-floor glob set (space-separated glob tokens) | null.
   // null ⇒ today's hardcoded gate-mirror floor defaults, byte-identical. Floor ⊆ gate is ONE Setup
   // decision (ADR 0006): testPattern is pinned TOGETHER with the gate — though that confirmation is not
@@ -490,38 +497,41 @@ export function validate(input) {
 
   // hooks.* — session-level plugin-hook toggles, defaulted in DEFAULTS. Consumed fail-open by
   // the hook scripts themselves (hooks/reply-standard/gate.py for replyStandard — the Reply
-  // Standard UserPromptSubmit/Stop pair; hooks/vale-md/vale-md.py for valeMarkdown), never by
+  // Standard UserPromptSubmit/Stop pair — and for seatMeter; hooks/vale-md/vale-md.py for valeMarkdown), never by
   // the phase engine — no workflow-template.js mirror. Unknown keys are courtesy errors (the
   // memory.* precedent, so a typo never silently runs the default).
   const hk = c.hooks
   if (!isObj(hk)) { errors.push('hooks must be an object') }
   else {
-    // null = unset (the overrides.* convention): the gate reads null as ON — the DEFAULTS value —
-    // so the validator accepts it rather than disagreeing with the key's other consumer.
+    // null = unset (the overrides.* convention): each reader takes null as the DEFAULTS value —
+    // replyStandard ON, seatMeter OFF — so the validator accepts it rather than disagreeing with
+    // the key's other consumer.
     if (hk.replyStandard !== null && typeof hk.replyStandard !== 'boolean') errors.push('hooks.replyStandard must be a boolean or null')
+    if (hk.seatMeter !== null && typeof hk.seatMeter !== 'boolean') errors.push('hooks.seatMeter must be a boolean or null')
     if (hk.valeMarkdown !== null && typeof hk.valeMarkdown !== 'boolean') errors.push('hooks.valeMarkdown must be a boolean or null')
     if (hk.valeStyle !== null && !VALE_STYLES.includes(hk.valeStyle)) errors.push(`hooks.valeStyle must be one of ${VALE_STYLES.join('|')} or null`)
     for (const k of Object.keys(hk)) {
-      if (!['replyStandard', 'valeMarkdown', 'valeStyle'].includes(k)) errors.push(`hooks.${k} is not a known key (replyStandard|valeMarkdown|valeStyle) — run /war-room to regenerate the config`)
+      if (!['replyStandard', 'seatMeter', 'valeMarkdown', 'valeStyle'].includes(k)) errors.push(`hooks.${k} is not a known key (replyStandard|seatMeter|valeMarkdown|valeStyle) — run /war-room to regenerate the config`)
     }
   }
 
   // interview.* — the fork-trial bounds (D7, D11), defaulted in DEFAULTS. Consumed fail-open by
   // /war-strategy's plan interview, never by the phase engine — no workflow-template.js mirror.
   // The hooks/memory shape: isObj guard, each of the three bounds a positive integer, the
-  // alwaysAskAdvancedPlanning knob a boolean, unknown keys courtesy errors. An explicit null key is
+  // two knobs each a boolean, unknown keys courtesy errors. An explicit null key is
   // unset (the run.maxParallel `!= null` idiom, never hooks' `!== null`): the interview falls back
   // to DEFAULTS.interview per key.
   const iv = c.interview
   if (!isObj(iv)) { errors.push('interview must be an object') }
   else {
     const INTERVIEW_INT_KEYS = ['trialWallSeconds', 'commandTimeoutSeconds', 'excerptLines']
-    const INTERVIEW_KEYS = [...INTERVIEW_INT_KEYS, 'alwaysAskAdvancedPlanning']
+    const INTERVIEW_BOOL_KEYS = ['alwaysAskAdvancedPlanning', 'postUsageComment']
+    const INTERVIEW_KEYS = [...INTERVIEW_INT_KEYS, ...INTERVIEW_BOOL_KEYS]
     for (const k of INTERVIEW_INT_KEYS) {
       if (iv[k] != null && (!Number.isInteger(iv[k]) || iv[k] < 1)) errors.push(`interview.${k} must be an integer >= 1 when set (got ${JSON.stringify(iv[k])})`)
     }
-    if (iv.alwaysAskAdvancedPlanning != null && typeof iv.alwaysAskAdvancedPlanning !== 'boolean') {
-      errors.push(`interview.alwaysAskAdvancedPlanning must be a boolean when set (got ${JSON.stringify(iv.alwaysAskAdvancedPlanning)})`)
+    for (const k of INTERVIEW_BOOL_KEYS) {
+      if (iv[k] != null && typeof iv[k] !== 'boolean') errors.push(`interview.${k} must be a boolean when set (got ${JSON.stringify(iv[k])})`)
     }
     for (const k of Object.keys(iv)) {
       if (!INTERVIEW_KEYS.includes(k)) errors.push(`interview.${k} is not a known key (${INTERVIEW_KEYS.join('|')}) — run /war-room to regenerate the config`)
