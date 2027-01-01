@@ -67,7 +67,14 @@ defaults to cold storage.** The resolved design tree (D1–D6):
   21,159 tokens ([ADR 0060](0060-enforce-each-rule-at-the-highest-level-that-can-express-it.md)
   holds the table). With prompts managed by least start (D4), budgets may be raised liberally, each
   raise with its cited reason. Dedup and eviction come first, and a raise without a cited reason is
-  refused by `assert-budget-raise-cited.sh`. Byte budgets measure the card body and the template
+  refused by `assert-budget-raise-cited.sh`.
+  **Near a line, compact the whole surface** (operator ruling of 2027-01-01 on PR 2972). When a
+  surface nears its hard line, read all of it for waste. Do not trim only the sentences added last:
+  they are rarely the waste, and the next edit meets the same line. D3 still binds each cut, so find
+  the file that holds the fact before you remove it. The measured example is `CLAUDE.md` in PR 2972.
+  One full pass cut it from 16,282 B to 15,084 B, kept every heading, and made room for a new fact.
+  The audit caught one cut with no surviving copy, the `ls docs/adr/` tip, and the fix restored it.
+  Byte budgets measure the card body and the template
   literals. They do not measure the tool surface or the plan data a prompt carries, and the
   2026-11-09 investigation found the largest per-dispatch costs there: a byte line is a proxy, and
   tokens per dispatch are the target. Crossing the advisory line warns (a log line); crossing the
@@ -109,3 +116,4 @@ task as the move.
 - 2026-11-05 · the glossary moved to `GLOSSARY.md` and took the `CONTEXT.md` budget row unchanged; `CONTEXT.md` took a new 2,048 B hard budget · issue #2636 · retired: docs/adr/0042-prompt-surface-budgets.md @ b31d2203
 - 2026-11-09 · D5's raise rule widened: a net context saving is a valid cited reason to raise a budget; D4's pointer shape extended to dispatched prompts and agent cards (least start) · issues #2782, #2783, #2784 · failed because: the old rule admitted only tier-1 doctrine as a reason, so it blocked a 12 B `tools:` edit that saves about 315,000 tokens per dispatch · retired: docs/adr/0042-prompt-surface-budgets.md @ ca893c4f
 - 2026-12-31 · D4 extended to rare cases: a case rarer than the rule gets one sentence that says who decides it, and a procedure only when it recurs · #2950
+- 2027-01-01 · D5 extended: a surface near its hard line gets a compaction pass over the whole surface, not only over its newest text · PR 2972
