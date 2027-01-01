@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseZeroInArgs } from './zero-in-args.mjs'
+import { assessCard, parseZeroInArgs } from './zero-in-args.mjs'
 import { EXIT, RUN_STATES, STATUS_FILE } from '../../war/assets/steer.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
@@ -143,7 +143,38 @@ test('zero-in-status: a launch writes the brief to a scratch file and copies it 
   assert.doesNotMatch(skill, /Write `<[^>]*>[^`]*` with the Write tool/, 'no step writes a placeholder path with the Write tool')
 })
 
-test('zero-in-status: the launch takes the model, the effort and the mode from the operator', () => {
+test('zero-in-status: the parse line reads a copied brief under a path that holds a space', t => {
+  const c = checkouts(t), { main, run } = folder(c), brief = c.file('brief.txt', 'fix #12 --rounds 2\nOperator request: `fix 12`\n')
+  assert.match(run, / /, 'the fixture path holds a space')
+  ok(sh(c.linked, command('mkdir ', { main })))
+  ok(sh(c.linked, command('cp "', { 'brief file': brief, 'run folder': run })))
+  const p = JSON.parse(ok(sh(c.linked, command('zero-in-args.mjs" --config', { 'args file': `${run}.txt` }))))
+  assert.deepEqual([p.brief, p.rounds, p.errors], ['fix #12 Operator request: `fix 12`', 2, []])
+})
+
+test('zero-in-status: each decision is one question, and an open ask is not counted twice', () => {
+  const waiting = status.split('\n').find(l => l.startsWith('- `waiting`: '))
+  assert.match(waiting, /each finding only the operator can decide is one question/)
+  const loop = skill.split('## 4. Audit and fix')[1].split('## 5. Report')[0]
+  assert.match(loop, /Stop the loop on an `ask` finding, a seat `escalate`, or a finding only the operator can decide/)
+  // The prefix comes from the guard, so a new spelling there turns this red.
+  const prefix = assessCard({ asks: ['a or b?'] }).reasons.find(r => r.endsWith('a or b?')).replace(' a or b?', '')
+  assert.ok(waiting.includes(`Each \`asks\` row, each \`hold\` reason other than an \`${prefix}\` one,`), prefix)
+})
+
+test('zero-in-status: a resumed audit round counts the work of an answer before it can settle', () => {
+  assert.match(status, /After an audit round, count the work that an answer asks for as an open Minor of that round, then go on with step 5 of that round\./)
+  const loop = skill.split('## 4. Audit and fix')[1].split('## 5. Report')[0]
+  assert.match(loop, /^5\. If no Critical, Major or Minor survives,.* closes as `settled`\.$/m, 'step 5 is the settle step, and an open Minor stops it')
+})
+
+test('zero-in-status: a launched run never launches, and the launching session stops after the launch', () => {
+  const launch = status.split('### Launch a background run')[1]
+  assert.match(launch, /^5\. .*The launching session runs no later section of this skill\.$/m)
+  assert.match(launch, /^In the launched run, the brief file is the operator's invocation\. A launched run never launches again\./m)
+})
+
+test('zero-in-status: the launch takes the model,the effort and the mode from the operator', () => {
   assert.match(status, /Take the model, the effort and the permission mode from the operator's request/)
   assert.match(status, /Never pick a permission mode that is wider than the mode of this session/)
 })

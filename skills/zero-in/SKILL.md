@@ -35,7 +35,7 @@ The section `Status file and background runs` says what to write there at each s
 Grammar: `/zero-in <issue or bug description> [--rounds X] [--size Y] [--seats <auto or lens[,lens...]>]`. Flag text from a bug description goes in backticks. A lone `--seats` lens must be a catalog lens. For another lens, write `<lens>,auto`. Write the raw text to a scratch file with the Write tool, unless a launch gave the `<args file>`. Then read the JSON:
 
 ```
-node "${CLAUDE_PLUGIN_ROOT}/skills/zero-in/assets/zero-in-args.mjs" --config .claude/war/config.json < <args file>
+node "${CLAUDE_PLUGIN_ROOT}/skills/zero-in/assets/zero-in-args.mjs" --config .claude/war/config.json < "<args file>"
 ```
 
 It returns `{ brief, issues, rounds, size, named, autoCount, tier, tiers, roundCap, errors }`. If `errors` is not empty, print them and stop. `--rounds` defaults to 3 and stops at `roundCap`. `--size` defaults to 3 and is the most seats any round uses. Each entry in `issues` is a form `gh issue view` reads.
@@ -137,7 +137,7 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/war/assets/steer.mjs" record --run "<run fold
 The top-level `rounds` is the number of audit rounds that counted so far. `close` holds the report of section 5, and only a stop writes it. `questions` is the whole list of open questions, so an open one that you leave out is withdrawn. Never list an answered question again. If an answer settles only a part, ask the rest as a new question. The command prints the id of each question. Print the id with the question.
 
 - `running`: the run works, or an answer started it again.
-- `waiting`: the run closed as `held` and needs an answer. Each `asks` row, each `hold` reason, each `ask` finding and each seat `escalate` is one question.
+- `waiting`: the run closed as `held` and needs an answer. Each `asks` row, each `hold` reason other than an `open ask:` one, each `ask` finding, each seat `escalate` and each finding only the operator can decide is one question.
 - `stopped`: the run closed as `held` with no question, or the parse was refused.
 - `done`: the run closed as `settled` or `capped`.
 
@@ -151,7 +151,7 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/war/assets/steer.mjs" answer --run "<run fold
 
 If the command refuses, do not act on the answer. A recorded answer settles its one question and joins the brief for it. It never approves a permission, a merge or a push. If a question asks for one of these, only words that the operator typed in this session settle it.
 
-When no question is open, go on from the step that stopped. After a `hold`, write the card again and run the guard. After an audit round, go on with step 5 of that round. An answer never resets the round count. Read `rounds` from the status file, and count on from it. Record `running` with that count and an empty `questions` list.
+When no question is open, go on from the step that stopped. After a `hold`, write the card again and run the guard. After an audit round, count the work that an answer asks for as an open Minor of that round, then go on with step 5 of that round. An answer never resets the round count. Read `rounds` from the status file, and count on from it. Record `running` with that count and an empty `questions` list.
 
 ### Launch a background run
 
@@ -172,7 +172,7 @@ cp "<brief file>" "<run folder>.txt"
 claude --bg --model <model> --effort <effort> --permission-mode <mode> -n "<run id>" "/work-audit-refine:zero-in <run folder>.txt"
 ```
 
-5. Tell the operator the session id and the path of the status file. When the run stops, read that file. Show each open question and the close report.
+5. Tell the operator the session id and the path of the status file. When the run stops, read that file. Show each open question and the close report. The launching session runs no later section of this skill.
 6. Send an answer as a message to that session, with the question id and the operator's exact words. If the session takes no message or does not wake, tell the operator to run `claude attach <session id>` and answer there.
 
-In the launched run, the brief file is the operator's invocation. If the brief file quotes no request, close as `held`.
+In the launched run, the brief file is the operator's invocation. A launched run never launches again. If the brief file quotes no request, close as `held`.

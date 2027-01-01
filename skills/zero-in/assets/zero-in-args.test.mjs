@@ -173,7 +173,7 @@ test('a file redirect carries any line to the helper as data', () => {
   try {
     const file = join(dir, 'args.txt')
     writeFileSync(file, 'fix "it\'s" $(touch pwned)\nZERO_IN_ARGS\n`id` --size 2\n')
-    for (const form of [/zero-in-args\.mjs" --config \.claude\/war\/config\.json < <args file>/, /zero-in-args\.mjs" --assess < <card file>/]) assert.match(skill, form)
+    for (const form of [/zero-in-args\.mjs" --config \.claude\/war\/config\.json < "<args file>"/, /zero-in-args\.mjs" --assess < <card file>/]) assert.match(skill, form)
     const out = JSON.parse(execFileSync('bash', ['-c', `node '${helper}' --config /no/such.json < '${file}'`], { cwd: dir, encoding: 'utf8' }))
     assert.equal(out.size, 2)
     assert.match(out.brief, /ZERO_IN_ARGS/)
