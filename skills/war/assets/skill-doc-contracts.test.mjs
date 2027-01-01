@@ -5913,6 +5913,11 @@ test('steering-lead: after a stop the operator decides each End state that was n
     [/changed at the Checkpoint after a stop\. For that row, `oldText` and `newText` are the whole End-state item before and after the change, `planCommit` is the commit that you pushed, and `planFile` is the plan path\./, 'the fields of a row without a note'],
     [/for each applied End-state note,[^|]*until the integration branch holds the new plan/, 'endStateChanges until the branch holds the plan'],
   ])
+  // Each restatement of the row rule names the row of a stop answer, which has no note.
+  const stopRow = /End-state notes?(?: in the copied run folder)? and (?:for|from) each End state that the operator changed after a stop/
+  for (const mark of ['Then take a fresh [Recovery relaunch]', '- **Operator notes**', '- **(a) Args**'])
+    assert.match(lineWith(resumeMd, mark), stopRow, `resume-and-recovery.md, ${mark}`)
+  assert.match(lineWith(schemasMd, 'Optional `endStateChanges`'), /that notes made in an earlier launch and that the operator made after a stop/, 'schemas.md')
   const runbook = resumeMd.slice(resumeMd.indexOf('### Held-partial-phase recovery runbook'))
   const arm = runbook.indexOf('0. **An `operatorStop` row'), step1 = runbook.indexOf('1. **Adjudicate the escalation.**')
   assert.ok(arm > 0 && arm < step1, 'the arm for a stop stands before step 1')
