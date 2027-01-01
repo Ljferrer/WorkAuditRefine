@@ -84,7 +84,9 @@ Set `disposition:'ask'` on a `Minor`/`Nit` finding **only** when the finding is
 and each branch of that ruling implies different work. An ask **must** carry the `ask` field —
 `question` naming the decision needed, `fork` naming the two branches — or it is schema-rejected.
 Asks are **Minor/Nit-only by construction**: a blocking decision gap is `escalate` territory
-(name the missing plan decision in `escalate_reason`), never an ask. An ask is **parked unruled**
+(name the missing plan decision in `escalate_reason`), never an ask. One exception: a hot spot of the
+performance seat asks at each severity, Major included, if its fix adds a cache, new state or a new order
+([flame-graph.md](flame-graph.md)). An ask is **parked unruled**
 in the run artifact (the return's `asks[]` and the handoff's ninth `asks` key) and ruled at the
 Checkpoint strike-list gate — it is **never filed unruled**, never demoted by machinery, and
 never enters `--ace` or the phase-close sweep *while unruled* (a ruled ask with a fully-specified

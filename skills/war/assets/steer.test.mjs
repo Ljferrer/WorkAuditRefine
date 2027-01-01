@@ -9,8 +9,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BARRIER_TOKENS } from './land-decision.mjs'
-import { EXIT, LIMITS, NOTE_KINDS, RECEIPT_ENDINGS, RULINGS, STALE_TIP_PHRASE, STATUS_FILE, dispositionOf, endStateItem, gateAuditRoute, intakeFloor,
-  noFixText, parkFixless, parkedQuestions, pinMismatch, questionId, readRows, signRow, signedText, sweepParks, terminalParks, verifyRow } from './steer.mjs'
+import { EXIT, HOTSPOT_MAJOR_GAIN, HOTSPOT_MINOR_GAIN, LIMITS, NOTE_KINDS, RECEIPT_ENDINGS, RULINGS, STALE_TIP_PHRASE, STATUS_FILE, dispositionOf, endStateItem, gateAuditRoute, hotspotRoute, intakeFloor, isHotspot,
+  noFixText, parkFixless, parkedQuestions, pinMismatch, questionId, readRows, signRow, signedText, sweepParks, terminalParks, unnumbered, verifyRow } from './steer.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const SCRIPT = join(HERE, 'steer.mjs')
@@ -78,11 +78,13 @@ const engineRules = () => {
     slice('const remintKey = ', " + f.noteId : '')\n"), slice('const keyRegistry = ', '\n}\n'),
     slice('const nearHitOf = ', '\n'), slice('const remintNear = ', '\n}\n'), slice('const remintBlock = ', '\n}\n'),
     'const sweepRest = sweepMinors => {\n' + slice('      for (const f of sweepMinors) {\n', '\n      }\n') + '}',
-    slice('const routeTerminalMinors = ', '\n      }\n')].join('\n')
+    slice('const routeTerminalMinors = ', '\n      }\n'),
+    slice('const HOTSPOT_MAJOR_GAIN = ', '\n'), slice('const HOTSPOT_MINOR_GAIN = ', '\n'), slice('const isHotspot = ', '\n'), slice('const hotspotRoute = ', '\n}\n'),
+    slice('const PHASE_WIDE_MARK = ', '\n'), slice('const STOPPED_MARK = ', '\n'), slice('const normRef = ', '\n'), slice('const unnumbered = ', '\n'), slice('const onStoppedRow = ', '\n'), slice('const judgedOf = ', '\n}\n')].join('\n')
   return new Function('BARRIER_TOKENS', `
     let route = null, gateAuditRows = [], phaseDiffFiles = null, parked = [], acedKeys, revertedKeys, filedKeys, queuedKeys
     const log = () => {}, notes = { push: () => { route = 'note' } }, minorsFiled = { push: () => { route = 'follow-up' } }, ph = { id: 1 }, polishTask = { id: 'p1-polish' }, terminalQueue = []
-    let finalPhase = false
+    let finalPhase = false, endStateClaims = [], stoppedRows = new Map()
     // Each stub stamps the registry that the real function stamps.
     const queued = f => { route = 'absorb'; queuedKeys.add(remintKey(f), f) }
     const parkAsk = f => { route = 'ask'; parked.push(f) }, fileFollowUp = f => { route = 'follow-up'; filedKeys.add(remintKey(f), f) }, routeToSweep = queued, demote = (f, to) => { route = 'absorb'; if (to !== 'note') filedKeys.add(remintKey(f), f) }, carryLate = queued, carryPhaseClose = queued
@@ -90,7 +92,9 @@ const engineRules = () => {
     ${src}
     const fresh = () => { parked = []; acedKeys = keyRegistry(); revertedKeys = keyRegistry(); filedKeys = keyRegistry(); queuedKeys = keyRegistry() }
     const once = fn => { route = null; fresh(); fn(); return route }
-    return { noFixText, dispositionOf, intakeFloor, pinMismatch, STALE_TIP_PHRASE,
+    return { noFixText, dispositionOf, intakeFloor, pinMismatch, STALE_TIP_PHRASE, HOTSPOT_MAJOR_GAIN, HOTSPOT_MINOR_GAIN, isHotspot, hotspotRoute, PHASE_WIDE_MARK, STOPPED_MARK,
+      // True when a gate-audit finding stays in the verdict while a stop covers the End state \`claim\`.
+      judged: (claim, f) => { endStateClaims = [claim]; stoppedRows = new Map([[1, {}]]); return judgedOf({ findings: [f] }, 'x').findings.length === 1 },
       parkFixless: f => parkFixless(f, 'x'),
       gate: (f, diff) => once(() => { phaseDiffFiles = diff; gateAuditRows = [f]; routeGateAuditRows() }),
       // The sweep panel's rows, then the terminal seat's rows over the same registries: the rows that park.
@@ -170,6 +174,134 @@ test('steer-watch: a polish seat that repeats a recorded row raises no question'
   const filed = seat({ severity: 'Minor', title: 'the limit has no owner', file: 'a.js', line: 3, rationale: 'because', disposition: 'follow-up', barrier: 'barrier:underspecified' })
   for (const first of ['audit:1.1:correctness', 'gate-audit:1.1:execution-evidence']) assert.deepEqual(texts([['diff-probe:1.1', { diff_files: ['a.js'] }], [first, filed], [two, own]]), [], first + ' filed it first')
   assert.deepEqual(texts([['audit:1.1:correctness', seat()], [two, own]]), ['1.1|wrong at run time'], 'control')
+  // An absorb is recorded when it names a file or is a Minor: a Nit with no file becomes a note.
+  const plain = (severity, over = {}) => seat({ severity, title: 'no file here', rationale: 'r', disposition: 'absorb', suggested_fix: 'f', ...over })
+  const pair = severity => texts([['audit:1.1:correctness', plain(severity)], [two, seat(behavior({ severity, title: 'no file here', task: '1.1' }))]])
+  assert.deepEqual(pair('Minor'), [])
+  assert.deepEqual(pair('Nit'), ['1.1|no file here'])
+  assert.deepEqual(texts([['audit:1.1:correctness', plain('Nit', { file: 'a.js', line: 3 })], [two, own]]), [], 'a Nit that names a file is recorded')
+})
+
+// ---- steer-watch: hot spots (Task 5.1) ----
+const hot = (over = {}, spot = {}) => ({ severity: 'Major', title: 'slow parse', file: 'a.js', line: 3, rationale: 'r', suggested_fix: 'cache it', disposition: 'ask', ask: { question: 'May I cache?', fork: ['yes', 'no'] }, ...over,
+  hotspot: { frame: 'parse (a.js:3)', share: 50, ms: 9, gain: 40, ...spot } })
+const PERF = 'audit:1.1:performance'
+
+test('steer-watch: both copies of the hot spot rule agree on every row shape', () => {
+  const engine = engineRules()
+  assert.deepEqual([HOTSPOT_MAJOR_GAIN, HOTSPOT_MINOR_GAIN], [engine.HOTSPOT_MAJOR_GAIN, engine.HOTSPOT_MINOR_GAIN])
+  const ends = new Set()
+  for (const severity of ['Critical', 'Major', 'Minor', 'Nit']) for (const disposition of [undefined, 'absorb', 'ask', 'follow-up', 'note']) for (const barrier of [undefined, 'barrier:trade-off', 'barrier:underspecified'])
+    for (const suggested_fix of ['cache it', ' ', 'None.']) for (const gain of [0, 9.9, 10, 24.9, 25, 60]) for (const share of [5, 12, 50])
+      for (const known of [undefined, hot({ title: 'first', line: 1 }), hot({ title: 'first', disposition: 'absorb' })]) for (const open of [true, false]) for (const afk of [true, false]) {
+        const f = hot({ severity, disposition, barrier, suggested_fix, findingClass: 'behavior' }, { gain, share }), mine = hotspotRoute(f, known, open, afk)
+        assert.deepEqual(mine, engine.hotspotRoute(f, known, open, afk), JSON.stringify([f, known, open, afk]))
+        ends.add(Object.keys(mine)[0] + (mine.row || mine.ask || {}).severity)
+      }
+  assert.deepEqual([...ends].sort(), ['askMajor', 'askMinor', 'dropundefined', 'rowMajor', 'rowMinor'])
+  for (const h of [undefined, null, 'x', [], {}, { frame: 'f', share: 1, gain: 1 }, { frame: ' ', share: 1, gain: 1 }, { frame: 'f', share: '1', gain: 1 }, { frame: 'f', share: 1, gain: -1 }, { frame: 'f', share: 1, gain: NaN }]) {
+    assert.equal(isHotspot(h), engine.isHotspot(h), JSON.stringify(h))
+  }
+})
+
+test('steer-watch: a hot spot question shows at each severity, and no later round withdraws it', () => {
+  const fix = ['fix:1.1:r1', { status: 'implemented' }], kept = ['1.1|May I cache?']
+  assert.deepEqual(texts([[PERF, seat(hot())]]), kept, 'a Major asks')
+  assert.deepEqual(texts([[PERF, seat(hot({}, { gain: 12 }))]]), kept, 'a Minor asks')
+  assert.deepEqual(texts([[PERF, seat(hot({}, { gain: 9 }))]]), [], 'a small gain is no finding')
+  assert.deepEqual(texts([[PERF, seat(hot({ suggested_fix: '' }))]]), [], 'no fix is no finding')
+  assert.deepEqual(texts([[PERF, seat(hot({ disposition: 'absorb' }))]]), [], 'a rewrite is no question')
+  assert.deepEqual(texts([[PERF, seat(hot())], PIN, fix, [PERF, seat()], PIN]), kept, 'the engine parked it at once')
+  assert.deepEqual(texts([[PERF, seat(hot({ severity: 'Minor' }))], PIN, [PERF + ':rebut', seat()], PIN]), kept)
+  assert.deepEqual(texts([[PERF, seat(hot())], PIN, fix, [PERF, seat(hot({ ask: { question: 'reworded?', fork: [] } }))]]), kept, 'a repeat is the same question')
+  assert.equal(parkedQuestions(journal([PERF, seat(hot({ severity: 'Nit' }))]), 'L')[0].severity, 'Major', 'the severity comes from the gain')
+  assert.deepEqual(parkedQuestions(journal([PERF, seat(hot())]), 'L', false, { afk: true }), [], 'an unattended run has no question')
+  assert.deepEqual(texts([['audit:1.1:correctness', seat(hot())]]), [], 'a Major of another lens is a blocker')
+})
+
+test('steer-watch: a new hot spot question comes only from the first audit round of a task', () => {
+  const fix = ['fix:1.1:r1', { status: 'implemented' }], quiet = [PERF, seat()], row = [PERF, seat(hot())]
+  assert.deepEqual(texts([quiet, PIN, fix, row]), [], 'after a fix')
+  assert.deepEqual(texts([quiet, PIN, ['ace:polish:1.1:a1', { status: 'implemented' }], row]), [], 'after an ace commit')
+  assert.deepEqual(texts([quiet, PIN, ['fix:1.2:r1', { status: 'implemented' }], [PERF + ':rebut', seat(hot())]]), ['1.1|May I cache?'], 'the rebuttal is a part of the first round')
+  assert.deepEqual(texts([['audit:p2-polish:performance', seat(hot({ severity: 'Minor' }))]]), [], 'the sweep takes no new one')
+  const late = [['late-fix:1.1:r1', { status: 'implemented' }], ['audit:p2-latefix-1:performance', seat(hot({ severity: 'Minor' }))]]
+  assert.deepEqual(texts(late), [], 'a late fix takes no new one')
+  assert.deepEqual(texts([row, PIN, ...late]), ['1.1|May I cache?'], 'a late fix reads the hot spots of its origin task')
+  // The first round raised it as a rewrite, so a later round cannot make it a question.
+  assert.deepEqual(texts([[PERF, seat(hot({ disposition: 'absorb' }))], PIN, fix, row]), [])
+  // Two performance seats of one round: the seat that started first names the question.
+  const second = [PERF + ':opus', seat(hot({ ask: { question: 'second?', fork: [] } }))]
+  assert.deepEqual(texts([row, second]), ['1.1|May I cache?'])
+  assert.deepEqual(texts([[PERF], second]), [], 'the earlier seat still runs')
+  assert.deepEqual(texts([[PERF, 'failed'], second]), ['1.1|second?'])
+})
+
+// ---- steer-watch: a stopped End state (Task 5.1) ----
+test('steer-watch: both copies of the stopped End state compare agree', () => {
+  const engine = engineRules(), claims = ['beta holds', '2. beta holds', 'beta  holds · check: `x`', '  3) Beta holds [gate:]']
+  const refs = [undefined, '', 'beta holds', '1. 2. beta holds', '2) beta holds [check:]', 'beta holds ' + engine.PHASE_WIDE_MARK, 'beta holds ' + engine.STOPPED_MARK, 'alpha holds', 'beta holds [other]', 'beta holds · backstop: later']
+  const seen = new Set()
+  for (const claim of claims) for (const plan_ref of refs) {
+    const stays = unnumbered(claim) !== unnumbered(plan_ref)
+    assert.equal(stays, engine.judged(claim, { plan_ref }), JSON.stringify([claim, plan_ref]))
+    seen.add(stays)
+  }
+  assert.equal(seen.size, 2)
+})
+
+test('steer-watch: a gate-audit question on a stopped End state does not show', () => {
+  const key = 'k'.repeat(64), more = { key, endStates: [{ n: 1, text: 'alpha holds · gate: x' }, { n: 2, text: 'beta holds · check: `y`' }] }
+  const signed = (fields, k = key) => signRow({ id: 'n0000000' + fields.kind.length, launch: 'L', kind: 'stop', at: 'now', text: 'stop it', ...fields }, k)
+  const stop = (over = {}, k) => signed({ kind: 'stop', task: '1.3', endStates: [2], ...over }, k)
+  const provision = ['provision:phase-2', { ok: true, absorbCharges: { '1.1': 0, '1.3': 0 } }], read = (...rows) => ['notes-read:p2-1', { added: rows.length, lines: rows.map(r => '+' + JSON.stringify(r)) }]
+  const gate = plan_ref => ['gate-audit:phase-2:end-state', seat(ask('which?', { plan_ref }))]
+  const shown = (steps, m = more) => parkedQuestions(journal(...steps), 'L', false, m).map(q => q.question), SHOWS = ['which?']
+  assert.deepEqual(shown([provision, read(stop()), gate('1. 2. beta holds')]), [], 'the stop covers it, with the list numbers')
+  assert.deepEqual(shown([provision, read(stop()), ['gate-audit:1.1:execution-evidence', seat(ask('which?', { plan_ref: 'beta holds' }))]]), [], 'the seat of a task too')
+  assert.deepEqual(shown([provision, read(stop()), gate('1. alpha holds')]), SHOWS, 'control: another End state')
+  assert.deepEqual(shown([provision, read(stop()), gate(undefined)]), SHOWS, 'no End state named')
+  // Only a stop that the engine applied counts.
+  assert.deepEqual(shown([provision, gate('beta holds')]), SHOWS, 'no stop')
+  assert.deepEqual(shown([provision, ['work:1.3', { status: 'implemented' }], read(stop()), gate('beta holds')]), SHOWS, 'the task had started')
+  assert.deepEqual(shown([provision, read(stop()), ['merge:1.1', { status: 'merged' }], gate('beta holds')]), [])
+  assert.deepEqual(shown([provision, read(stop({ task: '9.9' })), gate('beta holds')]), SHOWS, 'no such task')
+  assert.deepEqual(shown([provision, read(stop({}, 'other')), gate('beta holds')]), SHOWS, 'a wrong signature')
+  assert.deepEqual(shown([provision, read(stop({ launch: 'M' })), gate('beta holds')]), SHOWS, 'another launch')
+  // A note counts at its first read: the engine refused this one, because its task had started.
+  assert.deepEqual(shown([provision, ['work:1.3'], read(stop()), ['notes-read:p2-2', { lines: [JSON.stringify(stop())] }], gate('beta holds')]), SHOWS)
+  // An End-state note changes the text that the seat copies.
+  const change = signed({ kind: 'end-state', ordinal: 2, oldText: 'beta holds ·  check: `y`', newText: 'beta holds well · check: `y`' })
+  assert.deepEqual(shown([provision, read(change, stop()), gate('beta holds well')]), [])
+  assert.deepEqual(shown([provision, read(change, stop()), gate('beta holds')]), SHOWS, 'the old text is no End state now')
+  // Each read carries every row again. A second change that restores the old text stays the last one.
+  const undo = signed({ kind: 'end-state', id: 'n00000099', ordinal: 2, oldText: change.newText, newText: 'beta holds · check: `y`' })
+  assert.deepEqual(shown([provision, read(change, undo, stop()), ['notes-read:p2-2', { lines: [change, undo].map(r => JSON.stringify(r)) }], gate('beta holds')]), [])
+  assert.deepEqual(shown([provision, read(change, undo, stop()), ['notes-read:p2-2', { lines: [JSON.stringify(change)] }], gate('beta holds')]), [], 'a note counts at its first read')
+  assert.deepEqual(shown([provision, read(stop()), gate('beta holds')], { endStates: more.endStates }), SHOWS, 'with no key no note counts')
+  assert.deepEqual(shown([provision, read(stop()), gate('beta holds')], { key }), SHOWS, 'with no plan the question shows')
+})
+
+test('steer-watch: init records the plan and the unattended mode, and the watcher and close use them', t => {
+  const r = repo(t), start = (...more) => run(r.dir, 'init', '--run', r.runDir, '--phase', '2', '--working', 'work', ...more)
+  r.file('plan.md', "## Commander's Intent\n\nEnd state:\n1. alpha holds\n2. beta holds\n")
+  assert.equal(start('--plan-file', 'missing.md').code, EXIT.usage)
+  assert.equal(start('--plan-file', '../plan.md').code, EXIT.usage)
+  const transcript = join(r.dir, 'wf_2'); mkdirSync(transcript)
+  const launch = (...more) => { const s = start('--plan-file', 'plan.md', ...more); assert.equal(s.code, 0, s.err); return JSON.parse(s.out) }
+  const steps = i => [['provision:phase-2', { ok: true, absorbCharges: { '1.3': 0 } }],
+    ['notes-read:p2-1', { lines: [JSON.stringify(signRow({ id: 'n00000001', launch: i.launch, kind: 'stop', at: 'now', text: 's', task: '1.3', endStates: [2] }, i.noteKey))] }],
+    [PERF, seat(hot())], ['gate-audit:phase-2:end-state', seat(ask('stopped?', { plan_ref: '2. beta holds' }), ask('open?', { plan_ref: '1. alpha holds' }))]]
+  const asked = i => JSON.parse(readFileSync(join(r.runDir, STATUS_FILE), 'utf8')).questions.filter(q => q.launch === i.launch && !q.withdrawnAt).map(q => q.question)
+  const attended = launch(), unattended = launch('--afk')
+  for (const [i, want] of [[attended, ['May I cache?', 'open?']], [unattended, ['open?']]]) {
+    writeFileSync(join(transcript, 'journal.jsonl'), lines(journal(...steps(i))))
+    const w = run(r.dir, 'watch', '--run', r.runDir, '--launch', i.launch, '--transcript', transcript, '--start-ms', '300', '--poll-ms', '20')
+    assert.equal(w.code, EXIT.ok, w.err)
+    assert.deepEqual(asked(i), want)
+    run(r.dir, 'close', '--run', r.runDir, '--launch', i.launch)
+    assert.deepEqual(asked(i), want, 'close reads the journal with the same facts')
+  }
 })
 
 test('steer-watch: a roster seat is judged with the diff probe of its task, and without one by the old default', () => {
