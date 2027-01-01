@@ -10,7 +10,7 @@ Its queue holds late defects. A gate-audit-family seat feeds it. The seats are t
 
 One defect gets one late fix. If several seats raise the same file and title, the queue keeps the first row and logs each dropped copy. The dropped copy's seat is corroborated onto the kept row. The late-fix worker prompt carries each copy whose rationale or `suggested_fix` differs. A row with no file never dedups, because a bare title cannot show that two tasks' rows are one defect.
 
-If another hard escalation already holds the phase, the pass does not run. Each queued defect then rides a `late-defect` hold to the Lead, so it is never dropped.
+If another hard escalation already holds the phase, the pass does not run. Each queued defect then rides a `late-defect` hold to the Lead, so it is never dropped. The row of a stop note, and a `dep-failed` row that comes only from stops, are no such hold: the phase still returns `held:escalation`, but the pass runs and a spent defect routes as on a phase that no other hard reason holds (`holdsBesidesStop`).
 
 ## The origin task
 
@@ -40,7 +40,7 @@ A merged late fix moves the integration tip. The engine records its `integration
 
 A late defect with no merged origin task never enters a round: it keeps the `gate-evidence` hold.
 
-The branch stays unmerged and the pre-fix tip lands. No branch is force-moved. The defect then routes:
+The branch stays unmerged and the pre-fix tip lands. No branch is force-moved. The defect then routes, and § When it runs names the rows that are no hold here:
 
 - on a non-final phase that no other hard reason holds, to one row of the top-level `carriedTasks[]` return. The Lead threads that row as the next launch's `args.seededTasks`.
 - on the final phase, or on a phase another hard escalation already holds, to `escalated.push({ task, reason: 'late-defect', fixRounds, detail })`, which holds the land as `held:escalation`.
@@ -55,7 +55,7 @@ A note of the operator can also need a late fix: a change to a task that already
 - **Budget.** The row has `NOTE_FIX_ROUNDS` rounds of its own. It charges nothing to the origin task, and it runs when that task has no round left.
 - **Trailers.** Each commit carries `Late-Fix: <task id>:0`, where 0 means no charge, and `Operator-Note: <note id>`. The merge returns `conflict` when a commit lacks either one.
 - **Own row.** The note id is part of the queue key, so two notes on one file make two rows and two commits.
-- **Endings.** A row that does not merge sets only the receipt of its note. The note is refused when a seat escalates. It expires on every other stop: no merged origin task, a phase that already holds, a spent budget, or a stopped fix. It never holds the phase and never enters `carriedTasks[]`.
+- **Endings.** A row that does not merge sets only the receipt of its note. The note is refused when a seat escalates. It expires on every other stop: no merged origin task, a phase that already holds (by the rule of § When it runs), a spent budget, or a stopped fix. It never holds the phase and never enters `carriedTasks[]`.
 - **Re-audit rows.** The pass for notes runs before the behavior-row sort. So a `behavior` absorb that its re-audit raises goes through that sort, and the pass before the land decision can fix it in this phase.
 - **Evidence.** The gate of the origin task ran before the change. So a merged late fix of a note starts the integrated-tip gate and its seat, and the origin task joins the list that the seat judges.
 

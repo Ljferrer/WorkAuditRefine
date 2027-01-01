@@ -10,7 +10,7 @@ import * as steer from './steer.mjs'
 import {
   assert, src, schemasMd, runPhase, PROVISION_ARGS, defaultImpl, barrierEnv, ES_ARGS, FIX_APPLYING_BUILDS, LATE_TASK, LATE_FIX_ARGS, lateFixImpl,
   isLateFixWorker, seatOf, readFileSync, KNOWN_LAND_DECISIONS, GA_MAJOR,
-  CITED_ADJ, NOTE_KEY, NOTE_LAUNCH, noteRow, rulingNote, noteReads, STEER_ASK, STEER_ARGS, SOLO_STEER, steerImpl, receiptOf, labelsOf, promptBaseSrc, helperGuard,
+  CITED_ADJ, NOTE_KEY, NOTE_LAUNCH, noteRow, rulingNote, noteReads, STEER_ASK, STEER_ARGS, SOLO_STEER, steerImpl, withReply, receiptOf, labelsOf, promptBaseSrc, helperGuard, ES_STEER,
 } from './workflow-template.test-harness.mjs'
 
 // The third wave of the chain t1, t2, t3.
@@ -28,6 +28,7 @@ test('steering-off: with no notes file every label and prompt equals the engine 
     ['two waves', s => runPhase(PROVISION_ARGS(), defaultImpl, {}, s)],
     ['End states', s => runPhase(ES_ARGS(), defaultImpl, {}, s)],
     ['a parked ask and an integrated-tip seat', s => runPhase(STEER_ARGS(off), steerImpl({ asks: [STEER_ASK()] }), {}, s)],
+    ['an intent with End states', s => runPhase(ES_STEER(off), steerImpl(), {}, s)],
     ['a spent late fix', s => runPhase(LATE_FIX_ARGS(), lateFixImpl({ rejects: 99 }), {}, s)],
     ['a late fix in a two-wave phase', s => runPhase(STEER_ARGS(off), lateFixImpl(), {}, s)],
     ['a recovery', s => runPhase(STEER_ARGS({ ...off, recovery: { sanctioned: true } }), barrierEnv({ ok: true, preMerged: ['t1'], lateFixCharges: { t1: 2 } }), {}, s)],
@@ -147,8 +148,6 @@ test('note-key: a notes file path with backslashes names the same launch', async
 })
 
 // ---- steering-ruling ----
-// withReply: `impl`, with the fields of `over` added to each reply whose label matches `re`.
-const withReply = (impl, re, over) => (p, o) => re.test(o.label || '') ? { ...impl(p, o), ...over } : impl(p, o)
 test('steering-ruling: fix on a cosmetic ask lands through the sweep, and the ask keeps its ruling', async () => {
   const { out, calls } = await runPhase(STEER_ARGS(), withReply(steerImpl({ asks: [STEER_ASK()] }), /^polish:/, { ace_diff_files: ['src/a.js'], operator_notes: ['n00000001'] }), noteReads([rulingNote(1, 'fix')]))
   const sweep = calls.find(c => c.opts.label === 'polish:phase-3')
@@ -162,6 +161,15 @@ test('steering-ruling: fix on a cosmetic ask lands through the sweep, and the as
   const none = await runPhase(STEER_ARGS(), steerImpl({ asks: [STEER_ASK()] }))
   assert.ok(!none.calls.some(c => c.opts.label === 'polish:phase-3'))
   assert.ok(!('ruling' in none.out.handoff.asks[0]))
+})
+
+test('steering-ruling: fix puts the fix of the seat before the operator words', async () => {
+  const sweepOf = async suggested_fix => (await runPhase(STEER_ARGS(), steerImpl({ asks: [STEER_ASK({ suggested_fix })] }), noteReads([rulingNote(1, 'fix')])))
+    .calls.find(c => c.opts.label === 'polish:phase-3').prompt
+  assert.ok((await sweepOf('use one name')).includes('use one name — operator: keep the old name'))
+  // Mirror: a text that names no fix is not sent as one.
+  const none = await sweepOf('none')
+  assert.ok(none.includes('operator: keep the old name') && !none.includes('none — operator:'))
 })
 
 test('steering-ruling: fix on a behavior ask is a late fix before the next wave', async () => {
@@ -264,6 +272,23 @@ test('steering-change: a note for a task that has not started joins its text und
   const base = steerImpl()
   const dead = await runPhase(STEER_ARGS(), (p, o) => o.label === 'work:t2' ? { task_id: 't2', status: 'blocked', blocked_reason: 'no' } : base(p, o), noteReads([noteRow(1, { task: 't2' })]))
   assert.deepEqual([receiptOf(dead.out, 1).ending, /t2 did not merge/.test(receiptOf(dead.out, 1).reason)], ['expired', true])
+})
+
+test('steering-change: a named waiting task takes the note although the task that owns the file did not merge', async () => {
+  // t1 and t3 run in the first wave. t1 does not merge, and t2 waits for t3.
+  // The chain case above joins a note into the shared THIRD_TASK, so this case resets its planSlice.
+  const [t1, t2] = STEER_ARGS().tasks, tasks = () => [{ ...t1 }, { ...t2, deps: ['t3'] }, { ...THIRD_TASK, planSlice: 'slice 3', deps: [] }]
+  const base = steerImpl(), impl = (p, o) => o.label === 'work:t1' ? { task_id: 't1', status: 'blocked', blocked_reason: 'no' } : base(p, o)
+  const run = fields => runPhase(STEER_ARGS({ tasks: tasks() }), impl, noteReads([noteRow(1, { file: 'src/a.js', ...fields })]))
+  const { out, calls } = await run({ task: 't2' })
+  const labels = labelsOf(calls)
+  assert.ok(labels.indexOf('notes-read:p3-1') >= 0 && labels.indexOf('notes-read:p3-1') < labels.indexOf('work:t2'), labels.join(' '))
+  assert.ok(calls.find(c => c.opts.label === 'work:t2').prompt.includes('(note n00000001, file src/a.js) also trim the name'))
+  assert.deepEqual([out.landed.includes('t1'), receiptOf(out, 1).ending, receiptOf(out, 1).sha], [false, 'applied', '2'.repeat(40)])
+  // Control: a note that names no waiting task expires on the same file.
+  const unnamed = await run({})
+  assert.deepEqual([receiptOf(unnamed.out, 1).ending, /t1, which did not merge/.test(receiptOf(unnamed.out, 1).reason)], ['expired', true])
+  assert.ok(!unnamed.calls.some(c => c.prompt.includes('also trim the name')), 'no agent reads the text')
 })
 
 test('steering-change: a change to a merged task is a late fix with its own budget and both trailers', async () => {
@@ -540,8 +565,8 @@ test('note-receipt: a roster that approves a tip with the change already in it a
 })
 
 test('note-receipt: every return carries one receipt per note, with endings that steer.mjs knows', async () => {
-  // Kinds of a later task are refused, an unknown task is refused, and the same row at two reads is one note.
-  const rows = [noteRow(1, { kind: 'stop', task: 't2', endStates: [] }), noteRow(2, { kind: 'end-state', ordinal: 1 }), noteRow(3, { task: 't9', file: 'src/a.js' }), noteRow(4, { task: 't2', text: ' ' }), noteRow(5, { kind: 'x' }), noteRow(6, {}), noteRow(7, { task: 't2' }), noteRow(7, { task: 't2' })]
+  // A stop of a started task and an End-state note with no text are refused, an unknown task is refused, and the same row at two reads is one note.
+  const rows = [noteRow(1, { kind: 'stop', task: 't1', endStates: [] }), noteRow(2, { kind: 'end-state', ordinal: 1 }), noteRow(3, { task: 't9', file: 'src/a.js' }), noteRow(4, { task: 't2', text: ' ' }), noteRow(5, { kind: 'x' }), noteRow(6, {}), noteRow(7, { task: 't2' }), noteRow(7, { task: 't2' })]
   const receipts = steer.signRow({ kind: 'receipt', note: 'n00000007', launch: NOTE_LAUNCH, ending: 'applied' }, NOTE_KEY)
   const { out } = await runPhase(STEER_ARGS(), steerImpl(), noteReads([...rows, receipts], [noteRow(8, { task: 't2' })]))
   assert.deepEqual(out.operatorNotes.map(r => [r.id.slice(-1), r.ending]), [['1', 'refused'], ['2', 'refused'], ['3', 'refused'], ['4', 'refused'], ['5', 'refused'], ['6', 'refused'], ['7', 'applied'], ['8', 'applied']])

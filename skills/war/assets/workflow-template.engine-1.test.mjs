@@ -9154,7 +9154,7 @@ test('D3 — both-surfaces directive registry: every correctness-critical direct
     { id: 't1', issue: 101, title: 'Docs task', planSlice: 's', roster: [{ lens: 'correctness' }], requiresTest: false },
   ] }), gateAuditImpl)).calls.find(x => (x.opts.label || '') === 'gate-audit:phase-3:end-state') || {}).prompt
   assert.ok(esSeatP && esCheckP && esOnlyP, 'claims-bearing per-task + endstate-check + end-state-only prompts dispatched (presence guard, Task 3.2 rows)')
-  // The integrated-tip seat convenes only on a dep-crossing phase with an integrated-tip gate run —
+  // The integrated-tip seat needs a gate run at the integrated tip (a same-repo dep edge, or a merged late fix of an operator note) —
   // the p4Base evidence fixture drives it LIVE (the finding-path form row's fourth dispatched surface).
   const itRunCalls = (await runPhase(SWEEP_ARGS({ tasks: [
     { id: 't1', issue: 101, title: 'Task one', planSlice: 'slice 1', roster: [{ lens: 'correctness' }] },

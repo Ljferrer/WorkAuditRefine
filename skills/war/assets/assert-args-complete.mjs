@@ -593,7 +593,8 @@ export function checkIntentSource (intent, planText) {
 // stamp or a foreign docs/plans id is a cross-plan leak: the row is dropped, never restamped.
 // An own-token miss is stamped by the surface's own field: planFile on backstops and
 // adjudications, planSlug on ruledAsks, seededPhaseClose and seededTasks; intent has no row to
-// stamp, so it takes a last line that names the plan.
+// stamp, so it takes a last line that names the plan. An endStateChanges row always names its plan, so
+// only the foreign-stamp arm refuses it here. The engine checks the rest of its shape at the start.
 const SLUG_STAMPED = new Set(['ruledAsks', 'seededPhaseClose', 'seededTasks'])
 export function provenanceRemedies (problems, args) {
   const a = (args && typeof args === 'object' && !Array.isArray(args)) ? args : {}

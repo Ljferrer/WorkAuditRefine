@@ -23,7 +23,8 @@
 // at every merge-task dispatch site; a hard reason under its own name so the escalation record names the tripped floor (D6, ADR 0005).
 // Mirrors no-test/unpackaged/done-unmet; must land in BOTH mirrors + the drift guard.
 // late-defect (late-defects-fixed-in-run D20, PIN-20): the late-fix pass ran out of the origin task's fix rounds
-// (fixRounds >= run.roundLimit) on the FINAL phase — or met a phase another hard reason already holds, where the pass never runs — so the
+// (fixRounds >= run.roundLimit) on the FINAL phase — or met a phase another hard reason already holds (the rows of a stop note
+// are no such hold: holdsBesidesStop in workflow-template.js), where the pass never runs — so the
 // defect holds the land for a Lead ruling; on a non-final phase the same defect carries on carriedTasks instead.
 // Produced only by the late-fix pass, which runs before the land decision; never a land-phase status.
 // defectClass ('plan') is escalation-record METADATA on the escalation record, orthogonal to `reason` — it is NEVER a member of this
