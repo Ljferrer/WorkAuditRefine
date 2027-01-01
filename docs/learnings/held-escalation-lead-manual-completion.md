@@ -41,9 +41,6 @@ When a WAR phase returns `held:escalation` with N−1 tasks already landed to th
 
 **How to apply:** only for an implementation defect where the Major is genuinely small + fully understood. A plan-shaped escalation (`PLAN-DEFECT:`, or a seat's `escalate_reason`) goes to a `/red-team` plan amendment instead. Escalate to the operator only if unresolvable ([[afk-self-adjudicate-escalate-only-if-unresolvable]]).
 
-It also fits a held launch's own seed that the integration tip already fixes (#2950): skip step 1, and show the two proofs in `skills/war/references/late-defects.md` § The base check.
-Before step 3, empty the held return's `carriedPhaseClose`, because this land runs no sweep. `resume-and-recovery.md` ("Escalation-completion land") says where each row goes.
-
 **The round-0 gap is fixed.** Task 10.1 of `2026-09-06-engine-and-audit-verdict-integrity` escalated at round 0 on a 3-Minor/1-Major panel split, and the Lead used this recipe. Details: [[audit-panel-unanimity-beats-majority-and-round0-escalation-is-a-known-pre-phase-11-gap]]. The engine now runs a rebuttal round, then a fix round when all surviving blockers carry a concrete `suggested_fix`, then a full-roster re-audit (PIN-29). So a fix-having Major no longer needs this recipe. It still applies when a fix-less blocker, an unchanged survivor after a fix round, or round-budget exhaustion holds the task.
 
 ## Recurrence: an environment-class escalation needs no fix (2026-11-04-late-defects-fixed-in-run, phase 2, task 2.1)

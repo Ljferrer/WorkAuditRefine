@@ -43,6 +43,14 @@ defaults to cold storage.** The resolved design tree (D1–D6):
   to find a conditional rule when it meets the condition. The pointer shape covers dispatched
   prompts and agent cards as well as docs. The Workflow sandbox reads no files, but the agent it
   spawns does, so a dispatched prompt can carry a pointer.
+  **A rare case gets a stop, not a procedure** (operator ruling of 2026-12-31 on #2950). State the
+  common rule once, in one file, and let the other surfaces point at it. When a review finds a case
+  rarer than the rule, first write one sentence that says who decides it. Write a procedure only
+  when the case recurs, and give it its own trigger and file. If a fix to such a procedure draws new
+  findings in the next round, remove the procedure and keep the stop. The measured example is the
+  seed base check (PR 2969). Its text gained a route for one rare case, and that route borrowed a
+  landing recipe from another file. Audit round 4 found a Major in the route, and every Minor of
+  round 5 was in it too. One stop sentence replaced the route.
 - **D5 — Budget formula and the ratchet-down rule.** Per surface: **hard = post-shrink size × 1.25
   rounded up to the KB; advisory = post-shrink size × 1.10 rounded up to the KB** (red-team
   adjudication superseded the spec's original advisory = 80%-of-hard, whose product pinned the
@@ -100,3 +108,4 @@ task as the move.
 
 - 2026-11-05 · the glossary moved to `GLOSSARY.md` and took the `CONTEXT.md` budget row unchanged; `CONTEXT.md` took a new 2,048 B hard budget · issue #2636 · retired: docs/adr/0042-prompt-surface-budgets.md @ b31d2203
 - 2026-11-09 · D5's raise rule widened: a net context saving is a valid cited reason to raise a budget; D4's pointer shape extended to dispatched prompts and agent cards (least start) · issues #2782, #2783, #2784 · failed because: the old rule admitted only tier-1 doctrine as a reason, so it blocked a 12 B `tools:` edit that saves about 315,000 tokens per dispatch · retired: docs/adr/0042-prompt-surface-budgets.md @ ca893c4f
+- 2026-12-31 · D4 extended to rare cases: a case rarer than the rule gets one sentence that says who decides it, and a procedure only when it recurs · #2950

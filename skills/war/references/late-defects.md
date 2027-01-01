@@ -33,7 +33,7 @@ If you cannot show both, thread the row. A row with no `file` is always threaded
 
 A row you leave out is fixed, not dropped. Write its `title`, its `file` and the commit that proves it into the ledger's phase `handoff` record of the phase that returned it, and into your phase report. If that phase has no `handoff` record, write it into the ledger's phase record. If the row has a filed issue, comment there with the commit. One issue can hold several rows, and some can come from an earlier phase or run. Read the issue body and its comments, and close it only when every row filed to it is fixed. Each of these is a gh-write, so run `gh-preflight.sh` first. If no row is left for a new seed-only phase, do not launch that phase.
 
-Before a relaunch, never check the held launch's own rows, or a record's `seed` and `foldedSeeds` rows. A seed's position can name its branch, and the fix of a merged seed is on the base by design. If an unmerged seed of the held launch is already fixed, it can hold the relaunch again (operator ruling 2026-12-31). After that repeat hold, show both proofs for the seed and for each row folded into it. If you can and nothing else holds the phase, record each one like a row you leave out, and use the escalation-completion land in [resume-and-recovery.md](resume-and-recovery.md) § Checkpoint outcome handling.
+Before a relaunch, never check the held launch's own rows, or a record's `seed` and `foldedSeeds` rows. A seed's position can name its branch, and the fix of a merged seed is on the base by design. If such a row is already fixed and holds the relaunch too, stop and ask the operator, also under `--afk` (operator ruling 2026-12-31).
 
 ## The behavior follow-up floor
 
