@@ -76,7 +76,7 @@
 # READ-ONLY SUBCOMMAND ALLOWLIST
 #   diff, log, show, merge-base, rev-parse, status, ls-files, ls-tree,
 #   cat-file, blame, branch (read forms only — see the per-token loop below),
-#   grep (one policed form only — `-F` or `-E` plus one or more `-e <token>`,
+#   grep (one policed form only — one or more `-e <token>`, with `-F`, `-E` or neither,
 #   see the per-token loop below; plan 2026-10-20-rea-artifact-evidence D21,
 #   ADR 0029 Amendments 2026-10-22 and 2026-11-08: on Claude Code 2.1.304 no
 #   auditor seat had the Grep tool, so this form is the fallback search
@@ -459,10 +459,10 @@ fi
 
 # ---------------------------------------------------------------------------
 # POLICED-FORM grep enforcement (D21, ADR 0029 Amendments 2026-10-22 and
-# 2026-11-08): `grep` is admitted in ONE shape — exactly one selector, `-F`
-# (or `--fixed-strings`) or `-E`, plus one or more `-e <token>` — with
-# optional `-n -i -l -w -c` (bare, or in a short cluster parsed letter by
-# letter), the context counts `-A <n>`, `-B <n>`, `-C <n>` and `-A<n>` (digits
+# 2026-11-08): `grep` is admitted in ONE shape — at most one selector, `-F`
+# (or `--fixed-strings`) or `-E` (with neither, git reads a basic regex),
+# plus one or more `-e <token>` — with optional `-n -i -l -w -c -o -h`
+# (bare, or in a short cluster parsed letter by letter), the context counts `-A <n>`, `-B <n>`, `-C <n>` and `-A<n>` (digits
 # only, each its own token), at most one bare revision, and an optional
 # `-- <pathspec>...` (a glob byte passes only inside a quoted value). Each
 # token may be one quoted value (masked above), so `-e 'two words'` is this
@@ -484,7 +484,7 @@ fi
 # group GF of hooks/validate-auditor-git.test.sh, and the D6 grep test in
 # skills/war/assets/workflow-template.engine-1.test.mjs reads the string: it
 # locates the opening fragment, takes the first "optional " clause as the
-# -n/-i/-l/-w/-c list and requires it set-equal to the n|i|l|w|c cluster arm
+# -n/-i/-l/-w/-c/-o/-h list and requires it set-equal to the cluster arm
 # below (the first lowercase x|y|z) arm in this file). So the selector and
 # context flags ride a later clause without the word "optional" — reshape
 # all three together.
@@ -493,7 +493,7 @@ if [ "$subcmd" = "grep" ]; then
   grep_rest="${rest#grep}"
   grep_rest="${grep_rest# }"
   grep_deny() {
-    deny "git grep admits one form only: -F (or --fixed-strings) or -E, never both, plus one or more -e <token>, optional -n/-i/-l/-w/-c (bare or in a short cluster), context counts -A <n>, -B <n>, -C <n> or -A<n> as their own tokens with digits only, at most one revision, optional -- <pathspec>...; $1 — -O/--open-files-in-pager runs a pager command and stays denied, as do -f/--file (reads patterns from a file), --no-index (searches outside the repo), --recurse-submodules (leaves the repo), -P (a second regex engine) and -G or the long regex selectors; with no Grep tool this form is the search channel"
+    deny "git grep admits one form only: at most one of -F (or --fixed-strings) or -E, never both, plus one or more -e <token>, optional -n/-i/-l/-w/-c/-o/-h (bare or in a short cluster), context counts -A <n>, -B <n>, -C <n> or -A<n> as their own tokens with digits only, at most one revision, optional -- <pathspec>...; $1 — -O/--open-files-in-pager runs a pager command and stays denied, as do -f/--file (reads patterns from a file), --no-index (searches outside the repo), --recurse-submodules (leaves the repo), -P (a second regex engine) and -G or the long regex selectors; with no Grep tool this form is the search channel"
   }
   grep_fixed=0
   grep_ext=0
@@ -536,7 +536,7 @@ if [ "$subcmd" = "grep" ]; then
           cluster="${cluster:1}"
           case "$ch" in
             F)         grep_fixed=1 ;;
-            n|i|l|w|c) ;;
+            n|i|l|w|c|o|h) ;;
             E)         grep_ext=1 ;;
             O)         grep_deny "'$tok' carries -O: -O runs a pager command" ;;
             e)         grep_deny "'$tok' carries -e inside a cluster: -e must be its own token" ;;
@@ -555,7 +555,6 @@ if [ "$subcmd" = "grep" ]; then
   [ "$grep_expect" = 0 ] || grep_deny "-e has no <token>"
   [ -z "$grep_count" ] || grep_deny "$grep_count has no <n>"
   [ "$grep_fixed$grep_ext" != 11 ] || grep_deny "-E and -F together: pick one selector"
-  [ "$grep_fixed$grep_ext" != 00 ] || grep_deny "-F (or --fixed-strings) or -E is missing"
   [ "$grep_patterns" -ge 1 ] || grep_deny "at least one -e <token> is required (found 0)"
 fi
 
@@ -652,9 +651,11 @@ fi
 #   *' --output-directory'*  : subsumed by '--output' prefix match above
 #   *' -o '*        : short form with argument: -o <file>
 #   *' -o'          : -o at end of command (pathological but blocked anyway)
+# grep skips the scan: its loop above denies every --output spelling, and its
+# -o prints only the matched text.
 # ---------------------------------------------------------------------------
 padded=" $rest "
-case "$padded" in
+[ "$subcmd" = "grep" ] || case "$padded" in
   *' --output'*|*' -o '*|*' -o')
     deny "output-to-file flag is not permitted (--output / -o writes a file)" ;;
 esac

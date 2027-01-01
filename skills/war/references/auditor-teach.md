@@ -43,6 +43,9 @@ the grep grammar above is widened. The guard now admits several `-e <token>`, th
 `hooks/validate-auditor-git.sh`; the same D6 test also reads its selector and context-count clauses
 onto both prompt mirrors.
 
+Note (2026-12-31, #2950, #2951): the selector is optional, and `-o` and `-h` join the optional flags.
+With neither `-F` nor `-E`, git reads the pattern as a basic regex, so an alternation needs `-E`.
+
 ## Domain and reserved lenses
 
 Trigger: your lens is a domain lens (minted per run) or a reserved one (`execution-evidence`,
