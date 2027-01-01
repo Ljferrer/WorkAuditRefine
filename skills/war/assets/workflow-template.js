@@ -132,6 +132,8 @@ const WORKER_RESULT = { type: 'object', required: ['task_id', 'status'], propert
   // The consumers that read it as a source are the sweep's and the terminal pass's landed-row check
   // (unlandedBy, D38): ace_diff_files preferred, files_changed a fallback SOURCE when it is absent or empty.
   ace_diff_files: { type: 'array' },
+  // operator_notes: the note ids whose Operator-Note line the commit carries (noteTrailerClause, unlandedBy).
+  operator_notes: { type: 'array' },
   notes: { type: 'string' }, blocked_reason: { type: 'string' } } }
 
 // BARRIER_TOKENS mirrors land-decision.mjs export — the Workflow sandbox can't import. Keep in sync.
@@ -4764,15 +4766,17 @@ const ACE_DIFF_FILES_CLAUSE = pt`\nAlso return \`ace_diff_files\`: the exact out
 // may touch files outside the footprint. An absent or empty report returns false for every row that
 // is not the row of a note.
 // NOTE ROWS are strict: the receipt of a note says applied only when the effect is real. So the row
-// of a note is unlanded unless the report names its file, with or without an overlap. `touched` holds
-// only path strings, so a row with no file is always unlanded. A receipt that reads expired by mistake is corrected by `steer.mjs receipts`, which finds
+// of a note is unlanded unless the report names its file AND `operator_notes` lists its id: another row
+// can change the same file. `touched` holds only path strings, so a row with no file is always
+// unlanded. A receipt that reads expired by mistake is corrected by `steer.mjs receipts`, which finds
 // the Operator-Note trailer. A receipt that reads applied by mistake is final.
 const unlandedBy = (report, rows) => {
+  const noteIds = report && Array.isArray(report.operator_notes) ? report.operator_notes : []
   const touched = aceRelSet(report && Array.isArray(report.ace_diff_files) && report.ace_diff_files.length ? report.ace_diff_files : report && report.files_changed)
   const foot = aceRelSet(rows.map(f => f.file))
   const overlap = [...touched].some(p => foot.has(p))
   const named = f => typeof f.file === 'string' && f.file.length > 0
-  return f => f.noteId ? !touched.has(aceRelPath(f.file)) : overlap && named(f) && !touched.has(aceRelPath(f.file))
+  return f => f.noteId ? !(touched.has(aceRelPath(f.file)) && noteIds.includes(f.noteId)) : overlap && named(f) && !touched.has(aceRelPath(f.file))
 }
 
 // ---- OPERATOR NOTES (plan 2026-12-30-steer-a-running-phase, PIN-3/PIN-5/PIN-6) ----
@@ -4980,7 +4984,7 @@ const takeNotes = async () => {
 }
 // The trailer line of each note row that the sweep or the terminal pass can fix. No note row ⇒ ''.
 const noteTrailerClause = rows => rows.some(f => f.noteId)
-  ? 'OPERATOR NOTES: for each row below that this commit fixes, add its line to the one final trailer block of the message. Add no line for a row that the commit does not fix.\n'
+  ? 'OPERATOR NOTES: for each row below that this commit fixes, add its line to the one final trailer block of the message. Add no line for a row that the commit does not fix. Return `operator_notes`: the list of the note ids whose line is in the commit.\n'
     + rows.filter(f => f.noteId).map(f => '- ' + 'Operator-Note: ' + f.noteId + ' for "' + (f.title ?? '') + '"\n').join('')
   : ''
 
@@ -8437,13 +8441,13 @@ if (phaseCloseQueue.length > 0 && landDecision === 'landed') {
       // intersects with `some`). An absent/empty report keeps the ruling. unlandedBy is the one rule
       // (the sweepTouched rule), shared with the terminal merged arm (D38).
       // The residual does not cover the row of a note: unlandedBy reads it as missed unless the report
-      // names its file. With a file it joins the terminal queue. With no file no report can name it,
+      // names its file and its note id. With a file it joins the terminal queue. With no file no report can name it,
       // so its note expires here.
       const sweepMissed = unlandedBy(sweep, phaseCloseQueue)
       for (const f of phaseCloseQueue.splice(0)) {
         if (f.noteId && !f.file) { noteEnds(f.noteId, 'expired', 'the row names no file, so no report of the sweep commit at ' + polishSha + ' can show its change'); continue }
         if (sweepMissed(f)) {
-          log('terminal pass: queued absorb "' + (f.title ?? '') + '" (task ' + (f.task ?? '?') + ') — the sweep commit at ' + polishSha + ' never touched ' + aceRelPath(f.file) + '; not recorded aced, it joins the terminal queue.')
+          log('terminal pass: queued absorb "' + (f.title ?? '') + '" (task ' + (f.task ?? '?') + ') — the sweep commit at ' + polishSha + (f.noteId ? ' is not reported to fix note ' + f.noteId + ' in ' : ' never touched ') + aceRelPath(f.file) + '; not recorded aced, it joins the terminal queue.')
           terminalQueue.push(f)
           continue
         }
@@ -8648,11 +8652,11 @@ if (phaseCloseQueue.length > 0 && landDecision === 'landed') {
               // D38 (#2691): the sweep's landed-row rule (unlandedBy). A row whose file the terminal commit
               // never touched, when its report overlaps the footprint, is not recorded aced: it carries on a
               // non-final phase and demotes demote:terminal-pass on the final one. No report ⇒ every row aced,
-              // except the row of a note: its note expires unless the report names its file.
+              // except the row of a note: its note expires unless the report names its file and its note id.
               const terminalMissed = unlandedBy(tw, terminalRows)
               for (const f of terminalRows) {
                 if (terminalMissed(f)) {
-                  const why = f.noteId ? 'no report of the terminal commit shows a change to ' + aceRelPath(f.file) : 'the terminal commit never touched ' + aceRelPath(f.file)
+                  const why = f.noteId ? 'no report of the terminal commit shows a change to ' + aceRelPath(f.file) + ' for this note' : 'the terminal commit never touched ' + aceRelPath(f.file)
                   log('terminal pass: "' + (f.title ?? '') + '" (task ' + (f.task ?? '?') + ') — ' + why + ' at ' + terminalSha + '; not recorded aced, it ' + (finalPhase ? 'demotes' : 'carries') + '.')
                   if (!finalPhase) carryPhaseClose(f, 'carried from phase ' + ph.id + ' terminal pass (' + why + ' at ' + terminalSha + ')')
                   else demote(f, 'follow-up', 'demote:terminal-pass — ' + why + ' (at ' + terminalSha + ') on the final phase; no later round')
