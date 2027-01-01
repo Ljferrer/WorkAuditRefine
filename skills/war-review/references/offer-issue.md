@@ -4,8 +4,8 @@ Only when the verdict is **friction found**:
 
 1. **Draft one issue** — title + body carrying the friction rows with their evidence, the `runId`,
    and the **plugin version** (`version` from `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`).
-   Root-cause claims stay hypothesis-labeled per § 4. The issue is public, so these rules limit the
-   evidence and the `runId`:
+   Root-cause claims stay hypothesis-labeled per § 4. The issue is public, so these rules limit all
+   that the title and the body take from the run:
    - The title and the body leave out the plan path, the plan, project, branch and file names of the
      user's project, and quoted text from it. Replace each one with a neutral word, for example
      "the plan" or "task 6.1".
