@@ -4883,15 +4883,23 @@ const intentItemsOf = text => {
 // that claims intent conditions 44 and 45 holds them as rows 1 and 2. Each numbered intent item
 // is compared through normRef: an exact match wins, else an item that starts with the row text. null
 // when no item matches or when the matches name more than one ordinal. A note can change the text of an
-// item and never its number, so this list stays right for the whole phase.
-const intentOrdinalByRow = endStateRows.map(r => {
-  const k = normRef(r.condition)
+// item and never its number, so this list and noteOrdinalByRow stay right for the whole phase.
+const intentOrdinalOf = text => {
+  const k = normRef(text)
   if (!k) return null
   const ordsOf = hit => [...new Set(intentItemsOf(intent).filter(it => hit(normRef(it.text))).map(it => it.ord))]
   const exact = ordsOf(t => t === k)
   const ords = exact.length ? exact : ordsOf(t => t.startsWith(k))
   return ords.length === 1 ? ords[0] : null
-})
+}
+const intentOrdinalByRow = endStateRows.map(r => intentOrdinalOf(r.condition))
+// noteOrdinalByRow: the list that applyStop and applyEndState read. A staged row can start with its
+// list number (`5. A stop note …`). intentItemsOf drops that number from each intent item, so such a
+// row has null in intentOrdinalByRow. Here the row is compared without its number, and the text alone
+// decides the ordinal. intentOrdinalByRow keeps the staged text, because its phase-wide marks reach the
+// prompts of a run with no note.
+const ROW_NUMBER = /^\s*\d+[.)]\s+/
+const noteOrdinalByRow = endStateRows.map(r => intentOrdinalOf(String(r.condition).replace(ROW_NUMBER, '')))
 // onStoppedRow: the finding names an End state that a stop covers. queueLateFix skips it. judgedOf is a
 // gate-audit verdict without such findings: the floor pass and the gate-evidence hold read it. The log
 // entry of the seat keeps every finding.
@@ -5103,8 +5111,8 @@ const applyStop = n => {
   if (!t) return refuse('this phase has no task ' + n.task)
   if (done.has(t.id)) return refuse('task ' + t.id + ' already started or ended, so a stop cannot change it')
   if (!Array.isArray(n.endStates) || !n.endStates.every(x => Number.isInteger(x) && x > 0)) return refuse('the stop does not name its End states by number')
-  const claimed = n.endStates.filter(x => intentOrdinalByRow.includes(String(x))), other = n.endStates.filter(x => !claimed.includes(x))
-  for (const x of claimed) stoppedRows.set(intentOrdinalByRow.indexOf(String(x)) + 1, { task: t.id, note: n.id })
+  const claimed = n.endStates.filter(x => noteOrdinalByRow.includes(String(x))), other = n.endStates.filter(x => !claimed.includes(x))
+  for (const x of claimed) stoppedRows.set(noteOrdinalByRow.indexOf(String(x)) + 1, { task: t.id, note: n.id })
   stoppedTasks.set(t.id, claimed)
   escalated.push({ task: t.id, reason: 'escalate', operatorStop: n.id })
   auditLog.push({ task: t.id, verdict: 'escalate', operatorStop: n.id, findings: [] })
@@ -5122,7 +5130,7 @@ const applyEndState = n => {
   if (['oldText', 'newText', 'planCommit', 'planFile'].some(k => blankText(n[k]))) return refuse('the note lacks the old text, the new text or the plan')
   const base = p => String(p ?? '').replace(/^.*[\\\/]/, '')
   if (base(n.planFile) !== base(plan && plan.file)) return refuse(n.planFile + ' is not the plan of this phase')
-  const ord = String(n.ordinal), i = intentOrdinalByRow.indexOf(ord)
+  const ord = String(n.ordinal), i = noteOrdinalByRow.indexOf(ord)
   if (i < 0) return refuse('this phase does not claim End state ' + ord)
   const items = intentItemsOf(liveIntent).filter(it => it.ord === ord && flatText(it.text) === flatText(n.oldText))
   if (items.length !== 1) return refuse('End state ' + ord + ' of this phase does not have the old text of the note')
@@ -5133,8 +5141,10 @@ const applyEndState = n => {
   const lines = liveIntent.split('\n'), [{ from, to }] = items
   lines.splice(from, to - from + 1, /^\s*\d+[.)]\s+/.exec(lines[from])[0] + oneLine(n.newText))
   liveIntent = lines.join('\n')
-  // A row that holds the whole item, with its tag and check, keeps that form.
-  const condition = flatText(row.condition) === flatText(n.oldText) ? oneLine(n.newText) : next.condition
+  // A row that holds the whole item, with its tag and check, keeps that form. A row that starts with
+  // its list number keeps that number.
+  const number = (ROW_NUMBER.exec(row.condition) || [''])[0]
+  const condition = number + (flatText(row.condition.slice(number.length)) === flatText(n.oldText) ? oneLine(n.newText) : next.condition)
   const before = row.check || old.check
   Object.assign(row, { condition, tag: next.tag, check: next.check })
   endStateClaims[i] = condition
@@ -7465,13 +7475,13 @@ if (endStateCheckRows.length > 0 && !vacuousPhase) {
 // phaseWideNs (D30, #2695): a condition no merged task's claimedEndStateIds names, and not check:-tagged,
 // is phase-wide — the per-task prompt marks it (endStateBlockOf(true)) and the phase seat judges it.
 // A row that stoppedRows names is never phase-wide: no seat judges it. PHASE_WIDE_MARK, normRef and
-// intentOrdinalByRow sit above the wave loop, because a note reads them there.
+// intentOrdinalByRow sit above the wave loop, beside noteOrdinalByRow, which a note reads there.
 const claimedByMerged = new Set(mergedTasksForGateAudit.flatMap(m => Array.isArray(m.claimedEndStateIds) ? m.claimedEndStateIds : []).map(x => String(x).trim()))
 // A row with no resolved ordinal is never marked phase-wide: the per-task seats judge it (logged).
 const phaseWideNs = new Set(mergedTasksForGateAudit.length
   ? endStateRows.map((r, i) => i + 1).filter(n => endStateRows[n - 1].tag !== 'check:' && !stoppedRows.has(n) && intentOrdinalByRow[n - 1] !== null && !claimedByMerged.has(intentOrdinalByRow[n - 1])) : [])
 const unresolvedNs = mergedTasksForGateAudit.length
-  ? endStateRows.map((r, i) => i + 1).filter(n => endStateRows[n - 1].tag !== 'check:' && intentOrdinalByRow[n - 1] === null) : []
+  ? endStateRows.map((r, i) => i + 1).filter(n => endStateRows[n - 1].tag !== 'check:' && !stoppedRows.has(n) && intentOrdinalByRow[n - 1] === null) : []
 if (unresolvedNs.length) log('gate-audit: phase End-state row(s) [' + unresolvedNs.join(', ') + '] match no single numbered End-state item in the threaded intent — not marked phase-wide; the per-task seats judge them (D30).')
 const endStateBlockOf = perTask => endStateClaims.length
   ? pt`\nEND-STATE CHECK (phase-scoped): this phase claims the Commander's-Intent End-state condition(s) below. Three cases, mirroring the provably-unrun/SOFT split: `

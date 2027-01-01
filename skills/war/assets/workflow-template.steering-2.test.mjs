@@ -154,6 +154,34 @@ test('steering-stop: a stop also ends a task that waits for the third wave, and 
   assert.deepEqual([receiptOf(out, 1).ending, receiptOf(out, 2).ending], ['expired', 'applied'])
 })
 
+// The rows of ES_STEER, staged with their list number in the `2. ` form and in the `3) ` form.
+const NUMBERED_ROWS = [{ condition: '2. beta holds', tag: 'check:', check: 'test -f beta' }, { condition: '3) gamma holds across two lines', tag: 'gate:', check: null }, { condition: 'delta holds', tag: 'HARD at audit_sha', check: null }]
+const numbered = (rows = NUMBERED_ROWS) => ES_STEER({ phase: { ...ES_STEER().phase, endState: rows } })
+const UNRESOLVED = /match no single numbered End-state item/
+
+test('steering-stop: a stop binds a phase row that starts with its list number', async () => {
+  const stop = noteReads([stopNote(1, 't2', [2, 3])])
+  const { out, calls, logs } = await runPhase(numbered(), steerImpl(), stop)
+  assert.ok(!calls.some(isEndstateCheck), 'the check of the stopped work does not run')
+  assert.match(receiptOf(out, 1).reason, /not judged in this phase: End state 2, 3$/)
+  const note = 'not judged: the operator stopped task t2 (note n00000001)'
+  assert.deepEqual(rowOf(out, '2. beta holds'), { condition: '2. beta holds', status: 'unverified', note, attestedAt: null })
+  assert.deepEqual(rowOf(out, '3) gamma holds across two lines'), { condition: '3) gamma holds across two lines', status: 'unverified', note, attestedAt: null })
+  const gate = promptOf(calls, 'gate-audit:t1:execution-evidence')
+  assert.ok(gate.includes('  1. 2. beta holds [check:] [not judged: the operator stopped its task]\n') && gate.includes('  2. 3) gamma holds across two lines [gate:] [not judged: the operator stopped its task]\n'))
+  assert.ok(!logs.some(l => UNRESOLVED.test(l)), 'no log line says that a seat judges a stopped row')
+  // The rows of the same stop on the phase with no list number: each status and note is the same.
+  const bare = await runPhase(ES_STEER(), steerImpl(), stop)
+  const judged = o => o.handoff.endState.map(({ condition, ...rest }) => rest)
+  assert.deepEqual(judged(out), judged(bare.out))
+  assert.equal(receiptOf(out, 1).reason, receiptOf(bare.out, 1).reason)
+  // Control: with no note the check runs, and the numbered row keeps its prompt line with no phase-wide mark.
+  const plain = await runPhase(numbered(), steerImpl())
+  assert.ok(plain.calls.some(isEndstateCheck))
+  assert.ok(promptOf(plain.calls, 'gate-audit:t1:execution-evidence').includes('  2. 3) gamma holds across two lines [gate:]\n'))
+  assert.ok(plain.logs.some(l => UNRESOLVED.test(l) && l.includes('row(s) [2]')))
+})
+
 // ---- steering-endstate ----
 const NEW_BETA = 'beta holds for two files · check: `test -f beta2 && echo "$\'"`'
 test('steering-endstate: each later prompt, the check and the handoff use the new text', async () => {
@@ -254,6 +282,23 @@ test('steering-endstate: a check that holds two spaces in a row keeps its bytes'
   }
   const { out } = await runPhase(ES_STEER(), steerImpl(), noteReads([endStateNote(1, 2, text)], [endStateNote(2, 2, NEW_BETA, { oldText: text })]))
   assert.ok(receiptOf(out, 2).reason.includes('Old text: ' + text + ' New text: '))
+})
+
+test('steering-endstate: a change binds a phase row that starts with its list number, and the row keeps the number', async () => {
+  const whole = ['2) ' + esItem(2), 'delta holds']
+  for (const [rows, condition] of [[NUMBERED_ROWS, '2. beta holds for two files'], [whole, '2) ' + NEW_BETA]]) {
+    const { out, calls } = await runPhase(numbered(rows), gateSeat(steerImpl(), [], [[condition, 'met']]), noteReads([endStateNote(1, 2, NEW_BETA)]))
+    assert.equal(receiptOf(out, 1).ending, 'applied', receiptOf(out, 1).reason)
+    assert.deepEqual([out.handoff.endState[0].condition, out.handoff.endState[0].status], [condition, 'met'])
+    assert.ok(calls.find(isEndstateCheck).prompt.includes('\ntest -f beta2 && echo "$\'"\n'))
+    assert.ok(promptOf(calls, 'work:t2').includes('End state 2 changed. The operator gave it a new text: ' + NEW_BETA))
+    assert.ok(promptOf(calls, 'gate-audit:t1:execution-evidence').includes('  1. ' + condition))
+  }
+  // The text decides the ordinal, so the refusals stay.
+  for (const [note, why] of [[endStateNote(1, 1, 'alpha holds twice · check: `true`'), /does not claim End state 1/], [endStateNote(1, 2, 'beta holds for two files · gate: the suite'), /drops the check/]]) {
+    const { out } = await runPhase(numbered(), steerImpl(), noteReads([note]))
+    assert.deepEqual([receiptOf(out, 1).ending, why.test(receiptOf(out, 1).reason), out.handoff.endState[0].condition], ['refused', true, '2. beta holds'])
+  }
 })
 
 test('steering-endstate: a relaunch takes its change lines from args.endStateChanges alone', async () => {
