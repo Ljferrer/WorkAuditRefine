@@ -40,3 +40,5 @@ metadata:
 In a provisioned run, the ace gate's `PROVISION_CLEAN_LINE` restore (via `PROVISION_RERUN_CLAUSE`) can discard tracked leftovers before pin-transfer, so an empty stash list proves nothing.
 
 Related: [[audit-tree-fingerprint-hook-landed-with-known-fail-open-residuals]], [[in-diff-absorb-autofixable-finding-can-ship-unfixed-despite-a-real-fix-round]], [[terminal-phase-close-polish-absorb-finding-has-no-further-round-to-land-it]], [[a-new-provision-run-in-a-shared-worktree-must-carry-the-restore-tracked-files-rule]].
+
+> archived 2027-01-01: resolved — moved to archive
