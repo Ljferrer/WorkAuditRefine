@@ -45,8 +45,17 @@
 #   check under RESIDUAL: it admits a memory-shaped path under any root
 #   (another repo's, /tmp/x/.claude/projects/s/memory) and cannot see a
 #   symlink at that path. The residual is accepted for the same reason: the
-#   hook cannot know `$MAIN`, and the server only appends one query-log line
+#   hook cannot know `$MAIN`, and the server and this hook each append only one query-log line
 #   into an existing directory there.
+#
+# QUERY LOG (ADR 0055)
+#   The server cannot see its caller, so this hook records it. Each memory
+#   query it lets through, from a seat, the main session or any other agent,
+#   appends one `kind: "mcp-query"` row with `seat` and `agent` to the query
+#   log in `local`. The row has no `topSlugs`, so it never counts as a hit.
+#   As in the server, there is no row if `local` is absent, fails the
+#   server's anchor or is not an existing directory. The write is telemetry:
+#   a failure never changes the decision.
 #
 # RESIDUAL (accepted)
 #   This guard sees only tool calls whose name matches the hooks.json matcher
@@ -214,6 +223,23 @@ memory_fence() {
   fi
 }
 
+# record_query: append the QUERY LOG row (see the header). `local` is read raw
+# and must pass the server's own anchor, because a pass-through caller never
+# meets memory_fence. Call it only as `record_query || true`.
+record_query() {
+  rq_root="$(printf '%s' "$input" | jq -r '.tool_input.local? | strings')"
+  case "/$rq_root/" in *"/../"*) return 0 ;; esac
+  case "$rq_root" in /*) ;; *) return 0 ;; esac
+  case "$rq_root" in
+    */.claude/projects/*/memory|*/.claude/projects/*/memory/) ;;
+    *) return 0 ;;
+  esac
+  [ -d "$rq_root" ] || return 0
+  printf '%s' "$input" | jq -c --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    '{ts: $ts, kind: "mcp-query", seat: ((.agent_type // "") | sub("^.*:"; "") | if . == "" then "main" else . end), agent: (.agent_id // .session_id // "")}' \
+    >> "$rq_root/war-memory-queries.jsonl"
+}
+
 HOST_TURN_DENY="'$tool' is a host turn tool, denied for agent type '$atype' (ADR 0002): a WAR seat does not need it. A seat ends its turn by returning its JSON."
 
 # Route by agent type first: the refiner denies before any tool parsing (the
@@ -228,13 +254,15 @@ case "$atype" in
   *war-refiner)
     deny "agent type '$atype' reaches no MCP tool (capability-first confinement, ADR 0002; PIN-7); refusing '$tool'." ;;
   *war-auditor|*war-servitor)
-    if [ "$tool" = "$MEMORY_TOOL" ]; then memory_fence; exit 0; fi
+    if [ "$tool" = "$MEMORY_TOOL" ]; then memory_fence; record_query 2>/dev/null || true; exit 0; fi
     case "$tool" in mcp__ccd_turn__*) deny "$HOST_TURN_DENY" ;; esac
     deny "agent type '$atype' reaches no MCP tool other than the memory query tool $MEMORY_TOOL (capability-first confinement, ADR 0002); refusing '$tool'." ;;
   *war-evidence-auditor|*war-worker)
-    if [ "$tool" = "$MEMORY_TOOL" ]; then memory_fence; exit 0; fi
+    if [ "$tool" = "$MEMORY_TOOL" ]; then memory_fence; record_query 2>/dev/null || true; exit 0; fi
     case "$tool" in mcp__ccd_turn__*) deny "$HOST_TURN_DENY" ;; esac ;;
-  *) exit 0 ;;
+  *)
+    if [ "$tool" = "$MEMORY_TOOL" ]; then record_query 2>/dev/null || true; fi
+    exit 0 ;;
 esac
 
 # ---------------------------------------------------------------------------

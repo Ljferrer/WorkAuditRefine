@@ -100,6 +100,8 @@ is not a question. Classify every fork that passes: a **fact** (observable by ru
 something) → a fork trial, zero questions; a consequential **interface** (an exported
 contract, an artifact grammar, a floored mechanism) → a pair beat, one question; a
 **preference** → ask it as an ordinary Stage 2 question.
+When a fork opens, here or in Stage 2, call the `memory_query` tool with the choice's words before
+you settle or ask it. The Stage 0 prefetch ran before the fork had words.
 When a Stage 1b fork is an observable fact or a consequential interface, read [references/fork-trials.md](fork-trials.md):
 the sandbox form, the escape guard, the pre-registration rule and the `TRIAL-<n>` row grammar live there, never here.
 Intent material (Purpose / Method / End states) is **never**

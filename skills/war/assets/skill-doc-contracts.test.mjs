@@ -5044,6 +5044,47 @@ test('late-defect: doctrine thread — SKILL.md threads carriedTasks as args.see
   assert.match(ld, /Never edit a carried row\./, 'late-defects.md forbids editing a carried row')
 })
 
+test('late-defect: doctrine base check — the Lead reads each new seed at the launch base before it threads one, leaves out only a seed that it can prove needs no fix, and never checks a row whose position names its branch (#2950)', () => {
+  const sec = lateDefectsRead().match(/^## The base check\n[\s\S]*?(?=\n## )/m)
+  assert.ok(sec, 'late-defects.md must carry `## The base check`')
+  const body = norm(sec[0])
+  for (const [re, what] of [
+    [/Before you thread a row that is new to this launch, check it against the launch base\./, 'the check before the launch'],
+    [/A new row is a `carriedTasks` row, a follow-up you ruled fix-now, or a row you built for a `late-defect` hold you ruled fix-now, unless it is the held launch's own seed\./, 'the rows it covers'],
+    [/`<base>` is the published working branch tip at the next phase's launch, and the integration branch tip at the relaunch of a held phase\. Run `git fetch origin` first\. Read the row's `file` with `git show <base>:<file>`, and find the construct that the row names\./, 'the base and the read'],
+    [/Leave the row out only when you can show both: - The text at `<base>` does not have the defect that the row's `title` and `rationale` describe\. - You can name the commit that fixed it, from `git log <base> -- <file>`\./, 'both proofs'],
+    [/If you cannot show both, thread the row\. A `merged\[\]` entry on a `carriedTasks` row is a second defect in the same file, so show both for each entry too\. If the row's own defect is fixed and an entry's is not, stop and ask the operator, also under `--afk`,/, 'the launch-on-doubt rule, for each folded defect too, and its stop'],
+    [/A row with no `file` is always threaded\./, 'the fileless arm'],
+    [/A row can also come from a polish, terminal or late-fix commit that never merged\. If the run transcripts show that commit and `git merge-base --is-ancestor <commit> <base>` exits 1, it replaces the second proof\./, 'the never-merged arm'],
+    [/If the file or the construct is not at `<base>`, thread the row, unless the fixing commit removed the defect and did not move it, or the construct came only from the commit that never merged\./, 'the moved-construct arm'],
+    [/The same check applies under `--afk`\./, 'the --afk arm'],
+    [/A row you leave out is fixed, not dropped\. Write its `title`, its `file` and the commit that proves it into the ledger's phase `handoff` record of the phase that returned it, and into your phase report\. If that phase has no `handoff` record, write it into the ledger's phase record\./, 'the record'],
+    [/If the row has a filed issue, comment there with the commit\. One issue can hold several rows, and some can come from an earlier phase or run\. Read the issue body and its comments, and close it only when every row filed to it is fixed\. Each of these is a gh-write, so run `gh-preflight\.sh` first\./, 'the issue rule'],
+    [/Before a relaunch, never check the held launch's own rows, or a record's `seed` and `foldedSeeds` rows\./, 'the rows it never covers'],
+    [/If such a row is already fixed and holds the relaunch too, stop and ask the operator, also under `--afk` \(operator ruling 2026-12-31\)\./, 'the stop for a held own seed'],
+    [/If no row is left for a new seed-only phase, do not launch that phase\./, 'the empty seed-only phase'],
+  ]) assert.match(body, re, `late-defects.md § The base check must carry ${what}`)
+  const ld = norm(lateDefectsRead())
+  assert.match(ld, /The one exception to the verbatim thread is a new row that \[the base check\]\(#the-base-check\) leaves out\./, 'the carry thread names its one exception')
+  assert.match(ld, /close the issue when the seeded task merges and every other row filed to that issue is fixed, per the issue rule in § The base check\./, 'the fix-now ruling keeps a shared issue open')
+  assert.match(ld, /belongs to another finding\. Run \[the base check\]\(#the-base-check\) on the finished copy before you thread it\./, 'the fix-now ruling runs the base check')
+  assert.match(ld, /`severity`, `title`, `rationale`, `file`, `suggested_fix`, `task`, `findingClass: 'behavior'` and `planSlug`\. Run \[the base check\]\(#the-base-check\) on each row, except the held launch's own seed\. If it leaves out every row, relaunch anyway: the relaunch drains the held return's `carriedPhaseClose`, and no such row holds the phase again\./, 'the late-defect hold runs the base check, and still relaunches when no row is left')
+  assert.match(ld, /Under `--afk` you rule it yourself, except where \[the base check\]\(#the-base-check\) says to stop and ask the operator: fix-now when/, 'the --afk ruling yields to the stop')
+  assert.match(ld, /launched in the next phase from `args\.seededTasks`, unless the base check leaves it out\./, 'the glossary names the exception')
+  const adr = norm(readFileSync(join(HERE, '..', '..', '..', 'docs', 'adr', '0058-late-defects-are-fixed-in-the-run.md'), 'utf8'))
+  assert.match(adr, /as the next launch's `args\.seededTasks`, unless the base check shows that the launch base does not have the defect\./, 'ADR 0058 names the exception')
+  const launch = norm(skillMd.split('\n').find(l => l.includes('verbatim as `args.seededTasks`')) || '')
+  assert.match(launch, /plus each behavior follow-up you ruled fix-now \(`\[\]` when none\), less each new row already fixed at the launch base \(#2950\)/, 'the SKILL.md launch line names the exception to the verbatim thread')
+  const carry = norm((resumeMd.match(/^- \*\*Task carry \(late-defects D9\/PIN-9\)\*\*[^\n]*/m) || [''])[0])
+  assert.match(carry, /Before you thread a new row, check it against the launch base, per \[late-defects\.md\]\(late-defects\.md\) § The base check\./, 'the Task carry bullet points at the base check')
+  const row = norm((schemasMd.match(/^Optional `seededTasks` [^\n]*/m) || [''])[0])
+  assert.match(row, /less each new row the base check leaves out \(\[late-defects\.md\]\(late-defects\.md\) § The base check\)/, 'the schemas.md seededTasks row names the exception')
+  const ret = norm((schemasMd.match(/^ {2}carriedTasks: \[[^\n]*/m) || [''])[0])
+  assert.match(ret, /threads it as the next launch's `args\.seededTasks`, less each new row the base check leaves out \(late-defects\.md § The base check\)/, 'the schemas.md carriedTasks return row names the exception')
+  const pass = norm(readFileSync(join(HERE, '..', 'references', 'late-fix-pass.md'), 'utf8'))
+  assert.match(pass, /threads that row as the next launch's `args\.seededTasks`, unless the base check leaves it out \(\[late-defects\.md\]\(late-defects\.md\) § The base check\)/, 'late-fix-pass.md names the exception')
+})
+
 test('late-defect: doctrine floor — a behavior follow-up halts the DAG advance until the Lead rules fix-now or accept-with-a-written-reason, and the old non-null `issue` floor no longer covers a behavior row', () => {
   const b = floorBullet()
   assert.match(b, /Never advance over a null `issue`\./, 'the floor bullet must keep its null-issue rule (the cosmetic and classless leg)')
@@ -5721,4 +5762,18 @@ test('shell-floor-cold-terms — each stub-less born-cold shell-floor body resol
     assert.ok(body && body[1].trim().length > 0, `glossary-cold.md \`## ${term}\` has an empty body`)
     assert.match(body[1], /\n_Avoid_: \S/, `glossary-cold.md \`## ${term}\` body must span its _Avoid_ line`)
   }
+})
+
+// ---- memory_query lookup moments in the planning and fix skills (ADR 0055) ----
+test('memory_query: each planning and fix skill names its lookup moment, and /survey-corps keeps its mining rule', () => {
+  const skill = p => norm(readFileSync(join(HERE, '..', '..', p), 'utf8'))
+  for (const [p, re] of [
+    ['war-strategy/references/plan-interview.md', /When a fork opens, here or in Stage 2, call the `memory_query` tool with the choice's words before you settle or ask it\./],
+    ['war-strategy/SKILL.md', /Call the `memory_query` tool once for each main design choice in the draft, at most five, with the choice's words and files\. Raise a lesson that contradicts the draft as a gap\. Then run the \*\*gap review\*\*/],
+    ['red-team/SKILL.md', /call the `memory_query` tool once for each of the riskiest claims in the plan, at most five, with the claim's words and files\. When a lesson bears on a claim, aim a bespoke probe at it\. The lesson is never the proof\. When `--repo` is not the session's project, pass only `repo` as `<--repo>\/docs\/learnings`, and no `local`\. Now derive probes:/],
+    ['zero-in/SKILL.md', /2\. Before you edit, call the `memory_query` tool with the bug's words and the files in `direction`\. Then make the change\./],
+    ['war-machine/SKILL.md', /before it drafts, calls the `memory_query` tool once for each main design choice in the spec, at most five, with the `local` and `repo` memory roots you put in its prompt;/],
+    ['survey-corps/SKILL.md', /Before it writes, the agent calls the `memory_query` tool with the group's theme and files, and with the `local` and `repo` memory roots you put in its prompt\. An archived lesson can shape the spec\. It is never mined into an issue \(Step 0\) and never a `\(verified: …\)` source\./],
+    ['survey-corps/SKILL.md', /Exclude `archive\/` in \*\*both\*\* roots/],
+  ]) assert.match(skill(p), re, p)
 })

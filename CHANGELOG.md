@@ -9,6 +9,24 @@ deictics reworded to read true from this file, and dated scope corrections appen
 whose shipped text stays as it was. The recovered window is bounded at 0.15.0 by design; earlier
 history (back to 0.5.0) is unrecovered. Relative links resolve from the repo root.
 
+## 0.21.51 — 2027-01-01
+
+**0.21.51** — this release makes WAR's agents search past lessons, and records which agent made each search.
+
+- **A memory search that workers can see.** WAR told 118 of 140 recent workers that they could call `memory_query`, and none did. The worker card lists `ToolSearch`, so Claude Code deferred the tool and a worker saw only its name. The server now marks the tool `anthropic/alwaysLoad`, and each session with the plugin loads its schema. A test caps that schema at 1,400 bytes. The description now says when to search, how to word a query, and that most lessons are not in the `MEMORY.md` index.
+- **Set moments for a search.** A worker searches once before its first edit, and once when a test fails in a way it did not expect. `/war-strategy`, `/red-team`, `/zero-in`, `/war-machine` and `/survey-corps` each name the moment to search.
+- **Private lessons stay private.** The description lets only a redaction-linted step put the text of a local lesson in a commit, an issue or a PR, and never its path. This is an instruction, so no code enforces it.
+- **A log of the callers.** The MCP hook appends one `mcp-query` row with the seat and the agent id for each search it lets through that names an existing local memory root. A failed write never changes the decision of the hook.
+- **A shorter `CLAUDE.md`.** The project instructions lose about 1.2 KB of detail that other files already hold.
+
+## 0.21.50 — 2026-12-31
+
+**0.21.50** — this release fixes two sources of wasted work that WAR users reported: refused audit searches, and workers sent to a defect that was already fixed.
+
+- **Plain `git grep` in an audit (#2950, #2951).** The guard on an auditor's git commands refused `git grep -e <token>` unless it also had `-F` or `-E`. In local transcripts that one rule caused 78 of 130 distinct refused searches. The guard now admits the search with either flag or neither, and it admits `-o` and `-h`. It still refuses `-O`, `-f`, `-P`, `-G`, `--no-index`, `--recurse-submodules` and `--output` on `git grep`. The auditor card, the dispatched contract and ADR 0029 say the same.
+- **A carried seed that is already fixed (#2950).** A late defect that one phase passes to the next can already be fixed at that phase's base. Its worker then had nothing to commit, and the phase held. Before a launch, the Lead now checks each new seed at the base, per `skills/war/references/late-defects.md` § The base check. It leaves a seed out only when the base does not have the defect and a named commit explains why. The Lead closes an issue that holds several defects only when each one is fixed. This is an instruction to the Lead, so no engine code enforces it.
+- **Rare cases in prompts.** ADR 0042 now says that a case rarer than the rule gets one sentence that says who decides it, and a procedure only when the case recurs.
+
 ## 0.21.49 — 2026-12-30
 
 **0.21.49** — this release fixes five bugs that WAR users reported, and the faults that an audit of those fixes found.

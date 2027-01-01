@@ -3598,11 +3598,18 @@ const refreshIntent = () => { intentClause = intentClauseOf(); workerIntentClaus
 // ace prompts, the phase-close sweep and the terminal pass) carries the line, not only the primary.
 const MEMORY_TOOL = 'mcp__plugin_work-audit-refine_war-memory__memory_query'
 const memoryQueryRepoArg = (typeof learningsTarget === 'string' && learningsTarget) ? `, repo: ${learningsTarget}` : ''
-const MEMORY_QUERY_BASE_LINE = memoryLocalRoot
-  ? pt`\nMEMORY QUERY: you MAY call the MCP tool \`${MEMORY_TOOL}\` ({query, local?, repo?, topK?}) mid-task when you hit something unfamiliar — it searches hot and archived lessons in both memory roots and never writes a lesson. Call it with local: ${memoryLocalRoot}${memoryQueryRepoArg} (the server never guesses a root from the cwd; only local gets a query-log line).\n`
+const memoryQueryLine = when => memoryLocalRoot
+  ? pt`\nMEMORY QUERY: ${when}, call the MCP tool \`${MEMORY_TOOL}\` ({query, local?, repo?, topK?}) with local: ${memoryLocalRoot}${memoryQueryRepoArg}.\n`
   : ''
+// The tool is always loaded, so its description carries what it searches and how to word a query.
+const MEMORY_QUERY_BASE_LINE = memoryQueryLine('if you hit something unfamiliar')
 // Workers and auditors also report use. The servitor has no lessonsUsed field (ADR 0055).
-const MEMORY_QUERY_TOOL_LINE = MEMORY_QUERY_BASE_LINE.replace(/\n$/, ' If a lesson changed your work, list its slug in lessonsUsed.\n')
+const withLessonsUsed = line => line.replace(/\n$/, ' If a lesson changed your work, list its slug in lessonsUsed.\n')
+const MEMORY_QUERY_TOOL_LINE = withLessonsUsed(MEMORY_QUERY_BASE_LINE)
+// A worker gets set moments, not an option: 118 workers saw the old "you MAY" line and none called the
+// tool. One line serves every war-worker dispatch, so it names the primary and the fix-round moment.
+const WORKER_MEMORY_QUERY_LINE = withLessonsUsed(memoryQueryLine(pt`once before your first edit (after you read the task's files, or in a fix round with the finding's words), and again when a test fails in a way you did not expect`)
+  .replace(/\n$/, ' If a call fails, go on without it.\n'))
 // Done-when threading (precision-chain D6, Task 1.3 — prompt truth): the task's `Done when:` acceptance
 // command rides every TASK-SCOPED worker-family dispatched prompt — the primary dispatch plus each
 // task-scoped fix-family prompt (the harness's DONE_WHEN_SITES enumerates them) — as a `Done when:` line beside the
@@ -4279,17 +4286,17 @@ function auditPrompt(task, lens, depth, peers, workerTests, pin, correctiveRound
     // retired partial teach (the old pretty-format / reflog fragments) is absent from both (red-team
     // adjudication, ADR 0025). The verb list mirrors the hook's unlisted-verb deny enumeration in
     // hooks/validate-auditor-git.sh, minus grep, which the contract states separately in its own
-    // sentence below (the ADR 0029 Amendment 2026-11-08 form: -F or -E, one or more -e <token>, the
+    // sentence below (the ADR 0029 Amendment 2026-11-08 form: -F, -E or neither, one or more -e <token>, the
     // -A/-B/-C <n> context counts). The branch two-arm flag enumeration below has a STRICTER arbiter: the D6
     // extraction-equality test in workflow-template.engine-1.test.mjs reads the hook's own branch deny string
     // and asserts every flag token it lists onto BOTH mirror surfaces — the hook string is canonical,
     // these mirrors are followers, so a hook-side flag change REDs the mirrors. The grep flags have the
-    // same arbiter: the D6 grep-flag test reads the hook's grep deny string (the optional -n -i -l -w -c
+    // same arbiter: the D6 grep-flag test reads the hook's grep deny string (its optional-flag
     // list, the selector clause and the context-count clause). The SEARCH-TOOLING RULE line that followed
     // this one folded into it (plan 2026-11-08-auditor-and-worker-guard-habits T1.6): TOOL_ORDER_LINE,
     // which dispatch() prefixes, names git grep -F -e <token> as the search (D38), and this line keeps the zero-hit
     // `metacharacter` token the D3 escalate-boundary registry row anchors.
-    + pt`READ-ONLY GIT GUARD CONTRACT: run one bare git command per Bash call from the read-verb allowlist (diff, log, show, merge-base, rev-parse, status, ls-files, ls-tree, cat-file, blame, branch) — no pipes, chaining, redirects, unquoted globs or braces, or substitution: compose nothing. Use git -C <path> in place of cd <path> &&, and -n <count> on log or show in place of | head. Quote a value that holds a space or a regex or glob byte: single-quote the whole value, and it is data, never a flag: git log -S'two words', git diff -G'a[b]c', git blame -L '/^## re/,+3' <sha> -- <file>, git log --format='%H %s', git show '<sha>:app/[id]/f.tsx', git ls-files -- '*.md', git grep -F -e 'two words'; quote a :!path or [id] pathspec too (':!docs'). A quote opens a token or follows -S, -G, -L, -e, --grep=, --format= or --pretty=, it closes the token, and a bare value must not start with - (a quoted -e value may). A double-quoted value denies with $, a backtick, a backslash or !. --ext-diff, --textconv and --filters deny: each runs a configured command. Non-git shell reads (grep, ls, cat, sed, wc, …) always deny. branch admits read forms only, in two arms: value-carrying flags =-attached (--contains=<rev>, --no-contains=<rev>, --merged=<rev>, --no-merged=<rev>, --points-at=<rev>, --sort=<key>), and bare read flags (--list, --all, -a, --remotes, -r, --show-current, --verbose, -v, -vv), and --list may take one pattern word; a bare name, a space-form value (--contains <rev>), or any write flag denies. The Grep tool first; with no Grep tool, git grep -F -e <token> — the Grep tool is the sweep channel; git grep takes -F (or --fixed-strings) or -E, one or more -e <token>, optional -n -i -l -w -c, context counts -A <n>, -B <n> or -C <n>, one revision and -- <pathspec>; -O, -f, -P, --no-index and --recurse-submodules deny, as does an unquoted glob or alternation metacharacter (*, \\|). Avoid @{} reflog (unquoted braces are denied) — use git log -g instead.\n`
+    + pt`READ-ONLY GIT GUARD CONTRACT: run one bare git command per Bash call from the read-verb allowlist (diff, log, show, merge-base, rev-parse, status, ls-files, ls-tree, cat-file, blame, branch) — no pipes, chaining, redirects, unquoted globs or braces, or substitution: compose nothing. Use git -C <path> in place of cd <path> &&, and -n <count> on log or show in place of | head. Quote a value that holds a space or a regex or glob byte: single-quote the whole value, and it is data, never a flag: git log -S'two words', git diff -G'a[b]c', git blame -L '/^## re/,+3' <sha> -- <file>, git log --format='%H %s', git show '<sha>:app/[id]/f.tsx', git ls-files -- '*.md', git grep -F -e 'two words'; quote a :!path or [id] pathspec too (':!docs'). A quote opens a token or follows -S, -G, -L, -e, --grep=, --format= or --pretty=, it closes the token, and a bare value must not start with - (a quoted -e value may). A double-quoted value denies with $, a backtick, a backslash or !. --ext-diff, --textconv and --filters deny: each runs a configured command. Non-git shell reads (grep, ls, cat, sed, wc, …) always deny. branch admits read forms only, in two arms: value-carrying flags =-attached (--contains=<rev>, --no-contains=<rev>, --merged=<rev>, --no-merged=<rev>, --points-at=<rev>, --sort=<key>), and bare read flags (--list, --all, -a, --remotes, -r, --show-current, --verbose, -v, -vv), and --list may take one pattern word; a bare name, a space-form value (--contains <rev>), or any write flag denies. The Grep tool first; with no Grep tool, git grep -F -e <token> — git grep takes -F (or --fixed-strings), -E or neither (a quoted a|b needs -E), one or more -e <token>, optional -n -i -l -w -c -o -h, context counts -A <n>, -B <n> or -C <n>, one revision and -- <pathspec>; -O, -f, -P, --no-index and --recurse-submodules deny, as does an unquoted glob or alternation metacharacter (*, \\|). Avoid @{} reflog (unquoted braces are denied) — use git log -g instead.\n`
     + pt`Then read candidate files under ${task.worktree}/ for neighbor/deep context.\n`
     + pt`Verify the mapped acceptance-criteria tests EXIST and are not weakened or skipped (anti-cheat: catch "green by deletion" and test-integrity erosion). You cannot execute the gate — the refiner runs the gate. Your job is to confirm tests exist in the diff and are uncompromised.`
     // Latitude + disposition + calibration + cost-claim rules (ADR 0013) — mirrored VERBATIM in
@@ -5838,7 +5845,7 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
         + FIX_ROUND_DOCTRINE_CLAUSE
         + chainFixClause(r.task, chainRound, 'ace subset', sub.findings.map(relationTagOf))
         + pt`Dead attempt: discard UNCOMMITTED changes in THIS worktree only (git checkout -- .) — never any shared ref or history rewrite. Rule: ${NEVER_MOVE_LITERAL}. Commit and push ${r.task.branch}.`
-        + releaseSlotAceClause(r.task) + ACE_DIFF_FILES_CLAUSE + intentClause + MEMORY_QUERY_TOOL_LINE + provisionClause + reaClauseOf(r.task),
+        + releaseSlotAceClause(r.task) + ACE_DIFF_FILES_CLAUSE + intentClause + WORKER_MEMORY_QUERY_LINE + provisionClause + reaClauseOf(r.task),
         { agentType: NS + 'war-worker', phase: 'Audit', label: aceLabel(r, 'subset'), schema: WORKER_RESULT, ...aceSpawn(r, sub.findings) }))
       // A subset worker death (D21) reads through deathOf FIRST — the site-named cause becomes the
       // abandon reason below, never a hold and never a content verdict.
@@ -6000,7 +6007,7 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
         + FIX_ROUND_DOCTRINE_CLAUSE
         + chainFixClause(r.task, chainRound, 'ace re-entry', batch.map(relationTagOf))
         + pt`Dead attempt: discard UNCOMMITTED changes in THIS worktree only (git checkout -- .) — never any shared ref or history rewrite. Rule: ${NEVER_MOVE_LITERAL}. Commit and push ${r.task.branch}.`
-        + releaseSlotAceClause(r.task) + ACE_DIFF_FILES_CLAUSE + intentClause + MEMORY_QUERY_TOOL_LINE + provisionClause + reaClauseOf(r.task),
+        + releaseSlotAceClause(r.task) + ACE_DIFF_FILES_CLAUSE + intentClause + WORKER_MEMORY_QUERY_LINE + provisionClause + reaClauseOf(r.task),
         { agentType: NS + 'war-worker', phase: 'Audit', label: aceLabel(r, 'reentry'), schema: WORKER_RESULT, ...aceSpawn(r, batch) }))
       // a re-entry worker death (D21) takes the existing abandon arm, site-named
       const rwWhy = deathOf(rw) || nullDied(rw, aceLabel(r, 'reentry')) || blockedReason(rw)
@@ -6264,7 +6271,7 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
           + FIX_ROUND_SCOPE_CLAUSE
           + fixRoundFenceClause(polishFence)
           + POLISH_FILES_CLAUSE
-          + releaseSlotAceClause(r.task) + ACE_DIFF_FILES_CLAUSE + intentClause + MEMORY_QUERY_TOOL_LINE + provisionClause + reaClauseOf(r.task),
+          + releaseSlotAceClause(r.task) + ACE_DIFF_FILES_CLAUSE + intentClause + WORKER_MEMORY_QUERY_LINE + provisionClause + reaClauseOf(r.task),
           { agentType: NS + 'war-worker', phase: 'Audit', label: aceLabel(r, 'polish'), schema: WORKER_RESULT, ...aceSpawn(r, aceable) }))
         recordIgnoreList('advisory polish', r.task.id, ace)
         // an ace worker death (D21) or a resolved null (#2555 D11) takes the existing failed-attempt arm, site-named
@@ -6481,7 +6488,7 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
         // deliberately BARE — it is the pinned in-thunk pt-throw trigger (criterion 3's fixture) and a
         // registered member of the remaining-bare-interpolation census.
         + pt`Sub-issue #${task.issue ?? '<unset>'} — ${task.title}\nPlan slice: ${task.planSlice ?? '<unset>'}\nPlan file: ${(plan && plan.file) ?? '<unset>'}\nGate: ${plan.gate}${doneWhenClause(task)}${workerIntentClause}`
-        + taskProvenanceClause + MEMORY_QUERY_TOOL_LINE + workerMemClause(task.id) + provisionClause + reaClauseOf(task) + workerExtraCtx
+        + taskProvenanceClause + WORKER_MEMORY_QUERY_LINE + workerMemClause(task.id) + provisionClause + reaClauseOf(task) + workerExtraCtx
         + '\n' + COMMENT_LAG_RULE + '\n' + PLAN_DEFECT_RULE + '\n' + FILES_CHANGED_RULE + '\n' + ACCEPTANCE_IDS_RULE
         + flameWorkClause(task, diffBase)
         // BACKWARD-CHAIN WORK (D1/D5): the worker `## The rules` block rides the work: build ONLY.
@@ -6654,7 +6661,7 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
           + hotspotFixClause(hotRows)
           + FIX_ROUND_DOCTRINE_CLAUSE
           + chainFixClause(task, chainRound, 'FIX_NEEDED', b.map(relationTagOf))
-          + taskProvenanceClause + workerMemClause(task.id) + MEMORY_QUERY_TOOL_LINE + provisionClause + reaClauseOf(task),
+          + taskProvenanceClause + workerMemClause(task.id) + WORKER_MEMORY_QUERY_LINE + provisionClause + reaClauseOf(task),
           { agentType: NS + 'war-worker', phase: 'Audit', label: `fix:${task.id}:r${round + 1}`, schema: WORKER_RESULT, ...routeWorker(task, 'fix') })
         const fixNull = nullDied(fix, 'fix:' + task.id + ':r' + (round + 1)); if (fixNull) { verdict = 'env-died'; blocked = fixNull; break }
         const fixWhy = blockedReason(fix)
@@ -7252,7 +7259,7 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
             // definition (a floor correction threads no audit finding and no relation tag) — ONE
             // prompt-build site emitting the four labels below.
             + chainFixClause(r.task, correctiveRoundOf('floor', r.task), 'floor family (add-test, make-pass, cite-budget, package-it)', [])
-            + workerMemClause(r.task.id) + MEMORY_QUERY_TOOL_LINE + provisionClause + reaClauseOf(r.task),
+            + workerMemClause(r.task.id) + WORKER_MEMORY_QUERY_LINE + provisionClause + reaClauseOf(r.task),
             // #817: routeWorker(r.task, 'fix') makes the add-test/package-it/make-pass/cite-budget floor retry tier-aware,
             // uniform with the fix: class, routing.classes.<class>.fix included (absent agents.worker.fix and routing ⇒
             // inherit-base — byte-identical); ace: runs via aceSpawn.
@@ -8369,7 +8376,7 @@ async function lateFixPass (takes = () => true) {
         + FIX_ROUND_SCOPE_CLAUSE
         + 'If the integrated tip already fixes the defect, make NO commit: return status blocked, blocked_reason starting ' + LATE_FIX_AT_TIP + ', and head_sha the unchanged tip (git rev-parse HEAD); the roster re-audits that tip.\n'
         + fixRoundFenceClause(lfFence)
-        + MEMORY_QUERY_TOOL_LINE + provisionClause + reaClauseOf(origin),
+        + WORKER_MEMORY_QUERY_LINE + provisionClause + reaClauseOf(origin),
         { agentType: NS + 'war-worker', phase: 'Work', label: 'late-fix:' + lfOriginId + lfNoteTag + ':r' + lfTurn, schema: WORKER_RESULT, ...spawnWorker('fix') })
       // each round charges the origin task's budget (PIN-8), or the note's own
       meter.fixRounds = lfTurn
@@ -8746,7 +8753,7 @@ if (phaseCloseQueue.length > 0 && landDecision === 'landed') {
       + FIX_ROUND_DOCTRINE_CLAUSE
       + FIX_ROUND_SCOPE_CLAUSE
       + fixRoundFenceClause([...sweepExcl.keys()])
-      + MEMORY_QUERY_TOOL_LINE + provisionClause + reaClause,
+      + WORKER_MEMORY_QUERY_LINE + provisionClause + reaClause,
       // #817: this dispatch is DELIBERATELY non-tiered — the phase-close sweep is a fresh phase-scope
       // coherence worker over absorb findings, NOT a per-task fix follow-up, so it inherits the base worker,
       // never agents.worker.fix or .ace. (The four fix-follow-up classes are tier-aware: fix: and add-test:|package-it:
@@ -8951,7 +8958,7 @@ if (phaseCloseQueue.length > 0 && landDecision === 'landed') {
           + FIX_ROUND_DOCTRINE_CLAUSE
           + FIX_ROUND_SCOPE_CLAUSE
           + fixRoundFenceClause([...sweepExcl.keys()])
-          + MEMORY_QUERY_TOOL_LINE + provisionClause + reaClause,
+          + WORKER_MEMORY_QUERY_LINE + provisionClause + reaClause,
           { agentType: NS + 'war-worker', phase: 'Work', label: `terminal:phase-${ph.id}`, dispatchKind: 'terminal-pass', schema: WORKER_RESULT, ...spawnWorker('ace') })
         } catch (err) {
           const c = infraDeathCause(err)
