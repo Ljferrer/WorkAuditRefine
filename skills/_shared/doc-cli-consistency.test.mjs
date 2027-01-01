@@ -149,6 +149,9 @@ function claimedVerbs(skillText, moduleName) {
 const EVICTION_DESTINATIONS = [
   // Operative Lead command/persistence guidance; keep future CLI claims under the verb scan.
   'skills/war/references/launch-identity.md',
+  // steering.md (2026-12-30-steer-a-running-phase Task 6.1): the Lead's steps while a phase runs, born
+  // cold. It phrases the steer.mjs commands and `provision-worktrees.sh land-advance`.
+  'skills/war/references/steering.md',
   // #2545: the retired-token sweep clause evicted from skills/war/SKILL.md phrases
   // `war-memory.mjs query`, so its verb claim moves with it and stays scanned.
   'skills/war/references/retired-token-sweep.md',
