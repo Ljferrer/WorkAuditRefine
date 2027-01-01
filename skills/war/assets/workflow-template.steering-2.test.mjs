@@ -407,7 +407,7 @@ test('steering-fence: with each kind of note every scripted finding, severity an
     assert.deepEqual(kept(kind, rows), kept(kind, plain.rows), kind)
     assert.deepEqual(routed(out), routed(plain.out), kind + ': each routed ask and follow-up stays, with its severity')
     assert.deepEqual(raisers(kind, out), raisers(kind, plain.out), kind + ': each filed follow-up keeps every seat that raised it')
-    assert.deepEqual(noted(kind, out),noted(kind, plain.out), kind + ': each note row stays, with its task and severity')
+    assert.deepEqual(noted(kind, out), noted(kind, plain.out), kind + ': each note row stays, with its task and severity')
   }
 })
 
