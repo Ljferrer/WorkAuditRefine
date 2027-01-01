@@ -2285,6 +2285,7 @@ test('node-test breadth: skills/ contains at least the expected set of *.test.mj
     'skills/war/assets/workflow-template.engine-1.test.mjs',
     'skills/war/assets/workflow-template.engine-2.test.mjs',
     'skills/war/assets/workflow-template.flame-1.test.mjs',
+    'skills/war/assets/workflow-template.flame-2.test.mjs',
     'skills/war/assets/workflow-template.frozen-1.test.mjs',
     'skills/war/assets/workflow-template.git-1.test.mjs',
     'skills/war/assets/workflow-template.git-2.test.mjs',

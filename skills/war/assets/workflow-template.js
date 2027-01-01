@@ -139,6 +139,8 @@ const WORKER_RESULT = { type: 'object', required: ['task_id', 'status'], propert
   ace_diff_files: { type: 'array' },
   // operator_notes: the note ids whose Operator-Note line the commit carries (noteTrailerClause, unlandedBy).
   operator_notes: { type: 'array' },
+  // gains: one row for each hot spot of a fix, { frame, before_ms, after_ms, spread_ms } (hotspotFixClause, gainOf).
+  gains: { type: 'array' },
   notes: { type: 'string' }, blocked_reason: { type: 'string' } } }
 
 // BARRIER_TOKENS mirrors land-decision.mjs export — the Workflow sandbox can't import. Keep in sync.
@@ -157,7 +159,7 @@ const RELEASE_SLOT_FILES = ['.claude-plugin/plugin.json', '.claude-plugin/market
 // The closed prefix enum every engine follow-up demotion cites (in-band-absorb-default D13, PIN-15):
 // demote() validates each follow-up reason against it and on a miss prepends 'demote:unclassified'
 // (a member) with a loud log, never a throw. The `demote-census` mirror-registry row binds this copy.
-const DEMOTE_REASONS = ['demote:absorb-regressed', 'demote:absorb-blocked', 'demote:fileless', 'demote:task-unapproved', 'demote:sweep-skipped', 'demote:sweep-discarded', 'demote:terminal-pass', 'demote:exclusion-set', 'demote:release-slot', 'demote:floor-skipped', 'demote:ask-unruled-afk', 'demote:unclassified', 'demote:land-gate']
+const DEMOTE_REASONS = ['demote:absorb-regressed', 'demote:absorb-blocked', 'demote:fileless', 'demote:task-unapproved', 'demote:sweep-skipped', 'demote:sweep-discarded', 'demote:terminal-pass', 'demote:exclusion-set', 'demote:release-slot', 'demote:floor-skipped', 'demote:ask-unruled-afk', 'demote:unclassified', 'demote:land-gate', 'demote:hotspot-limit']
 // FINDING_CLASSES mirrors land-decision.mjs export — the Workflow sandbox can't import. Keep in sync.
 // The seat's `findingClass` enum (late-defects D7/D24, PIN-7/PIN-24): the AUDIT_VERDICT finding
 // schema, normalizeFinding and the dispatched DISPOSITION RULE read this ONE array; the
@@ -193,7 +195,8 @@ const AUDIT_VERDICT = { type: 'object', required: ['seat', 'lens', 'verdict', 'f
     // escalate-boundary conditional): question is the decision needed, fork the two branches the
     // operator rules between, through a note or at the Checkpoint strike-list gate. Minor/Nit-only by construction:
     // dispositionOf is reachable only through the severity filter — Critical/Major findings route
-    // via blockingOf and never carry a disposition.
+    // via blockingOf and never carry a disposition. One exception: a hot spot can ask at each severity,
+    // because judgeHotspots parks it before blockingOf reads the seat.
     ask: { type: 'object', required: ['question', 'fork'], properties: {
       question: { type: 'string', minLength: 1 },
       fork: { type: 'array', items: { type: 'string' }, minItems: 2 } } },
@@ -221,7 +224,11 @@ const AUDIT_VERDICT = { type: 'object', required: ['seat', 'lens', 'verdict', 'f
     // citationUnsound (D6 soundness duty): set true on a BLOCKING re-audit finding whose rationale
     // names why a cited standing row does NOT cover the batch finding's named trade-off — the batch
     // is forward-reverted and the citation-carrying finding demotes naming the mismatch.
-    citationUnsound: { type: 'boolean' } },
+    citationUnsound: { type: 'boolean' },
+    // hotspot (steering D7, PIN-7): a slow place of the flame graph, raised by the performance seat alone.
+    // `share` and `gain` are percentages of the measured time (30 is 30 %). hotspotRoute reads it.
+    hotspot: { type: 'object', required: ['frame', 'share', 'gain'], properties: {
+      frame: { type: 'string', minLength: 1 }, share: { type: 'number' }, ms: { type: 'number' }, gain: { type: 'number' } } } },
     if: { properties: { disposition: { const: 'ask' } }, required: ['disposition'] },
     then: { required: ['ask'] } } },
   tests_verified: { type: 'object' }, confidence: { enum: ['high', 'medium', 'low'] }, escalate_reason: { type: 'string' },
@@ -2085,7 +2092,7 @@ const askContentKey = f => (f.task ?? '') + '\u0000' + ((f.ask && f.ask.question
 const aceRelPath = p => typeof p === 'string' ? p.replace(/^(?:\.\/)+/, '') : p
 // Cross-round FINDING re-mint identity (registry-coverage fix, D8 property floor): the FINDING
 // registries (acedKeys / revertedKeys / filedKeys / queuedKeys) key on the richer tuple
-// task + aceRelPath-normalized file + title — stable across rounds for the same finding
+// task + aceRelPath-normalized file + title, plus the frame of a hot spot — stable across rounds for the same finding
 // (seat/sha churn and `./`-form path drift never change the key — the file-scope aceRelPath
 // above) while distinguishing distinct same-task findings by file AND title. The
 // question-derived askContentKey stays parkAsk-only.
@@ -2121,8 +2128,14 @@ const remintKey = f => (f.task ?? '') + '\u0000'
   + (typeof f.file === 'string' ? aceRelPath(f.file) : '') + '\u0000'
   + (f.title ?? '')
   + (!blankText(f.file) || !blankText(f.title) ? '' : '\u0000' + JSON.stringify([...contentTextOf(f).map(v => v ?? ''), f.line ?? null, f.plan_ref ?? '']))
+  // the engine knows a hot spot by its frame (D20): the same title on another frame is another finding
+  + (f.hotspot && typeof f.hotspot.frame === 'string' ? '\u0000frame ' + f.hotspot.frame.trim() : '')
   // the row of an operator note never merges with another row (D28)
   + (f.noteId ? '\u0000note ' + f.noteId : '')
+// The key of a hot spot without its frame, null for any other row. A recorded row with no frame (the row of
+// a ruled question has none) holds this key, and a hot spot with its task, file and title repeats that row.
+// remintBlock and dropDup read it. No key of a hot spot equals it, so two frames never meet through it.
+const frameless = f => f.hotspot ? remintKey({ ...f, hotspot: null }) : null
 // asks[] parking (#1550, D1 — the ask channel): a disposition:'ask' Minor/Nit parks in the run
 // artifact and is ruled by the operator, through a note during the phase or at the Checkpoint
 // strike-list gate — NEVER filed unruled
@@ -2550,7 +2563,13 @@ const remintBlock = f => {
   if (revertedKeys.has(k)) return 'a forward-reverted finding never re-enters (the oscillation bound, A1); its filed follow-up record stands, whether the engine demoted it or the seat filed it'
   if (filedKeys.has(k)) return 'already filed as a follow-up in an earlier round (content-key identity); the filed record stands — a re-mint never also aces (End state 6)'
   if (queuedKeys.has(k)) return 'already queued for the phase-close sweep / re-entry, held for the next ace batch, carried on carriedPhaseClose for the relaunch, queued for the late-fix pass, or carried on carriedTasks, this phase — the queued record stands'
-  // The second read (D25, #2683): a reworded title on the same task, file and line window.
+  // A hot spot repeats a recorded row that has no frame. corroborateSurvivor finds that row by nearHitOf.
+  const bare = frameless(f)
+  if (bare != null && [acedKeys, revertedKeys, filedKeys, queuedKeys].some(reg => reg.has(bare))) {
+    nearHitOf.set(f, bare)
+    return 'a recorded finding with no frame has its task, file and title — the recorded row stands'
+  }
+  // The second read (D25, #2683): a reworded title on the same task, file and line window. A hot spot has none.
   return remintNear(f)
 }
 // Near re-mint identity (D25, #2683): read only after the exact remintKey misses. A registry row on the
@@ -2561,6 +2580,9 @@ const remintBlock = f => {
 // merges onto that record and keeps the reworded title on its merged[] list — never a second record.
 const nearHitOf = new WeakMap()
 const remintNear = f => {
+  // The engine knows a hot spot by its frame (D20), never by its place. hotspotRoute gives a repeated
+  // frame the title, file and line of its first row, so the exact remintKey in remintBlock finds it.
+  if (f.hotspot) return null
   const file = typeof f.file === 'string' ? aceRelPath(f.file) : ''
   if (!file) return null
   const line = Number.isFinite(f.line) ? f.line : null
@@ -2720,8 +2742,8 @@ const mergeSeat = (hit, f) => {
 // already lives (`whereNoun`), merges the dropped copy's seats onto the survivor and returns it;
 // null when `list` holds no duplicate (nothing logged, nothing merged).
 const dropDup = (list, f, who, taskId, whereNoun) => {
-  const key = remintKey(f)
-  const dup = list.find(x => remintKey(x) === key)
+  const keys = [remintKey(f), frameless(f)]
+  const dup = list.find(x => keys.includes(remintKey(x)))
   if (!dup) return null
   log('absorb-budget: ' + who + ' "' + (f.title ?? '') + '" (task ' + taskId + ') is a duplicate of a row already ' + whereNoun + ' — the second copy is dropped, its seat corroborated onto the survivor (logged, never silent).')
   mergeSeat(dup, f)
@@ -4100,7 +4122,114 @@ const flameWorkClause = (task, flameBase) => !hasPerformanceSeat(task) ? '' : pt
   + (profileCommand ? pt`Run this command for it: ${profileCommand} (it writes the profile). Never install a profiler. ` : pt`Use the profiler that the language already has, and never install one. `)
   + pt`Then run node ` + FLAME_MJS + pt` <profile> --base ${flameBase} --root ${task.worktree} --out ${profilePathOf(task, '<sha>')} (<sha>: the full HEAD sha). If you can make no graph, say why in \`notes\`.`
 const flameAuditClause = (task, lens) => lens !== 'performance' || !task.profilePath ? '' : pt`\nPROFILE PATH: ${task.profilePath ?? '<unset>'}/ranked.txt (rules: ` + FLAME_MD
-  + pt`). Read it before you judge. If it is absent, or its coverage line misses the changed code, set \`profileGap\` to one sentence that says so and review as you do with no graph. A gap is no finding.`
+  + pt`). Read it before you judge. If it is absent, or its coverage line misses the changed code, set \`profileGap\` to one sentence that says so and review as you do with no graph. A gap is no finding.` + HOTSPOT_SEAT_RULE
+
+// HOT SPOTS (plan 2026-12-30-steer-a-running-phase D7/D8/D19/D20, PIN-7/PIN-8; home: flame-graph.md, which
+// alone repeats the numbers). A hot spot is a finding of the performance seat with a `hotspot` field. The
+// engine sets its severity from `gain` and knows a repeated one by its `frame`. No hot spot holds a phase.
+// steer.mjs mirrors hotspotRoute and its gain constants, and a `steer-watch: ` test compares both copies.
+const HOTSPOT_MAJOR_GAIN = 25
+const HOTSPOT_MINOR_GAIN = 10
+const HOTSPOT_FIX_ROUNDS = 2
+const HOTSPOT_SEAT_RULE = ' HOT SPOT: for a slow place with a concrete `suggested_fix`, set `hotspot` to { frame, share, ms, gain }. `frame` is its name and place, copied from ranked.txt. `share` and `gain` are percentages of the measured time, and `gain` is what that fix saves, never more than `share`. Raise it in your first round. In a later round raise it again with the same `frame` if it is still there. Use `absorb` for a rewrite with the same output. Use `ask` at each severity, with the `ask` field, if the fix adds a cache, new state or a new order. The engine sets the severity from `gain`, so never escalate on a hot spot. A slowdown that the task adds is a normal finding with no `hotspot`.'
+// hotspotRoute: what one hot spot is. `known` is the row that an earlier seat of the task gave for this
+// frame. `open`: the task is in its first audit round, the only one that takes a new hot spot or a new
+// question. Returns { drop } (the reason), { ask } (the row to park) or { row } (the row that stays).
+const isHotspot = h => !!h && typeof h === 'object' && typeof h.frame === 'string' && h.frame.trim() !== '' && [h.share, h.gain].every(n => Number.isFinite(n) && n >= 0)
+const hotspotRoute = (f, known, open, afk) => {
+  if (!known && !open) return { drop: 'only the first audit round of a task takes a new hot spot' }
+  if (noFixText(f.suggested_fix)) return { drop: 'it names no fix, so it is no finding' }
+  const gain = Math.min(f.hotspot.gain, f.hotspot.share)
+  if (gain < HOTSPOT_MINOR_GAIN) return { drop: 'its gain of ' + gain + ' % is no finding' }
+  const { ask, barrier, findingClass, ...rest } = f
+  const row = { ...rest, ...(known ? { title: known.title, file: known.file, line: known.line } : {}), hotspot: { ...f.hotspot, gain }, severity: gain >= HOTSPOT_MAJOR_GAIN ? 'Major' : 'Minor', disposition: 'absorb' }
+  const asked = !!known && known.disposition === 'ask'
+  if (afk || !(asked || (open && (f.disposition === 'ask' || barrier === 'barrier:trade-off')))) return { row }
+  return { ask: { ...row, disposition: 'ask', ask: asked ? known.ask : ask } }
+}
+// The hot spots of each task, by frame: { row, rounds, end }. `rounds` counts the fix rounds that it took,
+// and `end` says why it is settled. A late-fix task reads the record of its origin task. A task with no
+// record (the polish task) takes no hot spot.
+const hotspotStates = new Map()
+const hotspotStateOf = task => hotspotStates.get((task.manifestTask || task).id) || { open: false, over: true, spots: new Map() }
+// verdictOf: a seat blocks when it holds a blocker. An `escalate` stays.
+const verdictOf = seat => seat.verdict === 'escalate' ? 'escalate' : blockingOf([seat]).length ? 'request_changes' : 'approve'
+// Each site that files a hot spot comes here. demote() merges the copy of a second seat onto the first row.
+const fileHotspot = (task, seat, f, why) => {
+  const owner = task.manifestTask || task, spot = hotspotStateOf(task).spots.get(f.hotspot.frame)
+  if (spot) spot.end = 'it is filed as a follow-up'
+  const row = { task: owner.id, seat: seat.seat, lens: seat.lens, sha: auditShaOrSentinel(seat.audit_sha), ...f }
+  demote(row, 'follow-up', 'demote:hotspot-limit — hot spot ' + JSON.stringify(f.hotspot.frame) + ': ' + why)
+}
+// judgeHotspots runs on each seat result at the collection site of auditRound, before anything reads the
+// verdict. So a question is parked at once, and every audit of the phase gets the same rules. `lens` is the
+// lens of the roster, never the word of the seat.
+const judgeHotspots = (task, lens, seat) => {
+  if (!seat.findings.some(f => 'hotspot' in f)) return seat
+  const state = hotspotStateOf(task), owner = task.manifestTask || task, findings = []
+  let changed = false
+  for (const f of seat.findings) {
+    if (lens !== 'performance' || !isHotspot(f.hotspot)) { const { hotspot, ...rest } = f; findings.push(rest); continue }
+    changed = true
+    const frame = f.hotspot.frame.trim(), spot = state.spots.get(frame)
+    const say = why => log('Task ' + owner.id + ': hot spot ' + JSON.stringify(frame) + ': ' + why + '.')
+    if (spot && spot.end) { say(spot.end); continue }
+    const r = hotspotRoute({ ...f, hotspot: { ...f.hotspot, frame } }, spot && spot.row, state.open, run.afk === true)
+    if (r.drop) { say(r.drop); continue }
+    state.spots.set(frame, { rounds: 0, ...spot, row: r.ask || r.row })
+    if (r.ask) { say('its fix is a question for the operator, so it is parked and blocks nothing'); parkAsk({ task: owner.id, seat: seat.seat, lens, sha: auditShaOrSentinel(seat.audit_sha), ...r.ask }) }
+    else if (r.row.severity === 'Major' && state.over) fileHotspot(task, seat, r.row, 'a seat raised it again after the audit loop of its task')
+    else findings.push(r.row)
+  }
+  if (!changed) return { ...seat, findings }
+  const judged = { ...seat, findings }
+  return { ...judged, verdict: verdictOf(judged) }
+}
+// endHotspots files each Major hot spot of the panel for which `why` gives a reason, and returns the panel
+// without it.
+const endHotspots = (task, seats, why) => seats.map(s => {
+  const ends = (s.findings || []).filter(f => f.hotspot && f.severity === 'Major' && why(f))
+  if (!ends.length) return s
+  for (const f of ends) fileHotspot(task, s, f, why(f))
+  const rest = { ...s, findings: s.findings.filter(f => !ends.includes(f)) }
+  return { ...rest, verdict: verdictOf(rest) }
+})
+const spentHotspots = (task, seats, round) => endHotspots(task, seats, f => {
+  const { rounds } = hotspotStateOf(task).spots.get(f.hotspot.frame)
+  return rounds >= HOTSPOT_FIX_ROUNDS ? 'it is still there after ' + rounds + ' fix rounds'
+    : round >= roundLimit ? 'the round limit of the task (' + roundLimit + ') is spent' : null
+})
+// The proof of a gain (PIN-8). gainOf reads the row of one hot spot in the worker's `gains`: true (a gain),
+// false (no gain) or null (no usable numbers). withoutGain records a note for each hot spot with no gain,
+// ends it, and returns the rows that are left.
+const gainRowOf = (f, w) => (w && Array.isArray(w.gains) ? w.gains : []).find(g => g && typeof g === 'object' && String(g.frame).trim() === f.hotspot.frame
+  && [g.before_ms, g.after_ms, g.spread_ms].every(n => Number.isFinite(n) && n >= 0))
+const gainOf = (f, w) => { const g = gainRowOf(f, w); return g ? g.before_ms - g.after_ms > g.spread_ms : null }
+const withoutGain = (rows, w) => {
+  const ended = new Set()
+  return rows.filter(f => {
+    if (!f.hotspot || gainOf(f, w) !== false) return true
+    const g = gainRowOf(f, w), frame = f.hotspot.frame, spot = (hotspotStates.get(f.task) || { spots: new Map() }).spots.get(frame)
+    const why = 'the fix gave no gain: ' + g.before_ms + ' ms before, ' + g.after_ms + ' ms after, and the runs spread by ' + g.spread_ms + ' ms'
+    if (spot) spot.end = why
+    if (ended.has(frame)) return false
+    ended.add(frame)
+    log('Task ' + f.task + ': hot spot ' + JSON.stringify(frame) + ': ' + why + '.')
+    // The row of a note ends in a receipt alone.
+    if (f.noteId) noteEnds(f.noteId, 'expired', why)
+    else notes.push({ ...f, rationale: [f.rationale, why].filter(Boolean).join(' — ') })
+    return false
+  })
+}
+// hotspotFixClause: the rule of every fix-applying prompt that lists a hot spot, '' for any other. `shared`:
+// the sweep makes one commit for all its rows, so a hot spot is the exception. The terminal pass takes none.
+const hotspotFixClause = (rows, shared) => {
+  const frames = [...new Set(rows.filter(f => f.hotspot).map(f => JSON.stringify(f.hotspot.frame)))]
+  return !frames.length ? '' : '\nHOT SPOT ' + frames.join(', ') + ' (rules: ' + FLAME_MD + '): measure the time before you commit, with interleaved runs of the old and the new code. If the gain is larger than the spread of the runs, make its own commit for it, with the numbers in the commit body. Else drop only that change. Return one row for each hot spot in `gains`: { frame, before_ms, after_ms, spread_ms }.'
+    + (shared ? ' A hot spot is the one exception to the one-commit rule: commit it before the other commit, and list its files in `ace_diff_files` too.' : '') + '\n'
+}
+// hotspotAuditClause: the charge of a panel that judges the commit of a hot spot.
+const hotspotAuditClause = rows => rows.some(f => f.hotspot) ? '\nHOT SPOT FIX: this commit makes the code faster. The output must stay the same, and the commit body must give the time before, the time after and the spread of the runs. A gain that is not larger than the spread is a Major.\n' : ''
 
 // Evidence seat skeleton (REA D3, G7/G8): the two rule lines below are byte-identical to the card's
 // `ADR 0041 rung:` and `HOLD only on` lines in agents/war-evidence-auditor.md (same commit; the End-state
@@ -4342,7 +4471,7 @@ async function auditRound(task, peers, workerTests, pin, extra, rosterOverride, 
   const died = deaths.length ? deaths.join('; ') : null
   // Intake normalization (verdict-integrity D2, PIN-6) at the ONE collection site every auditRound
   // caller shares — roster seats, the rebuttal round and every re-audit pass through here.
-  const seats = results.filter(s => s && !deathOf(s)).map(s => normalizeSeat(s, task.id))
+  const seats = results.map((s, i) => s && !deathOf(s) ? judgeHotspots(task, roster[i].lens, normalizeSeat(s, task.id)) : null).filter(Boolean)
   // profileGap: one log line per task, not one per round. oneLine keeps seat text inside that line.
   const gap = task.profilePath && !task.profileGapLogged && seats.map(s => s.profileGap).find(g => typeof g === 'string' && g.trim())
   if (gap) { task.profileGapLogged = true; log('Task ' + task.id + ': the flame graph has a gap: ' + oneLine(gap)) }
@@ -5485,6 +5614,7 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
   const aceScope = (r, ev, findings) => {
     const git = aceRelSet(ev && ev.files)
     if (!git.size) return { roster: null, why: 'the tip probe\'s git-derived ace file list is empty' }
+    if (findings.some(f => f.hotspot)) return { roster: null, why: 'the commit is a performance fix, so the full panel judges it (PIN-8)' }
     if (ev.count > 1) return { roster: null, why: 'the ace range carries ' + ev.count + ' commits, so the full panel re-runs' }
     for (const [name, list] of ev.claimed || []) {
       const claimed = aceRelSet(list)
@@ -5570,7 +5700,7 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
     // zero sum, where the 1-based floor makes both read 1), never r.round.
     const chainRound = correctiveRoundOf('ace', r.task)
     const { seats, expected, died } = await auditRound(r.task, null, null, sha,
-      citationSoundnessClause(findings) + aceScopeClause(scope, ev, r, sha), scope.roster, {}, chainRound)
+      citationSoundnessClause(findings) + hotspotAuditClause(findings) + aceScopeClause(scope, ev, r, sha), scope.roster, {}, chainRound)
     if (died) return { red: false, died, seats: [], expected }
     if (!scope.roster) { chainRecordAudit(r.task, chainRound, seats); recordAceTransfer(r, sha, 'full-panel', scope.why, seats, []); return { red: false, died: null, seats, expected } }
     if (seats.some(s => s && (s.scopeBreach === true || (s.findings || []).some(f => f && f.scopeBreach === true)))) {
@@ -5823,7 +5953,9 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
       // remintBlock alone cannot see that; re-filter every entry through the SAME helper here so a
       // forward-reverted (or already-aced/already-filed) finding never re-enters regardless of arm
       // ordering. Each refusal is logged (never silent); an emptied batch skips the dispatch.
-      const drained = r.reentryQueue.splice(0)
+      // A hot spot gets its own commit (PIN-8), so a batch is the rows before it, or the hot spot alone.
+      const at = r.reentryQueue.findIndex(f => f.hotspot)
+      const drained = r.reentryQueue.splice(0, at < 0 ? r.reentryQueue.length : at || 1)
       for (const f of drained) queuedKeys.delete(remintKey(f))
       const batch = drained.filter(f => {
         const b = remintBlock(f)
@@ -5864,6 +5996,7 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
         + pt`Gate: ${plan.gate}${doneWhenClause(r.task)}\n`
         + pt`Apply the smallest mechanical fix for EACH finding below and make EXACTLY ONE commit citing each finding's title + rationale (an absorb-by-citation row's cited row-id + match rationale included), its message ENDING with the trailer lines \`Ace-Subset: ${trailer}\` and \`Ace-Charge: ${aceCharge}\` in one final trailer block. ${TRAILER_BLOCK_RULE} ${ACE_TRAILER_CHECK} (The panel re-audits the new sha; a regression is forward-reverted.) ${FIX_GATE_RULE}\n`
         + batch.map(aceFindingRow).join('\n') + '\n'
+        + hotspotFixClause(batch)
         + FIX_ROUND_DOCTRINE_CLAUSE
         + chainFixClause(r.task, chainRound, 'ace re-entry', batch.map(relationTagOf))
         + pt`Dead attempt: discard UNCOMMITTED changes in THIS worktree only (git checkout -- .) — never any shared ref or history rewrite. Rule: ${NEVER_MOVE_LITERAL}. Commit and push ${r.task.branch}.`
@@ -5872,6 +6005,8 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
       // a re-entry worker death (D21) takes the existing abandon arm, site-named
       const rwWhy = deathOf(rw) || nullDied(rw, aceLabel(r, 'reentry')) || blockedReason(rw)
       const reClass = tipClass(reProbe)
+      // The worker measured no gain and made no commit, so the hot spot ends as a note and not in the sweep.
+      if (reClass === 'unchanged' && !tipStranded(reClass, reProbe) && !withoutGain(batch, rw).length) continue
       if (reClass !== 'moved') {
         // No usable commit — uncharged; abandon (never hold): this batch and the queue route to the
         // sweep (a failed ATTEMPT, D13 — the rows stay absorbs; routeToSweep re-stamps queuedKeys).
@@ -5893,6 +6028,8 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
       chainRecordFix(r.task, chainRound, rw, 'ace')
       // the probed tip, never the worker's head_sha (PIN-2)
       const reSha = reProbe.tip_sha
+      // A commit for a hot spot with no measured gain is reverted, and no panel reads it.
+      if (!withoutGain(batch, rw).length) { pendingRevert = reSha; continue }
       const rr = await aceReaudit(r, reSha, batch, aceEvidence(reProbe, rw))
       const { red: reRed, died: reDied, expected: reE } = rr
       // the pre-ace probe against this batch's own pre-dispatch tip (#2629)
@@ -5980,7 +6117,7 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
       // default (demotion); a release-slot filename → demote at birth (D2, PIN-11); run.ace off →
       // the sweep, phaseClose:true (D14 — the per-task ladder is what run.ace gates); eligible →
       // per-task ace exactly as today; phaseClose:true → phaseCloseQueue (the sweep's feed).
-      const aceable = []
+      const aceable = [], hotspots = []
       const diff = diffFilesOf(r.task)
       // ONE absorb tail for fresh and held rows (snipe: simplicity) — the copies had drifted once.
       // Returns the route token so the held fold can log its own wording per arm.
@@ -6003,12 +6140,16 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
           if (!dupQ && f.phaseClose) {
             aceable.splice(aceable.indexOf(dup), 1)
             dup.phaseClose = true
-            queuedKeys.add(key, dup); phaseCloseQueue.push(dup)
+            // the survivor keeps its own key: it can be the plain row that a hot spot repeats (frameless)
+            queuedKeys.add(remintKey(dup), dup); phaseCloseQueue.push(dup)
             log('absorb-budget: the dropped copy of "' + (f.title ?? '') + '" (task ' + r.task.id + ') carries phaseClose:true — the ace-batch survivor is PROMOTED to the phase-close queue.')
           }
           return 'dropped'
         }
         if (!run.ace) { routeToSweep(f, (who === 'absorb' ? '' : who + ' with ') + 'ace off this run (run.ace false) — the per-task ladder never dispatches; the sweep is the vehicle (D14)'); return 'ace-off' }
+        // A hot spot never joins the batch: aceReentry gives it its own commit (PIN-8).
+        if (f.hotspot && dropDup(hotspots, f, who, r.task.id, 'in the hot spots of this task')) return 'dropped'
+        if (!f.phaseClose && f.hotspot) { hotspots.push(f); return 'hotspot' }
         if (!f.phaseClose) { aceable.push(f); return 'aceable' }
         // stamps queuedKeys — a later re-audit re-mint never queues twice
         queuedKeys.add(key, f); phaseCloseQueue.push(f); return 'queued'
@@ -6095,8 +6236,8 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
       }
       // A listed row in a fenced file would get two opposed orders, so it goes to the sweep. The sweep
       // demotes it naming its owner if that owner is still unmerged, and fixes it otherwise.
-      if (openBlockers === 0) for (const f of aceable.filter(x => polishFence.includes(aceRelPath(x.file)))) {
-        aceable.splice(aceable.indexOf(f), 1)
+      if (openBlockers === 0) for (const list of [aceable, hotspots]) for (const f of list.filter(x => polishFence.includes(aceRelPath(x.file)))) {
+        list.splice(list.indexOf(f), 1)
         routeToSweep(f, 'its file ' + aceRelPath(f.file) + ' is fenced, so the polish worker never edits it')
       }
       if (openBlockers === 0 && aceable.length && r.task.absorbRounds < absorbRounds) {
@@ -6255,6 +6396,25 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
         }
         log('absorb-budget: task ' + r.task.id + ' carries ' + openBlockers + ' open blocking finding(s) — ' + aceable.length + ' aceable row(s) HELD on r.pendingAbsorbs (' + r.task.pendingAbsorbs.length + ' held in all) for the next approve\'s ace batch.')
       }
+      // The hot spots come after the batch and its re-entry, one commit each. The sweep takes them when the
+      // merge slot must still drop a range: a commit above that range would keep its released claims from
+      // ending there (ADR 0061).
+      // The seat raises an open frame again in each round (HOTSPOT_SEAT_RULE), so the re-audit of the batch
+      // can already have routed a copy of a hot spot that waits here. That copy is the one attempt: an ended
+      // hot spot, and one that a registry holds, is not queued again. No stamp marks the wait itself, because
+      // remintNear would then fold a plain row beside the hot spot onto it.
+      for (const f of hotspots) {
+        const spot = hotspotStateOf(r.task).spots.get(f.hotspot.frame), taken = (spot && spot.end) || remintBlock(f)
+        if (taken) {
+          log('Task ' + r.task.id + ': hot spot ' + JSON.stringify(f.hotspot.frame) + ' is not queued again: ' + taken + '.')
+          if (!(spot && spot.end)) corroborateSurvivor(f)
+          continue
+        }
+        if (openBlockers || r.aceReverted || r.claimClash) { routeToSweep(f, 'the ace range of its task still waits for a revert'); continue }
+        queuedKeys.add(remintKey(f), f)
+        r.reentryQueue = [...(r.reentryQueue || []), f]
+      }
+      if (r.reentryQueue && r.reentryQueue.length) await aceReentry(r)
     } catch (err) {
       // PIN-2 / PIN-5, restated at the new slot: the ace never turns a mergeable task into a hold. A
       // thrown engine error inside the stage is logged with its verbatim cause, the range above the
@@ -6372,6 +6532,9 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
       // survived that fix round unchanged — hold in split and agreed-block panels alike.
       const blockerKey = f => taskBlockerKey(task.id, f)
       let lastFixKeys = new Set()
+      // The first audit round, with its sampled seat and its rebuttal, takes the hot spots of the task.
+      const hot = { open: true, over: false, spots: new Map() }
+      hotspotStates.set(task.id, hot)
       const shortfall = () => 'audit panel incomplete: ' + seats.length + ' of ' + expected + ' seat results usable (a dropped seat or an unresolved audit pin)'
       // The cap counts fixes, never audits (#2330): the audit after the last fix ends the loop, so no
       // fix commit reaches a verdict unjudged. Fix dispatches stay bounded by roundLimit.
@@ -6386,6 +6549,8 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
         // persistent shortfall after retries
         if (seats.length < expected) { verdict = 'audit-blocked'; blocked = shortfall(); break }
         if (seats.some(s => s.verdict === 'escalate')) { escalateReason = escalateReasonOf(seats); verdict = 'escalate'; break }
+        // A hot spot at its limit is filed here, before each test that can end the task.
+        seats = spentHotspots(task, seats, round)
         // Sampled Opus review (D13): a sampled clean approval gains one opus seat at the same pin; its
         // Critical or Major blocks like any seat's, and the round's rebuttal re-runs it beside the roster.
         // A dead or missing sampled seat leaves the clean approval standing (logged, fail-open).
@@ -6409,6 +6574,7 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
           // persistent shortfall after retries
           if (seats.length < expected) { verdict = 'audit-blocked'; blocked = shortfall(); break }
           if (seats.some(s => s.verdict === 'escalate')) { escalateReason = escalateReasonOf(seats); verdict = 'escalate'; break }
+          seats = spentHotspots(task, seats, round)
           if (allApprove(seats, expected)) { verdict = 'approve'; break }
         }
 
@@ -6417,7 +6583,8 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
         // panel composition must never evade the unchanged-survivor bound.
         const survivors = blockingOf(seats)
         const emptyBlockers = seats.filter(s => s.verdict === 'request_changes' && !blockingOf([s]).length)
-        const unchanged = survivors.filter(f => lastFixKeys.has(blockerKey(f)))
+        // A hot spot has its own limit (HOTSPOT_FIX_ROUNDS), so it is never an unchanged blocker.
+        const unchanged = survivors.filter(f => !f.hotspot && lastFixKeys.has(blockerKey(f)))
         const fixless = survivors.filter(f => noFixText(f.suggested_fix))
         blocked = emptyBlockers.length
           ? 'post-rebuttal split or agreed-block panel with no blocking finding on the blocking seat(s) ' + emptyBlockers.map(s => s.seat ?? '?').join(', ')
@@ -6466,6 +6633,8 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
 
         // batched FIX_NEEDED → fresh fix-worker
         const b = blockingOf(seats)
+        hot.open = false
+        const hotRows = b.filter(f => f.hotspot).map(f => ({ ...f, task: task.id }))
         // Corrective round (D4, PIN-5): the fix dispatch reads the same in-loop `round` as the audit it
         // answers; this round's blockers join the history digest before the fixer prompt is built.
         const chainRound = correctiveRoundOf('fix', task, round)
@@ -6482,12 +6651,31 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
           // takes its own continuation line, so the relation line stays the rationale's own last line, never
           // merged into the suggested_fix line.
           + b.map((f, i) => pt`${i + 1}. [${f.severity}] ${f.title ?? ''} (${f.file ?? ''}${f.line ? ':' + f.line : ''}) — ${indentLines(f.rationale ?? '')}${f.suggested_fix ? pt`\n      → ${f.suggested_fix}` : ''}`).join('\n') + '\n'
+          + hotspotFixClause(hotRows)
           + FIX_ROUND_DOCTRINE_CLAUSE
           + chainFixClause(task, chainRound, 'FIX_NEEDED', b.map(relationTagOf))
           + taskProvenanceClause + workerMemClause(task.id) + MEMORY_QUERY_TOOL_LINE + provisionClause + reaClauseOf(task),
           { agentType: NS + 'war-worker', phase: 'Audit', label: `fix:${task.id}:r${round + 1}`, schema: WORKER_RESULT, ...routeWorker(task, 'fix') })
         const fixNull = nullDied(fix, 'fix:' + task.id + ':r' + (round + 1)); if (fixNull) { verdict = 'env-died'; blocked = fixNull; break }
-        const fixWhy = blockedReason(fix); if (fixWhy) { verdict = 'escalate'; blocked = fixWhy; break }
+        const fixWhy = blockedReason(fix)
+        if (fixWhy && !hotRows.length) { verdict = 'escalate'; blocked = fixWhy; break }
+        if (fixWhy) {
+          // A blocked worker ends each hot spot of its batch and not the task. It can still have pushed a
+          // commit, so the whole panel judges the tip again. No other blocker of the batch counts as
+          // unchanged, because it had no fix yet. Each pass here settles a hot spot and no new one can
+          // come, so the loop ends.
+          endHotspots(task, seats, () => 'the fix worker returned blocked (' + fixWhy + ')')
+          lastFixKeys = new Set()
+          chainOf(task.id).survivors = lastFixKeys
+          if (isSha(fix.head_sha)) pin = fix.head_sha
+          round++
+          continue
+        }
+        // A hot spot with no measured gain ends as a note. Each other one took one of its fix rounds.
+        for (const frame of new Set(withoutGain(hotRows, fix).map(f => f.hotspot.frame))) {
+          hot.spots.get(frame).rounds++
+          if (gainOf({ hotspot: { frame } }, fix) === null) log('Task ' + task.id + ': the fix worker returned no usable numbers for hot spot ' + JSON.stringify(frame) + ', so its gain is not proved.')
+        }
         // PIN-29: what this fix round was dispatched on
         lastFixKeys = new Set(b.map(blockerKey))
         // the fixer's Fix: / Ignore for now: lines, read from its notes (D2)
@@ -6499,6 +6687,7 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
         round++
       }
       if (verdict === null) verdict = 'audit-blocked'
+      Object.assign(hot, { open: false, over: true })
       // spent: the cap ended the loop, read by the seeded-task cap rule (PIN-9)
       const r = { task, verdict, seats, expected, round, blocked, escalateReason, spent }
       // Budget seed at the audit-loop exit (PIN-5/PIN-13): fixRounds records the blocking fix rounds
@@ -8548,6 +8737,7 @@ if (phaseCloseQueue.length > 0 && landDecision === 'landed') {
       // row-id + match rationale here too, so the polish commit message carries the citation stamp.
       + phaseCloseQueue.map(queuedFindingRow).join('\n') + pt`\n`
       + noteTrailerClause(phaseCloseQueue)
+      + hotspotFixClause(phaseCloseQueue, true)
       + pt`Also return \`ace_diff_files\`: the exact output of \`git diff --name-only HEAD^ HEAD\` after your ONE commit (the git-derived list decides which queued rows the sweep landed; files_changed is read only as a fallback source when ace_diff_files is absent or empty).\n`
       + pt`Merged tasks' plan slices (context for cross-task coherence at the integrated tip):\n${mergedSlices || '(none)'}`
       // Backward chain (PIN-6): the sweep is a fix-applying build — it spawns a worker agent (spawn('worker'),
@@ -8570,6 +8760,8 @@ if (phaseCloseQueue.length > 0 && landDecision === 'landed') {
       log('phase-close sweep: ' + sweepDeath + ' — an environment event; fail-open, the DISCARD arm below handles it.')
     }
     recordIgnoreList('phase-close sweep', polishTask.id, sweep)
+    // A hot spot with no measured gain leaves the queue as a note, whatever becomes of the sweep commit.
+    phaseCloseQueue.splice(0, Infinity, ...withoutGain([...phaseCloseQueue], sweep))
     // 3. Full auditRound panel re-audit at the polish SHA — same unanimity rules as any task.
     const sweepWhy = sweepDeath || blockedReason(sweep)
     let sweepApproved = false
@@ -8588,7 +8780,7 @@ if (phaseCloseQueue.length > 0 && landDecision === 'landed') {
     let sweepPanelDeath = null, sweepEscalate = null
     if (!sweepWhy) {
       // Corrective round 1 by definition (PIN-5): the sweep panel threads no round, so no seat carries a backward-chain clause.
-      const { seats: pSeats, expected: pExpected, died: pDied } = await auditRound(polishTask, null, sweep && sweep.tests ? sweep.tests : null, sweep && sweep.head_sha, citationSoundnessClause(phaseCloseQueue))
+      const { seats: pSeats, expected: pExpected, died: pDied } = await auditRound(polishTask, null, sweep && sweep.tests ? sweep.tests : null, sweep && sweep.head_sha, citationSoundnessClause(phaseCloseQueue) + hotspotAuditClause(phaseCloseQueue))
       sweepPanelDeath = pDied
       sweepApproved = allApprove(pSeats, pExpected)
       sweepMinors = minorsOf(pSeats).map(f => ({ task: polishTask.id, ...f }))
@@ -8707,6 +8899,7 @@ if (phaseCloseQueue.length > 0 && landDecision === 'landed') {
           log('terminal pass: REFUSED "' + (f.title ?? '') + '" (task ' + (f.task ?? '?') + ') — ' + aceRelPath(f.file) + ' is owned by ' + owner + ' this phase (sweep exclusion set, PIN-3); never committed by the pass.')
           exclusionHit(f, owner, 'terminal pass', 'the pass')
         }
+        else if (f.hotspot) fileHotspot({ id: f.task }, f, f, 'the sweep commit did not change its file, and the one seat of the terminal pass cannot judge a performance fix')
         else terminalRows.push(f)
       }
       // Terminal-arm routing: every non-landing exit (could-not-commit, regression, merge failure)
@@ -9346,6 +9539,9 @@ if ((landDecision === 'landed' || landDecision === 'held:escalation' || landDeci
   for (const m of minorsFiled) {
     const later = regressedRow(m) && Number.isInteger(m.acedAt) ? aced.slice(m.acedAt).find(a => {
       const g = a && a.finding
+      // A hot spot is known by its frame, never by its place (D20, as in remintNear): its fix covers no row
+      // beside it, and no fix beside it covers a reverted hot spot, which never re-enters.
+      if (g && (g.hotspot || m.hotspot)) return false
       return g && g.file && aceRelPath(g.file) === aceRelPath(m.file) && (Number.isFinite(g.line) && Number.isFinite(m.line)
         ? Math.abs(g.line - m.line) <= FOLLOWUP_LINE_WINDOW : normTitle(g.title) === normTitle(m.title))
     }) : null

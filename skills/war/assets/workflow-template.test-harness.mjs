@@ -2987,6 +2987,10 @@ const FLAME_SHA = 'f1a3e'.repeat(8)
 const FLAME_TEXT = /FLAME GRAPH|PROFILE PATH|flame\.mjs|flame-graph\.md|\.war\/profile/
 const FLAME_ARGS = (over = {}) => PROVISION_ARGS({ tasks: [LATE_TASK({ roster: FLAME_ROSTER, worktree: '/wt/t1' }), LATE_TASK({ id: 't2', issue: 102, title: 'T2', planSlice: 'slice 2', files: ['src/b.js'] })], ...over })
 const flameImpl = () => withReply(defaultImpl, /^work:t1$/, { head_sha: FLAME_SHA })
+// A hot spot (steering Task 5.1) as the performance auditor raises it. `spot` changes its `hotspot` field.
+const hotSpot = (over = {}, spot = {}) => ({ severity: 'Major', title: 'parse reads the file twice', file: 'src/a.js', line: 10, rationale: 'the widest row',
+  suggested_fix: 'read it once', disposition: 'absorb', ...over, hotspot: { frame: 'parse (src/a.js:10)', share: 50, ms: 400, gain: 40, ...spot } })
+const HOT_ARGS = (over = {}) => PROVISION_ARGS({ audit: { roster: [{ lens: 'correctness' }] }, tasks: [LATE_TASK({ roster: [{ lens: 'performance' }], worktree: '/wt/t1' })], ...over })
 
 // ===========================================================================
 // FIX-ROUND DOCTRINE (#2097, engine-and-audit-verdict-integrity Task 1.4, D24/PIN-27) — the
@@ -4341,6 +4345,8 @@ export {
   FLAME_TEXT,
   FLAME_ARGS,
   flameImpl,
+  hotSpot,
+  HOT_ARGS,
   dropDoctrineAt,
   chainRefMd,
   chainRulesSection,

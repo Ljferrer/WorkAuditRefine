@@ -219,7 +219,8 @@ by whoever closes the backlog, not by the operator while the context is live:
   decision needed and its two branches) and delivers a decision-shaped Minor/Nit finding to the
   operator with its fork intact. The Minor/Nit-only scope holds **by construction**:
   `dispositionOf` is reachable only through the severity filter — Critical/Major findings route
-  via `blockingOf` and never carry a disposition. `demote()` refuses an ask loudly and
+  via `blockingOf` and never carry a disposition. One exception is a hot spot, which can ask at each
+  severity (the hot spot route below). `demote()` refuses an ask loudly and
   unconditionally: log() + re-route onto the `asks[]` record — never into `minorsFiled`/`notes`,
   never a throw (a throw would destroy the parked records the refusal exists to protect).
 - **Never filed unruled.** Unruled asks park in the artifact — the top-level return's `asks[]`
@@ -411,11 +412,11 @@ PIN-15, PIN-16) sets two rules on the terminal-disposition ladder:
   Every preset resolves `run.ace === true`; a user config may still set it false.
 - **Every engine `follow-up` demotion carries a `DEMOTE_REASONS` prefix.** The closed prefix enum
   is canonical in `skills/war/assets/land-decision.mjs` and hand-mirrored in
-  `workflow-template.js` with a mirror-registry row and an `F07` registration. Thirteen members:
+  `workflow-template.js` with a mirror-registry row and an `F07` registration. The members:
   `demote:absorb-regressed`, `demote:absorb-blocked`, `demote:fileless`, `demote:task-unapproved`,
   `demote:sweep-skipped`, `demote:sweep-discarded`, `demote:terminal-pass`, `demote:exclusion-set`,
   `demote:release-slot`, `demote:floor-skipped`, `demote:ask-unruled-afk`, `demote:unclassified`,
-  `demote:land-gate`.
+  `demote:land-gate`, `demote:hotspot-limit`.
   `demote()` validates every `follow-up` reason against the enum at runtime; on a miss it prepends
   `demote:unclassified` (itself a member) and logs the site loudly, never a throw. A failed
   attempt (an untouched file, a non-moved tip after a polish, subset or re-entry dispatch, a red
@@ -428,6 +429,26 @@ PIN-15, PIN-16) sets two rules on the terminal-disposition ladder:
   bullet (the Residual rule), `schemas.md`'s `barrier` provenance row, and `file-followups.md` carry
   these facts; the retired every-absorb-demotes Residual-rule wording is guard-bound absent on
   `skills/war/SKILL.md` and on this ADR's Decision text (`ace-off-route`).
+
+### The hot spot route
+
+The steering plan (`docs/plans/2026-12-30-steer-a-running-phase.md`, D7, D8, D19, D20, PIN-7, PIN-8) gives
+the `performance` seat a finding with a `hotspot` field: a slow place of the flame graph and the gain of a
+concrete fix.
+
+- **The engine sets the severity.** It comes from the expected gain, through the constants
+  `HOTSPOT_MAJOR_GAIN` and `HOTSPOT_MINOR_GAIN` in `workflow-template.js`, and not from the word of the seat.
+  A smaller gain, or no fix, is no finding. Only the first audit round of a task takes a new hot spot. The
+  engine knows a repeated one by its `frame`.
+- **A trade-off is an ask at each severity.** If the fix adds a cache, new state or a new order, the engine
+  parks the hot spot before it collects the blockers. So a Major ask blocks nothing and gets no fix round. In
+  an `--afk` run the engine clears the ask and routes the hot spot by severity. `steer.mjs` mirrors this
+  rule, so that the watcher shows the question.
+- **A hot spot never holds a phase.** A Major one gets at most `HOTSPOT_FIX_ROUNDS` fix rounds. Then, or when
+  the fix worker returns blocked or the round limit is spent, `fileHotspot` files it with the demote reason
+  for the hot spot limit, and the task merges. A slowdown that the task adds is a normal finding and can hold.
+- **A fix needs a measured gain.** The fix worker returns the run times in `gains`. Without a gain the engine
+  records a note, and the hot spot gets no second round. ADR 0049 has the panel for such a fix.
 
 ### A note that names a fix reroutes to absorb; gate-audit-family rows route like any seat's
 
@@ -529,4 +550,5 @@ PIN-17) bounds Decision 4's `note` clause on two points (#2056):
 - 2026-11-11 · the relaunch-seed twin phrase reads `carried no map`, matching `schemas.md` · #2801 · retired: docs/adr/0013-commanders-intent-and-disposition-routing.md @ 06660104
 - 2026-11-12 · Decision 4 states the seat-conflict posture in place: a seat conflict with no fix parks its ask and holds the phase on purpose, and a fixable blocker takes a fix round first · #2557
 - 2026-11-12 · the `DEMOTE_REASONS` failed-attempt list matches GLOSSARY.md's **Demote reason prefix** entry: a dead ace worker leaves it, and a non-moved tip and a regressed multi-commit range join it · #2485 D2/D4 (plan 2026-11-08-doc-truth-drift-and-adr-hygiene D42) · failed because: a dead ace worker with a moved tip is re-audited, so it is no longer a failed attempt · retired: docs/adr/0013-commanders-intent-and-disposition-routing.md @ 49afcb1d
-- 2026-12-31 · the operator can rule an ask through a note while the phase runs, beside the Checkpoint gate · #2967 (plan 2026-12-30-steer-a-running-phase, Task 2.1)
+- 2026-12-31 · the operator can rule an ask through a note while the phase runs, beside the Checkpoint gate · #2967 (plan 2026-12-30-steer-a-running-phase, Task 2.1) · retired: docs/adr/0013-commanders-intent-and-disposition-routing.md @ 10df1eef
+- 2027-01-01 · the hot spot route joins the body: severity by gain, an ask at each severity, a limit on fix rounds and a measured gain. `demote:hotspot-limit` joins `DEMOTE_REASONS`, and the member list loses its count word · #2974 (plan 2026-12-30-steer-a-running-phase, Task 5.1) · retired: docs/adr/0013-commanders-intent-and-disposition-routing.md @ 9f77e207

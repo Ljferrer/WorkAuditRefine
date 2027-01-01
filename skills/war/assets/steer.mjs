@@ -5,7 +5,9 @@
 // never writes either file: a helper relays the notes file, and the engine returns receipts.
 //
 // Usage (<run> is the run folder, `.claude/war/runs/<runId>`):
-//   init     --run <run> [--phase <id> --working <branch> [--checkout <dir>]] [--skill <name>]
+//   init     --run <run> [--phase <id> --working <branch> [--checkout <dir>] [--plan-file <repo path>] [--afk]] [--skill <name>]
+//              Give --afk when the launch has `run.afk`, and --plan-file always. Without them the watcher can
+//              show a hot spot question, or a question on a stopped End state, that the engine does not hold.
 //   record   --run <run> --file <json>       { state?, rounds?, questions?, close? }
 //   watch    --run <run> --launch <id> --transcript <dir> [--start-ms <n>] [--poll-ms <n>]
 //   note     --run <run> --launch <id> --kind <kind> --text-file <file>, plus by kind:
@@ -122,28 +124,52 @@ export function terminalParks (rows, seen = []) {
     return false
   })
 }
-// The re-mint check (remintKey, remintNear and remintBlock): the same task, file and title, or the same
-// task and file with a near line, or with no line and the same title words. Two rows of one seat at one
-// commit are two findings.
+// The re-mint check (remintKey, frameless, remintNear and remintBlock): the same task, file and title, or the
+// same task and file with a near line, or with no line and the same title words. Two rows of one seat at one
+// commit are two findings. The engine knows a hot spot by its frame. So it repeats a row only by the first
+// rule, and only when that row has its frame or no frame.
 const LINE_WINDOW = 10
 const STOP_WORDS = new Set(['a', 'an', 'the', 'of', 'in', 'on', 'at', 'to', 'for', 'is', 'are', 'and', 'or', 'with', 'by', 'from', 'that', 'this', 'its', 'as', 'be'])
 const titleWords = t => String(t ?? '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w && !STOP_WORDS.has(w)).join(' ')
 const fileOf = f => named(f) ? relPath(f.file) : ''
 const rowKey = f => [f.task ?? '', fileOf(f), f.title ?? '', ...(blank(f.file) && blank(f.title)
-  ? [JSON.stringify([f.rationale ?? '', f.suggested_fix ?? '', (isObj(f.ask) && f.ask.question) ?? '', f.line ?? null, f.plan_ref ?? ''])] : [])].join('\0')
-const reminted = (f, seen) => seen.some(r => rowKey(r) === rowKey(f) || (fileOf(f) && String(r.task ?? '') === String(f.task ?? '') && fileOf(r) === fileOf(f)
+  ? [JSON.stringify([f.rationale ?? '', f.suggested_fix ?? '', (isObj(f.ask) && f.ask.question) ?? '', f.line ?? null, f.plan_ref ?? ''])] : []),
+  ...(f.hotspot && typeof f.hotspot.frame === 'string' ? ['frame ' + f.hotspot.frame.trim()] : [])].join('\0')
+const frameless = f => f.hotspot ? rowKey({ ...f, hotspot: null }) : null
+const reminted = (f, seen) => seen.some(r => [rowKey(f), frameless(f)].includes(rowKey(r)) || (!f.hotspot && fileOf(f) && String(r.task ?? '') === String(f.task ?? '') && fileOf(r) === fileOf(f)
   && !(r.seat != null && r.seat === f.seat && r.sha != null && r.sha === f.sha)
   && (Number.isFinite(f.line) ? Number.isFinite(r.line) && Math.abs(r.line - f.line) <= LINE_WINDOW
     : !Number.isFinite(r.line) && titleWords(r.title) === titleWords(f.title) && titleWords(f.title) !== '')))
+// A hot spot of the performance seat (hotspotRoute). `known` is the row that an earlier seat of the task
+// gave for this frame, and `open` says that the task is in its first audit round.
+export const HOTSPOT_MAJOR_GAIN = 25
+export const HOTSPOT_MINOR_GAIN = 10
+export const isHotspot = h => isObj(h) && !blank(h.frame) && [h.share, h.gain].every(n => Number.isFinite(n) && n >= 0)
+export function hotspotRoute (f, known, open, afk) {
+  if (!known && !open) return { drop: 'only the first audit round of a task takes a new hot spot' }
+  if (noFixText(f.suggested_fix)) return { drop: 'it names no fix, so it is no finding' }
+  const gain = Math.min(f.hotspot.gain, f.hotspot.share)
+  if (gain < HOTSPOT_MINOR_GAIN) return { drop: 'its gain of ' + gain + ' % is no finding' }
+  const { ask, barrier, findingClass, ...rest } = f
+  const row = { ...rest, ...(known ? { title: known.title, file: known.file, line: known.line } : {}), hotspot: { ...f.hotspot, gain }, severity: gain >= HOTSPOT_MAJOR_GAIN ? 'Major' : 'Minor', disposition: 'absorb' }
+  const asked = !!known && known.disposition === 'ask'
+  if (afk || !(asked || (open && (f.disposition === 'ask' || barrier === 'barrier:trade-off')))) return { row }
+  return { ask: { ...row, disposition: 'ask', ask: asked ? known.ask : ask } }
+}
+// The compare of onStoppedRow: the text of an End state without its list numbers, its tag and the marks
+// that the gate-audit prompt adds.
+const PROMPT_MARKS = ['[phase-wide: judged by the phase seat]', '[not judged: the operator stopped its task]']
+const normRef = s => PROMPT_MARKS.reduce((text, mark) => text.split(mark).join(''), String(s || '')).replace(/\s*·\s*(check:|gate:|backstop:|HARD at audit_sha)[\s\S]*$/i, '').replace(/\s*\[(check:|gate:|backstop:|HARD at audit_sha)\]\s*$/i, '').trim().replace(/\s+/g, ' ').toLowerCase()
+export const unnumbered = s => normRef(String(s || '').replace(/^(?:\s*\d+[.)]\s+)+/, ''))
 export function pinMismatch (a, b) {
   const isSha = s => typeof s === 'string' && /^[0-9a-f]{7,40}$/.test(s)
   return isSha(a) && isSha(b) && !a.startsWith(b) && !b.startsWith(a)
 }
-// The intake cleanup of a seat's findings (normalizeFinding and normalizeSeat), Minor and Nit only.
-function seatRows (result) {
+// The intake cleanup of a seat's findings (normalizeFinding and normalizeSeat).
+function cleanRows (result) {
   const out = []
   for (const raw of Array.isArray(result.findings) ? result.findings : []) {
-    if (!isObj(raw) || (raw.severity !== 'Minor' && raw.severity !== 'Nit')) continue
+    if (!isObj(raw)) continue
     const f = { ...raw, ...(typeof raw.file === 'string' ? { file: relPath(raw.file) } : {}) }
     if (!FINDING_CLASSES.includes(f.findingClass)) delete f.findingClass
     const empty = [f.title, f.rationale, f.suggested_fix, isObj(f.ask) ? f.ask.question : null, f.plan_ref].every(blank)
@@ -152,6 +178,8 @@ function seatRows (result) {
   }
   return out
 }
+// Minor and Nit only: a blocker has no disposition.
+const seatRows = result => cleanRows(result).filter(f => f.severity === 'Minor' || f.severity === 'Nit')
 
 // ---- The journal ---------------------------------------------------------------------------------
 // The last line can still be in the middle of its write: a tail that does not parse is not a row yet.
@@ -198,11 +226,15 @@ const auditTask = label => /^audit:(.+):[^:]+$/.exec(label.replace(/:rebut$/, ''
 // round only, so a question that a rebuttal or a re-audit after a fix does not repeat is never parked.
 // A later round replaces the earlier one only when it is complete. Until then the earlier questions
 // stay parked, so a ruling that arrives while the re-audit runs is accepted.
+// A question of a hot spot is different: the engine parks it when it reads the seat, and no later round
+// removes it.
 // `ended`: the launch is over, so no later row can end a wait and nothing is held back.
-export function parkedQuestions (rows, launch, ended = false) {
+// `more` comes from the launch row: `afk` (run.afk), and `key` and `endStates` for stoppedEndStates.
+export function parkedQuestions (rows, launch, ended = false, more = {}) {
+  const stopped = stoppedEndStates(rows, launch, more)
   const agents = new Map(), probes = new Map(), gated = new Map(), lateFixes = [], results = [], tasks = new Map()
   let phaseDiff = null, observed = new Map(), terminalAt = Infinity
-  const taskOf = id => tasks.get(id) || tasks.set(id, { fixes: 0, rounds: [] }).get(id)
+  const taskOf = id => tasks.get(id) || tasks.set(id, { fixes: 0, rounds: [], firstRound: true, spots: new Map() }).get(id)
   // A round is a run of audit seats of a task with no fix and no change to or from `:rebut` seats in it.
   const roundOf = label => {
     const id = auditTask(label)
@@ -216,7 +248,9 @@ export function parkedQuestions (rows, launch, ended = false) {
     if (!row) return
     if (row.type === 'started') {
       const label = String(row.label ?? ''), round = roundOf(label)
-      agents.set(row.agentId, { label, at, round })
+      // The first audit round of a task ends when the engine starts any step for it but an audit or its pin.
+      if (!/^audit(-pin)?:/.test(label)) for (const id of label.split(':')) if (tasks.has(id)) tasks.get(id).firstRound = false
+      agents.set(row.agentId, { label, at, round, firstRound: !!round && round.task.firstRound })
       if (round) round.open++
       // The journal names no roster, and a seat can start after another seat of its round ended. So a
       // round is complete only when the engine starts another step for its task (a fix, a rebuttal, a
@@ -245,8 +279,29 @@ export function parkedQuestions (rows, launch, ended = false) {
     else if (label.startsWith('evidence:')) {
       if (Array.isArray(result.phase_diff_files)) phaseDiff = new Set(result.phase_diff_files.map(relPath))
       observed = new Map((Array.isArray(result.perTask) ? result.perTask : []).filter(isObj).map(t => [t.taskId, t.observedHead]))
-    } else if (/^(gate-)?audit:/.test(label)) results.push({ label, startedAt: agent.at, result, round })
+    } else if (/^(gate-)?audit:/.test(label)) results.push({ label, startedAt: agent.at, result, round, firstRound: agent.firstRound })
   })
+  // judgeHotspots of the engine, for each performance seat in start order: the rows of an earlier seat
+  // decide a later one, so a seat waits while an earlier one of its round runs. It rewrites the result of
+  // the seat (severity by gain, a dropped row gone) and puts each question of a hot spot on `asks`.
+  // A late fix reads the hot spots of its origin task, and the polish task has none.
+  const fastSeat = label => /:performance$/.test(label.replace(/:rebut$/, '').replace(/:opus$/, ''))
+  for (const r of results.filter(r => r.round && fastSeat(r.label)).sort((a, b) => a.startedAt - b.startedAt)) {
+    const late = /:p[^:]+-latefix-\d+:/.test(r.label) ? lateFixes.findLast(l => l.at < r.startedAt) : null
+    const { spots } = late ? taskOf(late.origin) : r.round.task
+    const waits = !ended && [...agents.values()].some(a => !a.ended && a.round === r.round && a.at < r.startedAt && fastSeat(a.label))
+    const findings = []
+    r.asks = []
+    for (const f of cleanRows(r.result)) {
+      if (!isHotspot(f.hotspot)) { findings.push(f); continue }
+      if (waits) continue
+      const frame = f.hotspot.frame.trim(), route = hotspotRoute(f, spots.get(frame), r.firstRound && !/:p[^:]+-polish:/.test(r.label) && !late, more.afk === true)
+      if (route.drop) continue
+      spots.set(frame, route.ask || route.row)
+      if (route.ask) r.asks.push(route.ask); else findings.push(route.row)
+    }
+    r.result = { ...r.result, findings }
+  }
   const lastProbe = id => (probes.get(id) || []).at(-1)?.files ?? null
   // A late fix is judged by the probe of its origin task joined with its own probe, which runs after
   // its audit. Only the presence of a probe decides an ask, never its files, so an origin probe is
@@ -271,21 +326,25 @@ export function parkedQuestions (rows, launch, ended = false) {
   // the launch arguments carried in, and the text that an operator note added.
   const seen = [], polish = []
   const record = (f, route, task, label, result) => { if (route === 'follow-up' || (route === 'absorb' && (named(f) || f.severity === 'Minor'))) seen.push(stamped(f, task, label, result)) }
-  for (const { label, startedAt, result, round: seats } of results) {
+  for (const { label, startedAt, result, round: seats, asks } of results) {
     const gate = /^gate-audit:(.+):(execution-evidence|integrated-tip|end-state)$/.exec(label)
     if (gate) {
       const perTask = gate[2] === 'execution-evidence', task = perTask ? gate[1] : gate[1] + '-' + gate[2]
       if (perTask && pinMismatch(result.audit_sha, observed.get(task) || gated.get(task))) continue
       for (const f of seatRows(result)) {
+        // judgedOf of the engine: a stop note took this End state out of the phase.
+        if (stopped.has(unnumbered(f.plan_ref))) continue
         const route = gateAuditRoute(f, phaseDiff)
         if (route === 'ask') park(questionRow(launch, task, label, f)); else record({ ...f, task }, route, task, label, result)
       }
       continue
     }
     let task = auditTask(label)
-    if (!task || replaced(seats)) continue
-    if (/^p.+-polish$/.test(task)) { polish.push({ task, label, startedAt, result }); continue }
+    if (!task) continue
     const round = /^p.+-latefix-\d+$/.test(task) ? lateFixes.findLast(l => l.at < startedAt) : null
+    for (const f of asks ?? []) park(questionRow(launch, 'task' in f ? f.task : round ? round.origin : task, label.slice('audit:'.length), f))
+    if (replaced(seats)) continue
+    if (/^p.+-polish$/.test(task)) { polish.push({ task, label, startedAt, result }); continue }
     const diff = round ? lateDiff(task, round, startedAt) : lastProbe(task)
     if (round) task = round.origin
     for (const f of seatRows(result)) {
@@ -302,6 +361,37 @@ export function parkedQuestions (rows, launch, ended = false) {
     for (const f of parks([...from.keys()], seen)) park(questionRow(launch, f.task, from.get(f).slice('audit:'.length), f))
   }
   return [...out.values()]
+}
+// The End-state texts that an applied stop note took out of the phase, as `unnumbered` reads them. The
+// helper's `notes-read:` results carry the signed rows, and no row says what the engine did with them. So
+// this function applies the test of applyStop: a task of the phase (the provision result has a charge for
+// each) that no step named before the read. `endStates` are the numbered items of the plan, and an
+// End-state note replaces one. Without a key or a plan nothing is stopped, and the question shows.
+// Two residuals: a stop on a task whose dep failed counts here although the engine refuses it, and a stop
+// whose End state the plan words in another way than the launch arguments hides nothing.
+function stoppedEndStates (rows, launch, { key, endStates = [] }) {
+  const labels = new Map(), begun = new Set(), phaseTasks = new Set(), read = new Set(), stopped = new Set(), text = new Map(endStates.map(i => [i.n, i.text]))
+  for (const row of rows) {
+    if (!row) continue
+    if (row.type === 'started') {
+      const label = String(row.label ?? '')
+      labels.set(row.agentId, label)
+      for (const id of label.split(':').slice(1)) begun.add(id)
+      continue
+    }
+    const label = labels.get(row.agentId) ?? '', result = row.type === 'result' && isObj(row.result) ? row.result : {}
+    if (label.startsWith('provision:') && isObj(result.absorbCharges)) for (const id of Object.keys(result.absorbCharges)) phaseTasks.add(id)
+    if (!label.startsWith('notes-read:') || !Array.isArray(result.lines)) continue
+    for (const line of result.lines) {
+      let note = line
+      if (typeof line === 'string') try { note = JSON.parse(line.replace(/^\+/, '')) } catch { continue }
+      if (!verifyRow(note, key, launch) || read.has(note.id)) continue
+      read.add(note.id)
+      if (note.kind === 'end-state' && flat(text.get(note.ordinal) ?? '') === flat(note.oldText)) text.set(note.ordinal, note.newText)
+      if (note.kind === 'stop' && phaseTasks.has(note.task) && !begun.has(note.task) && Array.isArray(note.endStates)) for (const n of note.endStates) stopped.add(n)
+    }
+  }
+  return new Set([...stopped].map(n => unnumbered(text.get(n))).filter(Boolean))
 }
 // A finding with the task, the seat and the commit that the engine stamps on it (minorsOf).
 const stamped = (f, task, label, result) => ({ task, seat: result.seat ?? label, sha: result.audit_sha ?? null, ...f })
@@ -427,10 +517,10 @@ function git (cwd, ...args) {
 const quietly = fn => { try { return fn() } catch (e) { if (e instanceof SteerError) return null; throw e } }
 
 // The numbered End-state items of a plan, continuation lines joined, as the engine reads them.
-export function endStateItem (planText, ordinal) {
+function endStateItems (planText) {
   const lines = planText.split(/\r?\n/)
   const from = lines.findIndex(l => /^##\s+(?:AI-)?Commander's Intent/.test(l))
-  if (from < 0) return null
+  if (from < 0) return []
   const end = lines.findIndex((l, i) => i > from && /^##\s/.test(l))
   const intent = lines.slice(from + 1, end < 0 ? undefined : end)
   const items = []
@@ -440,8 +530,16 @@ export function endStateItem (planText, ordinal) {
     if (m) { items.push({ n: Number(m[1]), text: m[2].trim() }); open = true } else if (open && /^\s+\S/.test(line)) items.at(-1).text += ' ' + line.trim()
     else open = false
   }
-  const hits = items.filter(i => i.n === ordinal)
+  return items
+}
+export function endStateItem (planText, ordinal) {
+  const hits = endStateItems(planText).filter(i => i.n === ordinal)
   return hits.length === 1 ? hits[0].text : null
+}
+// What parkedQuestions needs of a launch beside its journal. Each part can be absent.
+function launchFacts (run, launch) {
+  const keyFile = join(run, launch.id + '.key'), plan = launch.planFile && quietly(() => readText(join(launch.checkout, launch.planFile), 'the plan'))
+  return { afk: launch.afk === true, key: existsSync(keyFile) ? readFileSync(keyFile, 'utf8').trim() : '', endStates: plan ? endStateItems(plan) : [] }
 }
 const flat = s => String(s).replace(/\s+/g, ' ').trim()
 
@@ -459,6 +557,8 @@ function cmdInit (o) {
   const phase = o.phase !== undefined
   if (phase) need(o, 'phase', 'working')
   const checkout = phase ? resolve(git(resolve(o.checkout || '.'), 'rev-parse', '--show-toplevel').trim()) : null
+  const planFile = phase && o['plan-file'] !== undefined ? repoPath(o['plan-file'], 'plan-file') : null
+  if (planFile) readText(join(checkout, planFile), 'the plan')
   mkdirSync(run, { recursive: true })
   return withLock(run, () => {
     const fresh = !existsSync(join(run, STATUS_FILE))
@@ -469,7 +569,7 @@ function cmdInit (o) {
       const launch = randomBytes(4).toString('hex'), noteKey = randomBytes(32).toString('hex'), notesFile = notesPath(run, launch)
       writeWhole(join(run, launch + '.key'), noteKey + '\n')
       writeWhole(notesFile, '')
-      s.launches.push({ id: launch, phase: o.phase, startedAt: now(), endedAt: null, checkout, working: o.working, notesFile, transcript: null, watch: null })
+      s.launches.push({ id: launch, phase: o.phase, startedAt: now(), endedAt: null, checkout, working: o.working, planFile, afk: !!o.afk, notesFile, transcript: null, watch: null })
       s.state = 'running'
       Object.assign(out, { launch, notesFile, noteKey })
     }
@@ -554,8 +654,9 @@ function cmdWatch (o) {
       // Print first, then record: a crash between the two shows a question twice, never zero times.
       const shown = editStatus(run, s => {
         // `receipts` ended the launch and may have read the asks of its return, which the journal lacks.
-        if (launchOf(s, o.launch).endedAt) return 0
-        const fresh = syncParked(s, o.launch, parkedQuestions(j.rows, o.launch))
+        const launch = launchOf(s, o.launch)
+        if (launch.endedAt) return 0
+        const fresh = syncParked(s, o.launch, parkedQuestions(j.rows, o.launch, false, launchFacts(run, launch)))
         for (const q of fresh) { showQuestion(q); q.shownAt = now() }
         return fresh.length
       })
@@ -734,7 +835,7 @@ function cmdClose (o) {
     if (launch.transcript && !launch.asksRead) {
       try {
         const { rows } = readRows(readFileSync(join(launch.transcript, 'journal.jsonl'), 'utf8'))
-        if (!journalFault(rows)) syncParked(s, launch.id, parkedQuestions(rows, launch.id, true))
+        if (!journalFault(rows)) syncParked(s, launch.id, parkedQuestions(rows, launch.id, true, launchFacts(run, launch)))
       } catch { /* the watcher already warned about this journal */ }
     }
     mirrorNotes(s, book)
@@ -787,7 +888,7 @@ function cmdStatus (o) {
 }
 
 const FLAGS = {
-  init: ['run', 'phase', 'working', 'checkout', 'skill'],
+  init: ['run', 'phase', 'working', 'checkout', 'plan-file', 'afk', 'skill'],
   record: ['run', 'file'],
   watch: ['run', 'launch', 'transcript', 'start-ms', 'poll-ms'],
   note: ['run', 'launch', 'kind', 'text-file', 'question', 'ruling', 'task', 'file', 'end-states', 'ordinal', 'plan-file', 'from', 'to'],
@@ -796,7 +897,7 @@ const FLAGS = {
   close: ['run', 'launch', 'moves', 'final'],
   status: ['json'],
 }
-const BOOLEAN_FLAGS = ['died', 'final', 'json']
+const BOOLEAN_FLAGS = ['afk', 'died', 'final', 'json']
 function main (argv) {
   const [cmd, ...rest] = argv
   if (!Object.hasOwn(FLAGS, cmd ?? '')) usage(`the command must be one of ${Object.keys(FLAGS).join(', ')}`)

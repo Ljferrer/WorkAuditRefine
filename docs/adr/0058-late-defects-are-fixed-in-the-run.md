@@ -76,4 +76,4 @@ This ADR amends four ADRs by reference. Their text stays as written, and each re
 ## Decision log
 
 - 2026-11-11 · adopted under the living-ADR law · #1850 (ADR 0063)
-- 2026-12-31 · the late fix of an operator note joins the pass, with its own budget and no charge · #2967 (plan 2026-12-30-steer-a-running-phase, D17)
+- 2026-12-31 · the late fix of an operator note joins the pass, with its own budget and no charge · #2967 (plan 2026-12-30-steer-a-running-phase, D17) · retired: docs/adr/0058-late-defects-are-fixed-in-the-run.md @ b49b9fab
