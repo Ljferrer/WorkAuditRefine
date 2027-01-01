@@ -135,7 +135,7 @@ rm -f "$TMP/subagent-meter.log" "$TMP/meter.log"
 seat_meter_on() { printf '{"hooks":{"seatMeter":true}}' > "$PROJ/.claude/war/config.json"; }
 seat_meter_on
 printf '%s' "$SUB" | sh "$TMP/gate.sh" subagent-stop.py
-if [ -s"$TMP/subagent-meter.log" ] && grep -q '"agent_type": "work-audit-refine:war-auditor"' "$TMP/subagent-meter.log" && grep -q '"banned_modal": 1' "$TMP/subagent-meter.log"; then pass 'case18 subagent-stop: scored row with seat attribution'; else fail 'case18 subagent-stop: scored row with seat attribution'; fi
+if [ -s "$TMP/subagent-meter.log" ] && grep -q '"agent_type": "work-audit-refine:war-auditor"' "$TMP/subagent-meter.log" && grep -q '"banned_modal": 1' "$TMP/subagent-meter.log"; then pass 'case18 subagent-stop: scored row with seat attribution'; else fail 'case18 subagent-stop: scored row with seat attribution'; fi
 if [ ! -e "$TMP/meter.log" ]; then pass 'case19 log separation: subagent rows never touch meter.log'; else fail 'case19 log separation: subagent rows never touch meter.log'; fi
 printf '{"hooks":{"replyStandard":false,"seatMeter":true}}' > "$PROJ/.claude/war/config.json"
 rm -f "$TMP/subagent-meter.log"
