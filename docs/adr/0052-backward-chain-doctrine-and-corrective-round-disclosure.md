@@ -163,8 +163,8 @@ engine writes each list to the phase report's `notes`. ADVISORY POLISH runs besi
 so it fixes a sibling site only in its own files or a listed row's file. Its list of other siblings
 reaches the phase report for a ruling. A listed row in a fenced file goes to the sweep before dispatch. A cross-file claim
 rule for polish was ruled, then split into #2578, because it needs a change to how the
-merge step replays commits. The sweep stays one commit that one panel judges, so ADR 0012's
-discard guard holds. The terminal pass stays one commit that one seat judges, and that pass
+merge step replays commits. The sweep stays one commit, plus one commit for each hot spot (ADR 0013,
+the hot spot route), and one panel judges them together, so ADR 0012's discard guard holds. The terminal pass stays one commit that one seat judges, and that pass
 forward-reverts a regression.
 
 ## Consequences
@@ -245,3 +245,4 @@ is a separate `war-followup` issue filed at the plan's land Checkpoint.
   #2302
 - 2026-11-02 · eleven rules on six builds · #2167, #2127 (limit ruled in PR #2577) · retired: docs/adr/0052-backward-chain-doctrine-and-corrective-round-disclosure.md @ 9b785b03
 - 2026-11-05 · the glossary moved to GLOSSARY.md · #2636 · retired: docs/adr/0052-backward-chain-doctrine-and-corrective-round-disclosure.md @ b31d2203
+- 2027-01-01 · the sweep makes an own commit for each hot spot, and one panel judges all its commits · #2974 (plan 2026-12-30-steer-a-running-phase, Task 5.1)
