@@ -1,0 +1,36 @@
+# Publishes each release to the `directory` branch, the slim copy of WAR that Anthropic's
+# plugin directory reads. An equal or older version publishes nothing, so a rerun is safe.
+# This workflow is WAR-repo-only: it is not plugin code.
+name: directory-build
+
+on:
+  push:
+    branches: [master]
+    paths: ['.claude-plugin/plugin.json']
+  workflow_dispatch:
+
+permissions: {}
+
+# One run at a time. A newer run waits for the one that is pushing.
+concurrency:
+  group: directory-build
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/master' # a manual start can name another branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the push to `directory`
+    steps:
+      - uses: actions/checkout@v4 # keeps the push token in this checkout's Git config
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24' # node:sqlite / FTS5 floor
+      # An exact version, so a new check cannot change a release. The strict directory
+      # check needs 2.1.305 or later.
+      - run: npm install --global @anthropic-ai/claude-code@2.1.345
+      - run: bash .github/directory-build.test.sh
+      - run: node .github/directory-build.mjs build "$RUNNER_TEMP/build"
+      # Runs `claude plugin validate --profile directory --strict` before it pushes.
+      - run: node .github/directory-build.mjs publish "$RUNNER_TEMP/build" origin
