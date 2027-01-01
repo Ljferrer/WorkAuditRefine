@@ -7,7 +7,7 @@
 # `*war-evidence-auditor`, same deny set — group O), it allows
 # ONLY a single git read-subcommand (diff/log/show/merge-base/rev-parse/status/
 # ls-files/ls-tree/cat-file/blame, plus read-form branch, plus the one policed
-# grep form `git grep -F|-E -e <token>...` — groups P and GF) with no shell
+# grep form `git grep [-F|-E] -e <token>...` — groups P and GF) with no shell
 # metacharacters outside an admitted quoted value (group Q). Anything else → DENY
 # (exit 2). The war-helper arm has its own policy: the same set plus
 # ls-remote, rev-list, patch-id, hash-object and cherry, and one pipe between
@@ -480,7 +480,7 @@ expect_deny "G4: git stash → denied (write op)" \
 expect_deny "G5: git fetch → denied (not in read allowlist)" \
   "$(auditor_cmd "git fetch")"
 
-# G6: git grep — admitted in ONE policed form only: `-F` (or `--fixed-strings`) or `-E`, plus
+# G6: git grep — admitted in ONE policed form only: `-F` (or `--fixed-strings`), `-E` or neither, plus
 # one or more `-e <token>` (ADR 0029 Amendment 2026-11-08, group GF).
 # This row was the mechanical record of three grep-verb rejections (ADR 0029's
 # rejected-and-deferred option, the 2026-07-22 spec's D3, the 2026-07-26 spec's D2). The
@@ -496,9 +496,9 @@ expect_allow "G6: git grep -F -e token allowed (the base admitted grep form; ADR
 
 # ---------------------------------------------------------------------------
 # CASE GROUP P: the policed `git grep` grammar (D21, ADR 0029 Amendments
-# 2026-10-22 and 2026-11-08). The guard parses the grep tokens itself: exactly
-# one selector, `-F` (or `--fixed-strings`) or `-E`, is required, one or more
-# `-e <token>` are required, the optional read flags are `-n -i -l -w -c` (bare
+# 2026-10-22 and 2026-11-08). The guard parses the grep tokens itself: at
+# most one selector, `-F` (or `--fixed-strings`) or `-E`, is admitted, one or more
+# `-e <token>` are required, the optional read flags are `-n -i -l -w -c -o -h` (bare
 # or in a short cluster parsed letter by letter), the context counts are
 # `-A/-B/-C <n>` and `-A<n>` (group GF), at most one bare revision, and an
 # optional `-- <pathspec>...` (a glob byte passes only inside a quoted value,
@@ -512,8 +512,8 @@ expect_allow "G6: git grep -F -e token allowed (the base admitted grep form; ADR
 expect_allow "P1: git grep -F -e token allowed" \
   "$(auditor_cmd "git grep -F -e token")"
 
-expect_deny_teach "P2: git grep without -F denied" \
-  "$(auditor_cmd "git grep -e token")" "git grep admits one form only"
+expect_allow "P2: git grep -e token → allowed (no selector: a basic regex; #2950, #2951)" \
+  "$(auditor_cmd "git grep -e token")"
 
 expect_deny_teach "P3: git grep -O denied" \
   "$(auditor_cmd "git grep -F -e token -O")" "-O runs a pager command"
@@ -553,8 +553,8 @@ expect_allow "P10: git grep --fixed-strings -e token → allowed (long -F spelli
 expect_allow "P11: git grep -nF -e token → allowed (short cluster parsed letter by letter)" \
   "$(auditor_cmd "git grep -nF -e token")"
 
-expect_allow "P12: git grep -F -n -i -l -w -c -e token → allowed (every optional read flag)" \
-  "$(auditor_cmd "git grep -F -n -i -l -w -c -e token")"
+expect_allow "P12: git grep -F -n -i -l -w -c -o -h -e token → allowed (every optional read flag)" \
+  "$(auditor_cmd "git grep -F -n -i -l -w -c -o -h -e token")"
 
 expect_allow "P13: git grep -F -e token HEAD~1 → allowed (one revision)" \
   "$(auditor_cmd "git grep -F -e token HEAD~1")"
@@ -600,8 +600,8 @@ expect_deny_teach "P25: git grep -F -P -e token → denied (--perl-regexp short 
 expect_deny_teach "P26: git grep -F -e token --extended-regexp → denied (long regex selector)" \
   "$(auditor_cmd "git grep -F -e token --extended-regexp")" "git grep admits one form only"
 
-expect_deny_teach "P27: git grep -F -e token -o → denied (-o stays out of the grammar)" \
-  "$(auditor_cmd "git grep -F -e token -o")" "git grep admits one form only"
+expect_allow "P27: git grep -F -e token -o → allowed (prints only the match; #2950, #2951)" \
+  "$(auditor_cmd "git grep -F -e token -o")"
 
 # P28/P29: the unlisted-verb deny and the not-a-git deny name the policed
 # fallback beside the Grep tool (D21: deny messages that pointed only at the
@@ -1249,7 +1249,7 @@ expect_allow "Q70: eight quoted values sit at the cap" \
 # branch and grep keep their policed grammars with a quoted value in play.
 expect_deny "Q71: branch denies a bare quoted name" "$(q_cmd "git branch 'a b'")"
 expect_deny "Q72: branch denies a quoted flag value" "$(q_cmd "git branch --contains='a b'")"
-expect_deny_teach "Q73: grep still needs -F or -E" "$(q_cmd "git grep -e 'a b'")" "git grep admits one form only"
+expect_allow "Q73: grep needs no selector with a quoted value" "$(q_cmd "git grep -e 'a b'")"
 expect_allow "Q74: grep takes several -e, one of them quoted (ADR 0029 Amendment 2026-11-08)" "$(q_cmd "git grep -F -e a -e 'b c'")"
 expect_deny "Q75: grep -O value quoted" "$(q_cmd "git grep -O'vim x' -F -e t")"
 expect_deny "Q76: grep -O flag quoted" "$(q_cmd "git grep '-O x' -F -e t")"
@@ -1310,7 +1310,7 @@ expect_deny_teach "Q87d: the placeholder names the quoted value" "$(q_cmd "git '
 
 # Self-correcting deny text (#1915 direction 1, #2162 option b).
 expect_deny_teach "Q89: quoted bare git grep denies at the grep grammar (the #1412 shape)" \
-  "$(q_cmd "git grep 'a\\|b'")" "-F (or --fixed-strings) or -E is missing"
+  "$(q_cmd "git grep 'a\\|b'")" "at least one -e <token> is required"
 expect_deny_teach "Q89b: a refused quote plus a pipe names the quote rule" \
   "$(q_cmd "git log --since='a b' | wc -l")" "the quote rule fired"
 expect_deny_teach "Q90: metacharacter deny names the quoted form" "$(q_cmd "git log -Ga[b]")" "single-quote the whole value"
@@ -1418,7 +1418,7 @@ expect_deny_teach "DC26: git grep a\\|b → an in-word backslash stays a metacha
 # PIN-4; #1915, #2374, #2581, #2583, #2627; ADR 0029 Amendment 2026-11-08).
 # Admitted: several -e <token>, -A/-B/-C <n> and -A<n> (digits only), -E as
 # the regex selector beside -F, a dash-led quoted -e value, and --list plus
-# one pattern word on branch. Exactly one of -F/-E. Still denied: -O, -f,
+# one pattern word on branch. At most one of -F/-E. Still denied: -O, -f,
 # --no-index, --recurse-submodules, -P, -G, -E with -F, branch write flags, a
 # second bare revision and a mid-word quote. gf_allow records each admit row's
 # command for the git_runs check below (constraint 8).
@@ -1438,6 +1438,22 @@ gf_allow "GF9: git grep -nE -e 'a|b' HEAD -- 'docs/*.md' (-E in a cluster)" "git
 gf_allow "GF10: git branch --list war-x (--list plus one bare pattern)" "git branch --list war-x"
 gf_allow "GF11: git grep -F -e '--textconv' (a dash-led -e value is data)" "git grep -F -e '--textconv'"
 gf_allow "GF12: git grep -F -e '-O vim' (an -O spelling as -e data)" "git grep -F -e '-O vim'"
+gf_allow "GF39: git grep -n -e foo HEAD -- hooks (no selector, revision and pathspec)" "git grep -n -e foo HEAD -- hooks"
+gf_allow "GF33: git grep -hoE -e 'a|b' (-h and -o in a cluster)" "git grep -hoE -e 'a|b'"
+gf_allow "GF40: git grep -F -e --output=x (an --output spelling as -e data)" "git grep -F -e --output=x"
+gf_allow "GF41: git grep -e foo -- -o (an -o spelling as a pathspec)" "git grep -e foo -- -o"
+expect_deny_teach "GF34: git grep -e foo -O → denied (no selector opens no pager)" \
+  "$(q_cmd "git grep -e foo -O")" "-O runs a pager command"
+expect_deny_teach "GF35: git grep -oO -e foo → denied (-O after -o in a cluster)" \
+  "$(q_cmd "git grep -oO -e foo")" "-O runs a pager command"
+expect_deny_teach "GF36: git grep foo → denied (no selector, the pattern must ride -e)" \
+  "$(q_cmd "git grep foo")" "at least one -e <token> is required"
+# GF37 is a labelled token-shape row (constraint 8's exception): git grep has
+# no --output option, so no git-valid form of this shape exists.
+expect_deny_teach "GF37: git grep -e foo --output=x → denied (the grep loop, not the output scan)" \
+  "$(q_cmd "git grep -e foo --output=x")" "'--output=x' is not part of that form"
+expect_deny_teach "GF38: git ls-files -o → denied (the output scan still reads every other verb)" \
+  "$(q_cmd "git ls-files -o")" "output-to-file flag"
 expect_deny_teach "GF13: git grep -F -e foo -O → denied" \
   "$(q_cmd "git grep -F -e foo -O")" "-O runs a pager command"
 expect_deny_teach "GF14: git grep -F -f pats -e foo → denied" \
@@ -1523,10 +1539,10 @@ done <<EOF
 $_gf_cmds
 EOF
 n=$((n + 1))
-if [ -z "$_gf_bad" ] && [ "$_gf_checked" = 12 ]; then
+if [ -z "$_gf_bad" ] && [ "$_gf_checked" = 16 ]; then
   printf 'ok %d - GF git_runs: all %d GF admit rows run under real git\n' "$n" "$_gf_checked"
 else
-  printf 'FAIL %d - GF git_runs: checked %d of 12, git refused: %s\n' "$n" "$_gf_checked" "$_gf_bad"; fails=$((fails + 1))
+  printf 'FAIL %d - GF git_runs: checked %d of 16, git refused: %s\n' "$n" "$_gf_checked" "$_gf_bad"; fails=$((fails + 1))
 fi
 # GF18's deny row names a git-valid command: branch x is merged, so -d exits 0.
 n=$((n + 1))
@@ -1534,6 +1550,13 @@ if git_runs "git branch -d x"; then
   printf 'ok %d - GF18 git_runs: git branch -d x is git-valid\n' "$n"
 else
   printf 'FAIL %d - GF18 git_runs: git refused git branch -d x: %s\n' "$n" "$(head -c 200 "$_GFR/gr.err")"; fails=$((fails + 1))
+fi
+# GF38 names a git-valid command: ls-files -o lists untracked files.
+n=$((n + 1))
+if git_runs "git ls-files -o"; then
+  printf 'ok %d - GF38 git_runs: git ls-files -o is git-valid\n' "$n"
+else
+  printf 'FAIL %d - GF38 git_runs: git refused git ls-files -o: %s\n' "$n" "$(head -c 200 "$_GFR/gr.err")"; fails=$((fails + 1))
 fi
 # GF31 and GF32 name a git-valid command: blame -e is --show-email.
 n=$((n + 1))

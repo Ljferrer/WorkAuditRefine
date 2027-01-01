@@ -67,9 +67,10 @@ dirty working tree) instead of the committed tip the fact is supposed to describ
    auditor seat ran with `Read`, `Bash` and `StructuredOutput` only (43 of 43 auditors across two
    workflow runs had no `Grep` tool), so a verify-and-close claim had no search channel but whole-file
    Reads (plan [2026-10-20-rea-artifact-evidence](../plans/2026-10-20-rea-artifact-evidence.md) D21).
-   `hooks/validate-auditor-git.sh` therefore admits `git grep` with `-F` (or `--fixed-strings`) or `-E`
-   as its regex selector — exactly one of the two is required, so `-E -F` together denies — plus one or
-   more `-e <token>` (each value is data, as git reads it), optional `-n`, `-i`, `-l`, `-w`, `-c` (bare or
+   `hooks/validate-auditor-git.sh` therefore admits `git grep` with `-F` (or `--fixed-strings`), `-E`
+   or neither — `-E -F` together denies, and with neither git reads a basic regex unless
+   git config sets another pattern type — plus one or
+   more `-e <token>` (each value is data, as git reads it), optional `-n`, `-i`, `-l`, `-w`, `-c`, `-o`, `-h` (bare or
    in a short cluster parsed letter by letter), the context counts `-A <n>`, `-B <n>`, `-C <n>` and
    `-A<n>` (digits only, each its own token), at most one revision, and an optional
    `-- <pathspec>...` with no glob bytes. A quoted `-e` value that starts with `-` (`-e '- AMEND-'`) is
@@ -197,3 +198,4 @@ dirty working tree) instead of the committed tip the fact is supposed to describ
 - 2026-11-05 · the glossary moved to GLOSSARY.md · #2636 · retired: docs/adr/0029-capture-grounds-on-committed-tip.md @ b31d2203
 - 2026-11-08 · the auditor git guard's `git grep` form widens to several `-e`, `-A/-B/-C <n>` and `-A<n>`, `-E` as the second selector and a dash-led quoted `-e` value; `-O`, `-f`, `--no-index`, `--recurse-submodules`, `-P` and `-G` stay denied; `git branch --list` takes one pattern word; the residue deny names one of four rules (chain-operator, grouping, metacharacter, quote) · plan 2026-11-08-auditor-and-worker-guard-habits PIN-1 to PIN-5, #1829, #1915, #2374, #2581, #2583, #2627 · retired: docs/adr/0029-capture-grounds-on-committed-tip.md @ ca47abf5
 - 2026-11-11 · adopted under the living-ADR law · #1850 (ADR 0063) · retired: docs/adr/0029-capture-grounds-on-committed-tip.md @ 27e8bac4
+- 2026-12-31 · the auditor git guard's `git grep` form no longer requires `-F` or `-E`, and admits `-o` and `-h`; a missing selector was the largest refusal class in local transcripts (78 of 130 distinct refused searches), and the default basic regex opens no write, pager or second search root · #2950, #2951 · retired: docs/adr/0029-capture-grounds-on-committed-tip.md @ ae71a91b

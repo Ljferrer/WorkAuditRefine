@@ -312,6 +312,9 @@ for _pcmd in \
   "git -C $MAIN log --decorate-refs-exclude $TMP $_psha" \
   "git -C $MAIN log --decorate-refs-exclude=$TMP $_psha" \
   "git -C $MAIN grep -E -e $TMP $_psha -- x" \
+  "git -C $MAIN grep -o -e $TMP $_psha -- x" \
+  "git -C $MAIN grep -h -e $TMP $_psha -- x" \
+  "git -C $MAIN grep -hoF -e $TMP $_psha -- x" \
   "git -C $MAIN grep -A 2 -e $TMP $_psha -- x" \
   "git -C $MAIN grep -A2 -e $TMP $_psha -- x"
 do
@@ -395,11 +398,11 @@ if touched_is pq14 "$(printf '%s\n%s' "$WTB" "$WTD")"; then pass "a path after a
 # The clustered attached -G row (see pq1 above).
 prow pq15 "git -C $TMP/wtA log -sGS../wtD/f $_psha"
 if touched_is pq15 "$WTA"; then pass "a clustered attached -G pattern touches no sibling worktree"; else fail "a clustered attached -G pattern touched a sibling: |$(cat "$FP_ROOT/pq15/touched" 2>/dev/null)|"; fi
-# The grep forms validate-auditor-git.sh admits (PIN-22): `-E` is a no-value
-# letter and `-A/-B/-C <n>` or `-A<n>` a count, so neither makes the `-e` after
+# The grep forms validate-auditor-git.sh admits (PIN-22): `-E`, `-o` and `-h`
+# are no-value letters and `-A/-B/-C <n>` or `-A<n>` a count, so neither makes the `-e` after
 # it a path. From wtA each `-e` value names a sibling worktree file, and the
 # pathspec `f` is the only path: wtA alone is touched. GP1 is the plan's form;
-# GP2 to GP4 each go red when one of the forms is missing from the parser.
+# GP2 to GP6 each go red when one of the forms is missing from the parser.
 prow gp1 "git -C $TMP/wtA grep -E -A 2 -e ../wtB/f -e ../wtD/f -- f"
 if touched_is gp1 "$WTA"; then pass "GP1: grep -E -A 2 -e tok -e tok2 -- <path> touches only the path"; else fail "GP1: grep -E -A 2 -e .. -e .. touched more than the path: |$(cat "$FP_ROOT/gp1/touched" 2>/dev/null)|"; fi
 prow gp2 "git -C $TMP/wtA grep -A2 -e ../wtB/f -- f"
@@ -408,6 +411,10 @@ prow gp3 "git -C $TMP/wtA grep -E -e ../wtB/f -- f"
 if touched_is gp3 "$WTA"; then pass "GP3: -E leaves the -e after it a pattern"; else fail "GP3: -E made the -e value a path: |$(cat "$FP_ROOT/gp3/touched" 2>/dev/null)|"; fi
 prow gp4 "git -C $TMP/wtA grep -B 1 -C3 -e ../wtB/f -e ../wtD/f -- f"
 if touched_is gp4 "$WTA"; then pass "GP4: -B 1 and an attached -C3 leave the -e after them a pattern"; else fail "GP4: a -B or -C count made an -e value a path: |$(cat "$FP_ROOT/gp4/touched" 2>/dev/null)|"; fi
+prow gp5 "git -C $TMP/wtA grep -o -e ../wtB/f -- f"
+if touched_is gp5 "$WTA"; then pass "GP5: -o leaves the -e after it a pattern"; else fail "GP5: -o made the -e value a path: |$(cat "$FP_ROOT/gp5/touched" 2>/dev/null)|"; fi
+prow gp6 "git -C $TMP/wtA grep -hn -e ../wtB/f -- f"
+if touched_is gp6 "$WTA"; then pass "GP6: -h in a cluster leaves the -e after it a pattern"; else fail "GP6: -hn made the -e value a path: |$(cat "$FP_ROOT/gp6/touched" 2>/dev/null)|"; fi
 # Every pq and GP command is one git accepts (the git_runs rule above), and
 # the check reads exactly one command per row (pq_check: #2620).
 if pq_check "$_pq_cmds" "$_pq_n"; then pass "git accepts every pq and GP row command ($_pq_n rows checked)"; else fail "pq rows: $_pq_seen of $_pq_n checked, git refuses: $_pq_bad"; fi

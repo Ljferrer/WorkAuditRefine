@@ -9866,7 +9866,7 @@ test('D6 — branch flag enumeration: every token in the hook\'s canonical deny 
 
 // D6 (Task 6.1 ace, D21) — the same extraction-equality lock for the grep optional-flag enumeration.
 // The hook's grep deny string is CANONICAL (the `grep_deny` helper in hooks/validate-auditor-git.sh);
-// the card bullet and the dispatched literal list its optional flags (-n -i -l -w -c) as followers.
+// the card bullet and the dispatched literal list its optional flags as followers.
 // Reading the deny string and asserting every listed flag onto both mirrors makes a hook-side flag
 // change RED the mirrors instead of stranding them — the #1124 class the branch D6 test exists to catch.
 test('D6 — grep flag enumeration: every optional flag in the hook\'s canonical grep deny string reaches BOTH prompt mirrors (token-boundary matched)', async () => {
@@ -9884,11 +9884,11 @@ test('D6 — grep flag enumeration: every optional flag in the hook\'s canonical
   const toks = list.split('/').map(t => t.trim()).filter(Boolean)
   assert.ok(toks.length > 0, `grep optional-flag list parsed to zero tokens — ${REPOINT}`)
   toks.forEach(tok => assert.match(tok, /^-[a-z]$/, `grep optional-flag token "${tok}" is not a short flag — ${REPOINT}`))
-  // Reflow guard: a space-joined deny string ("optional -n -i -l -w -c") would leave the capture
+  // Reflow guard: a space-joined deny string ("optional -n -i") would leave the capture
   // holding only "-n" and the loop below green for the rest. The per-token loop ignores the hook's
-  // cluster case arm (`n|i|l|w|c)`), so the parsed list is set-equal to that arm's letters.
+  // cluster case arm, so the parsed list is set-equal to that arm's letters.
   const armLetters = (hookSh.match(/^\s*([a-z](?:\|[a-z])+)\)\s+;;$/m) || [])[1]
-  assert.ok(armLetters, `hook grep cluster case arm (n|i|l|w|c) not locatable — ${REPOINT}`)
+  assert.ok(armLetters, `hook grep cluster case arm not locatable — ${REPOINT}`)
   assert.deepEqual(toks.map(t => t.slice(1)).sort(), armLetters.split('|').sort(),
     `grep optional-flag list "${list}" is not set-equal to the hook's cluster case arm "${armLetters}" — a reflowed deny string, or a flag admitted on one side only; ${REPOINT}`)
   for (const tok of toks) {
@@ -9898,10 +9898,16 @@ test('D6 — grep flag enumeration: every optional flag in the hook\'s canonical
     }
   }
   // Plan 2026-11-08-auditor-and-worker-guard-habits T1.6 (PIN-3): the same deny string's selector clause
-  // ("-F (or --fixed-strings) or -E, never both"), its pattern clause ("one or more -e <token>") and its
+  // ("at most one of -F (or --fixed-strings) or -E, never both"), its pattern clause ("one or more -e <token>") and its
   // context-count clause ("context counts ... as their own tokens") reach both mirrors too, so a
   // hook-side widening or narrowing of the selector or the counts reds a mirror that did not follow.
   const selector = (denyStmt.match(/only: (.*?), never both/) || [])[1]
+  // The selector is optional on the hook, so both mirrors say "or neither" and name the one form that
+  // then finds nothing: a quoted a|b.
+  assert.match(denyStmt, /only: at most one of -F /, `the hook's selector clause is optional — ${REPOINT}`)
+  for (const [sName, sText] of [['war-auditor.md', auditorMd], ['auditPrompt()', auditP]]) {
+    assert.match(sText, /-E`? or neither \([^)]*a\|b`?[^)]*needs `?-E/, `${sName}: says the selector is optional and that a quoted a|b needs -E`)
+  }
   const pattern = (denyStmt.match(/one or more (-e) <token>/) || [])[1]
   const counts = (denyStmt.match(/context counts (.*?) as their own tokens/) || [])[1]
   assert.ok(selector && pattern && counts, `hook grep deny string's selector, pattern or context-count clause not locatable — ${REPOINT}`)
