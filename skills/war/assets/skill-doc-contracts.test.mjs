@@ -5053,7 +5053,7 @@ test('late-defect: doctrine base check — the Lead reads each new seed at the l
     [/A new row is a `carriedTasks` row, a follow-up you ruled fix-now, or a row you built for a `late-defect` hold you ruled fix-now, unless it is the held launch's own seed\./, 'the rows it covers'],
     [/`<base>` is the published working branch tip at the next phase's launch, and the integration branch tip at the relaunch of a held phase\. Run `git fetch origin` first\. Read the row's `file` with `git show <base>:<file>`, and find the construct that the row names\./, 'the base and the read'],
     [/Leave the row out only when you can show both: - The text at `<base>` does not have the defect that the row's `title` and `rationale` describe\. - You can name the commit that fixed it, from `git log <base> -- <file>`\./, 'both proofs'],
-    [/If you cannot show both, thread the row\./, 'the launch-on-doubt rule'],
+    [/If you cannot show both, thread the row\. A `merged\[\]` entry on a `carriedTasks` row is a second defect in the same file, so show both for each entry too\./, 'the launch-on-doubt rule, for each folded defect too'],
     [/A row with no `file` is always threaded\./, 'the fileless arm'],
     [/A row can also come from a polish, terminal or late-fix commit that never merged\. If the run transcripts show that commit and `git merge-base --is-ancestor <commit> <base>` exits 1, it replaces the second proof\./, 'the never-merged arm'],
     [/If the file or the construct is not at `<base>`, thread the row, unless the fixing commit removed the defect and did not move it, or the construct came only from the commit that never merged\./, 'the moved-construct arm'],
@@ -5069,6 +5069,7 @@ test('late-defect: doctrine base check — the Lead reads each new seed at the l
   assert.match(ld, /close the issue when the seeded task merges and every other row filed to that issue is fixed, per the issue rule in § The base check\./, 'the fix-now ruling keeps a shared issue open')
   assert.match(ld, /belongs to another finding\. Run \[the base check\]\(#the-base-check\) on the finished copy before you thread it\./, 'the fix-now ruling runs the base check')
   assert.match(ld, /`severity`, `title`, `rationale`, `file`, `suggested_fix`, `task`, `findingClass: 'behavior'` and `planSlug`\. Run \[the base check\]\(#the-base-check\) on each row, except the held launch's own seed\. If it leaves out every row, relaunch anyway: the relaunch drains the held return's `carriedPhaseClose`, and no such row holds the phase again\./, 'the late-defect hold runs the base check, and still relaunches when no row is left')
+  assert.match(ld, /Under `--afk` you rule it yourself, except where \[the base check\]\(#the-base-check\) says to stop and ask the operator: fix-now when/, 'the --afk ruling yields to the stop')
   assert.match(ld, /launched in the next phase from `args\.seededTasks`, unless the base check leaves it out\./, 'the glossary names the exception')
   const adr = norm(readFileSync(join(HERE, '..', '..', '..', 'docs', 'adr', '0058-late-defects-are-fixed-in-the-run.md'), 'utf8'))
   assert.match(adr, /as the next launch's `args\.seededTasks`, unless the base check shows that the launch base does not have the defect\./, 'ADR 0058 names the exception')

@@ -50,11 +50,11 @@ A good sibling sweep in an early late fix makes the later rows for the same surf
 A worker that makes no commit and returns a `blocked_reason` starting with `LATE_FIX_AT_TIP` gets one re-audit of the tip, if `probeDiff` shows an empty range.
 An approving re-audit drops the row, gives back the round's `origin.fixRounds` charge and records it on `lateFixed` with `atTip` (the `atTipFixed` flag).
 Otherwise the round stays charged and `lfPrior` drives the next round.
-There is still no pre-dispatch tip check, so each already-fixed row still spends one worker dispatch.
+The engine still has no pre-dispatch tip check, so each already-fixed row that reaches the pass spends one worker dispatch.
 Locate: the `LATE_FIX_AT_TIP` constant and the `atTipFixed` flag in `lateFixPass` (verify still present before acting, found at the model-routing plan's phase 5 landed tip).
 
 **Lead status (#2950).** The Lead now checks each new seed against the launch base before the launch, per `skills/war/references/late-defects.md` § The base check.
 That check is prose, so no code enforces it.
-The Lead never checks a held launch's own rows (operator ruling 2026-12-31), so the re-queue rule above does not cover them.
+The Lead never checks a held launch's own rows (operator ruling 2026-12-31), so the re-queue rule and the hold rule above do not cover them.
 
 Related: [[audit-log-finding-can-be-stale-by-land-time]], [[late-fix-pass-shipped-with-known-relaunch-residuals]].

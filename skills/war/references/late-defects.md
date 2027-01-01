@@ -29,7 +29,7 @@ Before you thread a row that is new to this launch, check it against the launch 
 
 A row can also come from a polish, terminal or late-fix commit that never merged. If the run transcripts show that commit and `git merge-base --is-ancestor <commit> <base>` exits 1, it replaces the second proof.
 
-If you cannot show both, thread the row. A row with no `file` is always threaded. If the file or the construct is not at `<base>`, thread the row, unless the fixing commit removed the defect and did not move it, or the construct came only from the commit that never merged. The same check applies under `--afk`.
+If you cannot show both, thread the row. A `merged[]` entry on a `carriedTasks` row is a second defect in the same file, so show both for each entry too. A row with no `file` is always threaded. If the file or the construct is not at `<base>`, thread the row, unless the fixing commit removed the defect and did not move it, or the construct came only from the commit that never merged. The same check applies under `--afk`.
 
 A row you leave out is fixed, not dropped. Write its `title`, its `file` and the commit that proves it into the ledger's phase `handoff` record of the phase that returned it, and into your phase report. If that phase has no `handoff` record, write it into the ledger's phase record. If the row has a filed issue, comment there with the commit. One issue can hold several rows, and some can come from an earlier phase or run. Read the issue body and its comments, and close it only when every row filed to it is fixed. Each of these is a gh-write, so run `gh-preflight.sh` first. If no row is left for a new seed-only phase, do not launch that phase.
 
@@ -51,7 +51,7 @@ On the final phase, or on a phase another hard escalation already holds, a late 
 - **fix-now:** relaunch the held phase as a sanctioned recovery relaunch ([resume-and-recovery.md](resume-and-recovery.md) § Recovery relaunch), with one `args.seededTasks` row per held defect. Build each row from the entry's `detail` and the seat's finding row in the run transcripts: `severity`, `title`, `rationale`, `file`, `suggested_fix`, `task`, `findingClass: 'behavior'` and `planSlug`. Run [the base check](#the-base-check) on each row, except the held launch's own seed. If it leaves out every row, relaunch anyway: the relaunch drains the held return's `carriedPhaseClose`, and no such row holds the phase again. When a merged task owns the file and its highest Late-Fix index is at `run.roundLimit`, the relaunch runs no fix round, and the row holds again.
 - **accept-with-a-written-reason:** file the defect as a `war-followup` issue whose body carries your reason. Then land the phase by the escalation-completion land in [resume-and-recovery.md](resume-and-recovery.md) § Checkpoint outcome handling, with the resolved gate green.
 
-Under `--afk` you rule it yourself: fix-now when the defect has a fix text, else accept-with-a-written-reason.
+Under `--afk` you rule it yourself, except where [the base check](#the-base-check) says to stop and ask the operator: fix-now when the defect has a fix text, else accept-with-a-written-reason.
 
 ## Glossary
 
