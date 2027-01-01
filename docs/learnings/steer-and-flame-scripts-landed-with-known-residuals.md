@@ -22,11 +22,11 @@ metadata:
     - steering
   created: 2026-12-31
   originSessionId: 47b94fac-63eb-48ca-9ec1-a7ed4c94c851
-  modified: 2027-01-01T08:48:29.918Z
+  modified: 2027-01-01T14:21:16.614Z
 ---
 
 Phase 1 landed both scripts with gaps. Phase 4 closed two gaps of `flame.mjs`.
-The `flame.mjs` list and the `absorb` item were read at landed tip e22d770c. The other `steer.mjs` items were read at 652005c8.
+The `flame.mjs` list was read at landed tip e22d770c. The `absorb` item was read at 56366fa4, which has the tree of phase 5 landed tip a627ac3a. The other `steer.mjs` items were read at 652005c8.
 
 **`skills/war/assets/flame.mjs`, closed in phase 4.**
 - `rank` gives a native `[no path]` frame no row when another frame of its stack has a position. A frame that starts with `(`, such as `(garbage collector)`, keeps its row.
@@ -39,9 +39,7 @@ The `flame.mjs` list and the `absorb` item were read at landed tip e22d770c. The
 - A file outside the repository named `subprocess.py`, such as `asyncio/subprocess.py`, counts as a synchronous child process.
 
 **`skills/war/assets/steer.mjs`.**
-- No test in `steer.test.mjs` pins the condition of the `absorb` arm in `record`, which is `named(f) || f.severity === 'Minor'`.
-  The only `absorb` row that a polish seat repeats names a file and is a Minor, so it satisfies both halves. Two seats raised this at the phase-close sweep, and the landed tip still has no such case.
-  The missing cases are a named Nit, a fileless Minor and a fileless Nit. See [[a-threshold-check-needs-a-fixture-at-the-boundary-and-per-arm-because-a-live-corpus-row-cannot-red-the-logic]].
+- Closed in phase 5: `steer.test.mjs` now has a fileless Minor, a fileless Nit and a named Nit for the `absorb` arm in `record`.
 - If a launch died and its journal is unreadable, a watcher started then prints only that the launch ended. `cmdClose` then skips the same journal silently.
   Its comment says that the watcher already warned, which is false here. The fault stands only in `watch.fault` of `status.json`.
 - `repoPath` keeps a backslash in a `--file` value. Nobody judged if that is a defect on Windows.
