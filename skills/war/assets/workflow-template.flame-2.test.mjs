@@ -252,9 +252,10 @@ test('flame-severity: the audit of a late fix that repeats an asked hot spot par
       if (/^audit:p3-latefix-1:performance/.test(label)) { lateAudits.push(label); return perf(structuredClone(again)) }
       return base(p, o)
     }
-    const { out } = await runPhase(LATE_FIX_ARGS({ tasks: [LATE_TASK({ roster: [{ lens: 'performance' }], worktree: '/wt/t1' })] }), impl, {}, src)
+    const { out, logs } = await runPhase(LATE_FIX_ARGS({ tasks: [LATE_TASK({ roster: [{ lens: 'performance' }], worktree: '/wt/t1' })] }), impl, {}, src)
     const how = JSON.stringify(again.disposition)
     assert.ok(lateAudits.length > 0, 'presence guard: the performance seat audits the late fix, ' + how)
+    assert.ok(logs.some(l => l.includes('ask collision merged as corroboration')), 'the repeat reaches the parked record, ' + how)
     assert.deepEqual(out.asks.map(a => [a.task, a.question]), [['t1', ASK.question]], 'the question stays under t1, ' + how)
     assert.deepEqual(filedOf(out), [], 'an asked hot spot is not filed, ' + how)
   }
