@@ -166,7 +166,7 @@ test('flame-severity: a spent round limit files the Major hot spot and not the M
   assert.deepEqual(filedOf(out).filter(f => f.demoteReason.includes('the round limit')).map(f => f.hotspot.frame), ['parse (src/a.js:10)'])
 })
 
-test('flame-severity: a hot spot that comes back only in the rebuttal of the last round is filed',async () => {
+test('flame-severity: a hot spot that comes back only in the rebuttal of the last round is filed', async () => {
   const bug = { severity: 'Major', title: 'the loop leaks', file: 'src/a.js', line: 40, rationale: 'r', suggested_fix: 'close it' }
   const red = { ...approveWith('audit:t1:correctness', [bug]), verdict: 'request_changes' }
   // The verdicts of the performance seat: the first panel and its rebuttal, then the last panel and its rebuttal.

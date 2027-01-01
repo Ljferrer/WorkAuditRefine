@@ -325,7 +325,7 @@ test('steer-watch: a stop hides a question only on an End state that the launch 
     const w = run(r.dir, 'watch', '--run', r.runDir, '--launch', i.launch, '--transcript', transcript, '--start-ms', '300', '--poll-ms', '20')
     assert.equal(w.code, EXIT.ok, w.err)
     assert.deepEqual(asked(), want, name)
-    run(r.dir, 'close', '--run', r.runDir, '--launch', i.launch)
+    ok(r.dir, 'close', '--run', r.runDir, '--launch', i.launch)
     assert.deepEqual(asked(), want, name + ': close reads the journal with the same facts')
   }
 })
@@ -350,7 +350,7 @@ test('steer-watch: init records the plan and the unattended mode, and the watche
     const w = run(r.dir, 'watch', '--run', r.runDir, '--launch', i.launch, '--transcript', transcript, '--start-ms', '300', '--poll-ms', '20')
     assert.equal(w.code, EXIT.ok, w.err)
     assert.deepEqual(asked(i), want)
-    run(r.dir, 'close', '--run', r.runDir, '--launch', i.launch)
+    ok(r.dir, 'close', '--run', r.runDir, '--launch', i.launch)
     assert.deepEqual(asked(i), want, 'close reads the journal with the same facts')
   }
 })
