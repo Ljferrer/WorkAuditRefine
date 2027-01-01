@@ -75,7 +75,9 @@ needs. It gains more only at a named trigger.
   inline, and the rest sits behind `when <trigger>, read references/<file>`.
 - **Tools.** Every `agents/*.md` card carries an explicit `tools:` line. A line that names more
   than a few MCP tools also names `ToolSearch`, so those tools stay deferred. `ToolSearch` is the
-  trigger pointer for tools.
+  trigger pointer for tools. One tool is exempt: `memory_query` marks itself `anthropic/alwaysLoad`,
+  so its schema loads in every session. Deferred, it was a name that 118 workers were told about
+  and none loaded. With the mark, 3 of 3 trial workers called it directly (Claude Code 2.1.345).
 - **Permission.** A guard holds one policy arm per `agent_type`. A seat's arm admits the least
   that seat's dispatches need. A rule that one seat has outgrown changes in that seat's arm, and
   the other arms stay as they are.

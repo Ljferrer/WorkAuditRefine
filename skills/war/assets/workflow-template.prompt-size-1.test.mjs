@@ -165,15 +165,15 @@ const pinOf = (bytes, conditional, pointers = POINTERS) => ({
 })
 const CHAIN = ['backward-chain fix', 'commit body layout']
 const PINS = {
-  'FIX_NEEDED': pinOf(5741, [...CHAIN, 'blocking findings', 'fix gate rule line', 'fix-round doctrine', 'gate line', 'task provenance']),
-  'floor retries': pinOf(4317, [...CHAIN, 'floor instruction', 'gate line', 'merge-slot rebase']),
-  'ace subset': pinOf(7391, [...CHAIN, 'ace commit rule', 'ace diff files', 'dead attempt', 'fix-round doctrine', 'gate line', 'preflight']),
-  'ace re-entry': pinOf(7449, [...CHAIN, 'ace commit rule', 'ace diff files', 'dead attempt', 'fix-round doctrine', 'gate line', 'preflight']),
-  'advisory polish': pinOf(7856, [...CHAIN, 'ace commit rule', 'ace diff files', 'already approved', 'fix-round doctrine', 'fix-round fence', 'fix-round files', 'fix-round scope', 'gate line']),
-  'phase-close sweep': pinOf(6728, [...CHAIN, 'ace diff files', 'fix-round doctrine', 'fix-round fence', 'fix-round scope', 'merged slices', 'queued findings', 'sweep instruction']),
-  'terminal pass': pinOf(7425, [...CHAIN, 'ace commit rule', 'ace diff files', 'fix-round doctrine', 'fix-round fence', 'fix-round scope', 'gate line']),
+  'FIX_NEEDED': pinOf(5711, [...CHAIN, 'blocking findings', 'fix gate rule line', 'fix-round doctrine', 'gate line', 'task provenance']),
+  'floor retries': pinOf(4287, [...CHAIN, 'floor instruction', 'gate line', 'merge-slot rebase']),
+  'ace subset': pinOf(7361, [...CHAIN, 'ace commit rule', 'ace diff files', 'dead attempt', 'fix-round doctrine', 'gate line', 'preflight']),
+  'ace re-entry': pinOf(7419, [...CHAIN, 'ace commit rule', 'ace diff files', 'dead attempt', 'fix-round doctrine', 'gate line', 'preflight']),
+  'advisory polish': pinOf(7826, [...CHAIN, 'ace commit rule', 'ace diff files', 'already approved', 'fix-round doctrine', 'fix-round fence', 'fix-round files', 'fix-round scope', 'gate line']),
+  'phase-close sweep': pinOf(6698, [...CHAIN, 'ace diff files', 'fix-round doctrine', 'fix-round fence', 'fix-round scope', 'merged slices', 'queued findings', 'sweep instruction']),
+  'terminal pass': pinOf(7395, [...CHAIN, 'ace commit rule', 'ace diff files', 'fix-round doctrine', 'fix-round fence', 'fix-round scope', 'gate line']),
   // The late-fix pass carries no backward-chain clause (late-defects Task 3.1), so it has no pointer clause.
-  'late-fix': pinOf(4643, ['fix-round doctrine', 'fix-round fence', 'fix-round scope', 'gate line', 'late-fix already fixed', 'late-fix instruction', 'late-fix slice'], []),
+  'late-fix': pinOf(4613, ['fix-round doctrine', 'fix-round fence', 'fix-round scope', 'gate line', 'late-fix already fixed', 'late-fix instruction', 'late-fix slice'], []),
 }
 
 for (const c of CLASSES) {

@@ -3501,11 +3501,18 @@ const workerIntentClause = intent
 // ace prompts, the phase-close sweep and the terminal pass) carries the line, not only the primary.
 const MEMORY_TOOL = 'mcp__plugin_work-audit-refine_war-memory__memory_query'
 const memoryQueryRepoArg = (typeof learningsTarget === 'string' && learningsTarget) ? `, repo: ${learningsTarget}` : ''
-const MEMORY_QUERY_BASE_LINE = memoryLocalRoot
-  ? pt`\nMEMORY QUERY: you MAY call the MCP tool \`${MEMORY_TOOL}\` ({query, local?, repo?, topK?}) mid-task when you hit something unfamiliar — it searches hot and archived lessons in both memory roots and never writes a lesson. Call it with local: ${memoryLocalRoot}${memoryQueryRepoArg} (the server never guesses a root from the cwd; only local gets a query-log line).\n`
+const memoryQueryLine = when => memoryLocalRoot
+  ? pt`\nMEMORY QUERY: ${when}, call the MCP tool \`${MEMORY_TOOL}\` ({query, local?, repo?, topK?}) with local: ${memoryLocalRoot}${memoryQueryRepoArg}.\n`
   : ''
+// The tool is always loaded, so its description carries what it searches and how to word a query.
+const MEMORY_QUERY_BASE_LINE = memoryQueryLine('if you hit something unfamiliar')
 // Workers and auditors also report use. The servitor has no lessonsUsed field (ADR 0055).
-const MEMORY_QUERY_TOOL_LINE = MEMORY_QUERY_BASE_LINE.replace(/\n$/, ' If a lesson changed your work, list its slug in lessonsUsed.\n')
+const withLessonsUsed = line => line.replace(/\n$/, ' If a lesson changed your work, list its slug in lessonsUsed.\n')
+const MEMORY_QUERY_TOOL_LINE = withLessonsUsed(MEMORY_QUERY_BASE_LINE)
+// A worker gets set moments, not an option: 118 workers saw the old "you MAY" line and none called the
+// tool. One line serves every war-worker dispatch, so it names the primary and the fix-round moment.
+const WORKER_MEMORY_QUERY_LINE = withLessonsUsed(memoryQueryLine(pt`once before your first edit (after you read the task's files, or in a fix round with the finding's words), and again when a test fails in a way you did not expect`)
+  .replace(/\n$/, ' If a call fails, go on without it.\n'))
 // Done-when threading (precision-chain D6, Task 1.3 — prompt truth): the task's `Done when:` acceptance
 // command rides every TASK-SCOPED worker-family dispatched prompt — the primary dispatch plus each
 // task-scoped fix-family prompt (the harness's DONE_WHEN_SITES enumerates them) — as a `Done when:` line beside the
@@ -5234,7 +5241,7 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
         + FIX_ROUND_DOCTRINE_CLAUSE
         + chainFixClause(r.task, chainRound, 'ace subset', sub.findings.map(relationTagOf))
         + pt`Dead attempt: discard UNCOMMITTED changes in THIS worktree only (git checkout -- .) — never any shared ref or history rewrite. Rule: ${NEVER_MOVE_LITERAL}. Commit and push ${r.task.branch}.`
-        + releaseSlotAceClause(r.task) + ACE_DIFF_FILES_CLAUSE + intentClause + MEMORY_QUERY_TOOL_LINE + provisionClause + reaClauseOf(r.task),
+        + releaseSlotAceClause(r.task) + ACE_DIFF_FILES_CLAUSE + intentClause + WORKER_MEMORY_QUERY_LINE + provisionClause + reaClauseOf(r.task),
         { agentType: NS + 'war-worker', phase: 'Audit', label: aceLabel(r, 'subset'), schema: WORKER_RESULT, ...aceSpawn(r, sub.findings) }))
       // A subset worker death (D21) reads through deathOf FIRST — the site-named cause becomes the
       // abandon reason below, never a hold and never a content verdict.
@@ -5393,7 +5400,7 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
         + FIX_ROUND_DOCTRINE_CLAUSE
         + chainFixClause(r.task, chainRound, 'ace re-entry', batch.map(relationTagOf))
         + pt`Dead attempt: discard UNCOMMITTED changes in THIS worktree only (git checkout -- .) — never any shared ref or history rewrite. Rule: ${NEVER_MOVE_LITERAL}. Commit and push ${r.task.branch}.`
-        + releaseSlotAceClause(r.task) + ACE_DIFF_FILES_CLAUSE + intentClause + MEMORY_QUERY_TOOL_LINE + provisionClause + reaClauseOf(r.task),
+        + releaseSlotAceClause(r.task) + ACE_DIFF_FILES_CLAUSE + intentClause + WORKER_MEMORY_QUERY_LINE + provisionClause + reaClauseOf(r.task),
         { agentType: NS + 'war-worker', phase: 'Audit', label: aceLabel(r, 'reentry'), schema: WORKER_RESULT, ...aceSpawn(r, batch) }))
       // a re-entry worker death (D21) takes the existing abandon arm, site-named
       const rwWhy = deathOf(rw) || nullDied(rw, aceLabel(r, 'reentry')) || blockedReason(rw)
@@ -5649,7 +5656,7 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
           + FIX_ROUND_SCOPE_CLAUSE
           + fixRoundFenceClause(polishFence)
           + POLISH_FILES_CLAUSE
-          + releaseSlotAceClause(r.task) + ACE_DIFF_FILES_CLAUSE + intentClause + MEMORY_QUERY_TOOL_LINE + provisionClause + reaClauseOf(r.task),
+          + releaseSlotAceClause(r.task) + ACE_DIFF_FILES_CLAUSE + intentClause + WORKER_MEMORY_QUERY_LINE + provisionClause + reaClauseOf(r.task),
           { agentType: NS + 'war-worker', phase: 'Audit', label: aceLabel(r, 'polish'), schema: WORKER_RESULT, ...aceSpawn(r, aceable) }))
         recordIgnoreList('advisory polish', r.task.id, ace)
         // an ace worker death (D21) or a resolved null (#2555 D11) takes the existing failed-attempt arm, site-named
@@ -5843,7 +5850,7 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
         // deliberately BARE — it is the pinned in-thunk pt-throw trigger (criterion 3's fixture) and a
         // registered member of the remaining-bare-interpolation census.
         + pt`Sub-issue #${task.issue ?? '<unset>'} — ${task.title}\nPlan slice: ${task.planSlice ?? '<unset>'}\nPlan file: ${(plan && plan.file) ?? '<unset>'}\nGate: ${plan.gate}${doneWhenClause(task)}${workerIntentClause}`
-        + taskProvenanceClause + MEMORY_QUERY_TOOL_LINE + workerMemClause(task.id) + provisionClause + reaClauseOf(task) + workerExtraCtx
+        + taskProvenanceClause + WORKER_MEMORY_QUERY_LINE + workerMemClause(task.id) + provisionClause + reaClauseOf(task) + workerExtraCtx
         + '\n' + COMMENT_LAG_RULE + '\n' + PLAN_DEFECT_RULE + '\n' + FILES_CHANGED_RULE + '\n' + ACCEPTANCE_IDS_RULE
         // BACKWARD-CHAIN WORK (D1/D5): the worker `## The rules` block rides the work: build ONLY.
         + BACKWARD_CHAIN_WORK_CLAUSE,
@@ -6007,7 +6014,7 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
           + b.map((f, i) => pt`${i + 1}. [${f.severity}] ${f.title ?? ''} (${f.file ?? ''}${f.line ? ':' + f.line : ''}) — ${indentLines(f.rationale ?? '')}${f.suggested_fix ? pt`\n      → ${f.suggested_fix}` : ''}`).join('\n') + '\n'
           + FIX_ROUND_DOCTRINE_CLAUSE
           + chainFixClause(task, chainRound, 'FIX_NEEDED', b.map(relationTagOf))
-          + taskProvenanceClause + workerMemClause(task.id) + MEMORY_QUERY_TOOL_LINE + provisionClause + reaClauseOf(task),
+          + taskProvenanceClause + workerMemClause(task.id) + WORKER_MEMORY_QUERY_LINE + provisionClause + reaClauseOf(task),
           { agentType: NS + 'war-worker', phase: 'Audit', label: `fix:${task.id}:r${round + 1}`, schema: WORKER_RESULT, ...routeWorker(task, 'fix') })
         const fixNull = nullDied(fix, 'fix:' + task.id + ':r' + (round + 1)); if (fixNull) { verdict = 'env-died'; blocked = fixNull; break }
         const fixWhy = blockedReason(fix); if (fixWhy) { verdict = 'escalate'; blocked = fixWhy; break }
@@ -6585,7 +6592,7 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
             // definition (a floor correction threads no audit finding and no relation tag) — ONE
             // prompt-build site emitting the four labels below.
             + chainFixClause(r.task, correctiveRoundOf('floor', r.task), 'floor family (add-test, make-pass, cite-budget, package-it)', [])
-            + workerMemClause(r.task.id) + MEMORY_QUERY_TOOL_LINE + provisionClause + reaClauseOf(r.task),
+            + workerMemClause(r.task.id) + WORKER_MEMORY_QUERY_LINE + provisionClause + reaClauseOf(r.task),
             // #817: routeWorker(r.task, 'fix') makes the add-test/package-it/make-pass/cite-budget floor retry tier-aware,
             // uniform with the fix: class, routing.classes.<class>.fix included (absent agents.worker.fix and routing ⇒
             // inherit-base — byte-identical); ace: runs via aceSpawn.
@@ -7705,7 +7712,7 @@ const lateFixPass = async () => {
         + FIX_ROUND_SCOPE_CLAUSE
         + 'If the integrated tip already fixes the defect, make NO commit: return status blocked, blocked_reason starting ' + LATE_FIX_AT_TIP + ', and head_sha the unchanged tip (git rev-parse HEAD); the roster re-audits that tip.\n'
         + fixRoundFenceClause(lfFence)
-        + MEMORY_QUERY_TOOL_LINE + provisionClause + reaClauseOf(origin),
+        + WORKER_MEMORY_QUERY_LINE + provisionClause + reaClauseOf(origin),
         { agentType: NS + 'war-worker', phase: 'Work', label: 'late-fix:' + lfOriginId + ':r' + lfRound, schema: WORKER_RESULT, ...spawnWorker('fix') })
       // each round charges the origin task's budget (PIN-8)
       origin.fixRounds = lfRound
@@ -8067,7 +8074,7 @@ if (phaseCloseQueue.length > 0 && landDecision === 'landed') {
       + FIX_ROUND_DOCTRINE_CLAUSE
       + FIX_ROUND_SCOPE_CLAUSE
       + fixRoundFenceClause([...sweepExcl.keys()])
-      + MEMORY_QUERY_TOOL_LINE + provisionClause + reaClause,
+      + WORKER_MEMORY_QUERY_LINE + provisionClause + reaClause,
       // #817: this dispatch is DELIBERATELY non-tiered — the phase-close sweep is a fresh phase-scope
       // coherence worker over absorb findings, NOT a per-task fix follow-up, so it inherits the base worker,
       // never agents.worker.fix or .ace. (The four fix-follow-up classes are tier-aware: fix: and add-test:|package-it:
@@ -8264,7 +8271,7 @@ if (phaseCloseQueue.length > 0 && landDecision === 'landed') {
           + FIX_ROUND_DOCTRINE_CLAUSE
           + FIX_ROUND_SCOPE_CLAUSE
           + fixRoundFenceClause([...sweepExcl.keys()])
-          + MEMORY_QUERY_TOOL_LINE + provisionClause + reaClause,
+          + WORKER_MEMORY_QUERY_LINE + provisionClause + reaClause,
           { agentType: NS + 'war-worker', phase: 'Work', label: `terminal:phase-${ph.id}`, dispatchKind: 'terminal-pass', schema: WORKER_RESULT, ...spawnWorker('ace') })
         } catch (err) {
           const c = infraDeathCause(err)

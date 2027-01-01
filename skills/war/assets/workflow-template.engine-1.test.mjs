@@ -4622,6 +4622,29 @@ test('memory_query seat line: present in the dispatched worker prompt AND mirror
   assert.ok(!w.prompt.includes('war-memory.mjs query'), 'the dispatched worker prompt no longer carries the Bash self-query sentence')
 })
 
+test('memory_query worker moments: the worker prompt and card name both query moments, and the auditor and servitor lines stay optional', async () => {
+  const MOMENTS = [
+    /once before your first edit \(after you read the task's files, or in a fix round with the finding's words\), and again when a test fails in a way you did not expect/,
+    /If a call fails, go on without it\./,
+  ]
+  const { calls } = await runPhase(PROVISION_ARGS(), defaultImpl)
+  const line = memoryQueryLineOf(calls.find(isWorker).prompt)
+  const card = readFileSync(join(here, '../../../agents/war-worker.md'), 'utf8').split('## Prior lessons')[1].split('\n## ')[0]
+  for (const re of MOMENTS) {
+    assert.match(line, re, 'the dispatched worker line')
+    assert.match(card, re, 'the worker card')
+  }
+  for (const c of [calls.find(isAuditor), calls.find(isServitor)]) {
+    assert.match(memoryQueryLineOf(c.prompt), /^MEMORY QUERY: if you hit something unfamiliar, call the MCP tool/, seatOf(c.opts) + ' keeps the optional line')
+  }
+  // Every war-worker dispatch in the source takes the worker line: the optional line rides the auditor sites only.
+  const uses = src.split('\n').filter(l => /\+ (WORKER_)?MEMORY_QUERY_(TOOL_)?LINE/.test(l))
+  assert.ok(uses.filter(l => l.includes('provisionClause')).length >= 9, 'the worker dispatch sites are found (presence guard)')
+  for (const l of uses) {
+    assert.equal(l.includes('WORKER_MEMORY_QUERY_LINE'), l.includes('provisionClause'), 'worker site takes the worker line: ' + l.trim())
+  }
+})
+
 test('memory_query seat line carries local and repo <resolved roots> when both are threaded (T1)', async () => {
   const REPO_ROOT = '/abs/repo/docs/learnings'
   const { calls } = await runPhase(PROVISION_ARGS({ learningsTarget: REPO_ROOT }), defaultImpl)

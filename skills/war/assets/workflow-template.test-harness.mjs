@@ -2105,7 +2105,7 @@ const LITERAL_REGISTRY = [
   ["Disposition demotion: [${f.severity}] \"${f.t"],
   ["worker path-contract violation: reported fil", 2],
   ["Task ${taskId}: normalized main-checkout-roo"],
-  [", repo: ${learningsTarget}` : ''\nconst MEMOR"],
+  [", repo: ${learningsTarget}` : ''\nconst memor"],
   ["baseline gate debt: ${idset.join(', ') || '("],
   ["audit:${task.id}:${key}${peers ? ':rebut' : "],
   ["Phase ${ph.id} \"${ph.title}\": ${tasks.length"],
@@ -2443,7 +2443,8 @@ const BARE_INTERPOLATION_CENSUS = [
   // (a plain-string module const) and the `, repo: <root>` fragment (a ternary with an explicit '' arm) —
   // both construction-guaranteed strings; the enclosing MEMORY_QUERY_TOOL_LINE renders only when
   // memoryLocalRoot is threaded (its own ternary), so memoryLocalRoot's existing row covers that span.
-  'MEMORY_TOOL', 'memoryQueryRepoArg',
+  // `when` is the moment phrase that each memoryQueryLine() caller passes as a fixed string.
+  'MEMORY_TOOL', 'memoryQueryRepoArg', 'when',
   // Gate-log stamp + segmented gate (engine-and-audit-verdict-integrity Task 5.1, #2086/#2094): the
   // pt-built module consts (GATE_LOG_STAMP / PARTIAL_LOG_RULE / GATE_LOG_READ_RULE / GATE_LOG_UNTHREADED)
   // are construction-guaranteed strings; `shape` is backgroundGateRule's param, a pt-built literal at

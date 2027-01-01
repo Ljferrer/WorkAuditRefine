@@ -117,6 +117,11 @@ Per group, one agent authors a war-shaped design spec using the `/war-strategy` 
 consumed by reference to `skills/war-strategy/SKILL.md` §2, **never forked**. Written to
 `docs/specs/YYYY-MM-DD-<slug>-design.md`; each spec lists the issue numbers it addresses.
 
+Before it writes, the agent calls the `memory_query` tool with the group's theme and files, and
+with the `local` and `repo` memory roots you put in its prompt. An archived lesson can shape the
+spec. It is never mined into an issue (Step 0) and never a `(verified: …)` source. A spec is
+committed, so it never carries a local-root lesson's path or text.
+
 **Tag every synthesized claim — invention must be visible and vetoable.** Every factual claim
 a synthesized spec makes carries an evidence tag per the authoring contract (D4/D11): an
 issue-derived fact carries the `(verified: issue #N (<date>))` source form; anything the

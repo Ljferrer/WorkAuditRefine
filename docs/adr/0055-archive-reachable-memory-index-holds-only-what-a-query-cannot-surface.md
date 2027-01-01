@@ -29,6 +29,7 @@ Evidence from that date:
    - **Redundancy:** `similarPairs` scores lesson pairs by rare words shared across slug, description and keywords. `redundancyScores` replays the newest 500 distinct queries. A lesson's score is the share of its top-K appearances that a similar lesson shares.
    - **Ranking:** `tighten-plan` compares uses, then redundancy, then hits. The keys compare in turn and nothing is summed. A log with no use rows ranks by redundancy, then hits. An empty log ranks by tier and age.
    - **Merges:** `tighten-plan` prints `mergeClusters`. Similar words prove no shared rule, so an agent reads each cluster before it keeps one. The `user-confirmed` floor holds. A merge can archive a hub or a young lesson, because its rule stays hot in the target. A cluster's members share one root, so a merge never carries a local-only rule into the repo or a shared rule out of it.
+   - **Callers:** the MCP hook appends one `kind: "mcp-query"` row with `seat` and `agent` for each `memory_query` call it lets through, because the server cannot see its caller. The row has no `topSlugs`, so it is not a hit. Join it to the `use` rows on `agent` to see which queries led to a use.
    - **Limits:** a seat can leave `lessonsUsed` empty, so `uses` is a floor on use. The young floor stays until the log holds enough use rows to judge it.
 
 ## Consequences
@@ -48,4 +49,5 @@ Evidence from that date:
 ## Decision log
 
 - 2026-10-31 · use, redundancy and merges · #2536 · retired: docs/adr/0055-archive-reachable-memory-index-holds-only-what-a-query-cannot-surface.md @ 918147db
+- 2026-12-31 · callers of `memory_query` · operator ruling
 - 2026-11-11 · adopted under the living-ADR law · #1850 (ADR 0063)

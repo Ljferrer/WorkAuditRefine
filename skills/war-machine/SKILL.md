@@ -84,7 +84,9 @@ file footprints of the plans already authored (honest contention).
 1. **Spawn in parallel:** a **drafter** agent (authors the merged-shape plan from the spec +
    codebase, per the `/war-strategy` §2 merged plan template and code-boundary decomposition
    rule; when spawned, read [`backward-chain-plan.md`](../war-strategy/references/backward-chain-plan.md)
-   before drafting a slice, so every task is chained backward from an End state; when the spec
+   before drafting a slice, so every task is chained backward from an End state; before it
+   drafts, calls the `memory_query` tool once for each main design choice in the spec, with the
+   `local` and `repo` memory roots you put in its prompt; when the spec
    cites source issues, reads each cited issue's `## Evidence artifacts`
    section (read the issue whole with `gh issue view <n> --json title,body,comments`, fallback
    `gh api repos/{owner}/{repo}/issues/<n>/comments`) — the recon inputs the issue author

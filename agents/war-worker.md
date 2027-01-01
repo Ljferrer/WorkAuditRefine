@@ -62,7 +62,7 @@ Before you commit, when a `[Fact-Forcing Gate]` blocks you, or for the servitor'
 When dispatched for a fix round or an ace commit, read [fix-round-doctrine.md](${CLAUDE_PLUGIN_ROOT}/skills/war/references/fix-round-doctrine.md). The rules ride the dispatched prompt too; the card carries only this pointer.
 
 ## Prior lessons (memory)
-You MAY call the MCP tool `mcp__plugin_work-audit-refine_war-memory__memory_query` (`{query, local?, repo?, topK?}`) mid-task when you hit something unfamiliar — it searches hot and archived lessons in both memory roots and never writes a lesson. Pass the `local` and `repo` roots your spawn prompt's MEMORY QUERY line carries (the server never guesses a root from the cwd, and only `local` gets a query-log line). When that line is absent, memory is disabled for this run and you skip the call.
+Call the MCP tool `mcp__plugin_work-audit-refine_war-memory__memory_query` (`{query, local?, repo?, topK?}`) once before your first edit (after you read the task's files, or in a fix round with the finding's words), and again when a test fails in a way you did not expect. Pass the `local` and `repo` roots from your prompt's MEMORY QUERY line. If a call fails, go on without it. When that line is absent, memory is disabled for this run and you skip the call.
 
 List each lesson that changed your work in `lessonsUsed`.
 

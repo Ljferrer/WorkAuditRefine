@@ -605,6 +605,42 @@ expect_deny "war-servitor memory tool local outside the memory root denied" \
   "$(mk_local 'war-servitor' "/tmp/memory")" "outside"
 
 # ---------------------------------------------------------------------------
+# QL: the caller row (ADR 0055). One `kind: "mcp-query"` row per memory query
+# the hook lets through, and none for a denied or unlogged one.
+# ---------------------------------------------------------------------------
+QL_TMP="$(mktemp -d)"
+QL_ROOT="$QL_TMP/.claude/projects/p/memory"; mkdir -p "$QL_ROOT"
+QL_LOG="$QL_ROOT/war-memory-queries.jsonl"
+# mk_ql <agent_type> <agent_id> <local>: an empty id or type leaves the key out.
+mk_ql() { jq -nc --arg at "$1" --arg id "$2" --arg l "$3" --arg tn "$MEMORY_TOOL" '{session_id:"s1",tool_name:$tn,tool_input:{query:"q",local:$l}} + (if $at=="" then {} else {agent_type:$at} end) + (if $id=="" then {} else {agent_id:$id} end)'; }
+ql_row() { # <label> <payload> <expected "seat agent", or "" for no row>
+  rm -f "$QL_LOG"
+  _ql_rc="$(rc_of "$2")"
+  _ql_got="$(jq -r 'select(.kind=="mcp-query" and (has("topSlugs")|not) and (.ts|test("^[0-9]{4}-.*Z$")))|"\(.seat) \(.agent)"' "$QL_LOG" 2>/dev/null || true)"
+  if [ "$_ql_got" = "$3" ]; then pass "$1"; else fail "$1 (exit $_ql_rc, got |$_ql_got|, expected |$3|)"; fi
+}
+for _ql_seat in war-worker war-auditor war-evidence-auditor war-servitor; do
+  ql_row "QL1: $_ql_seat query logs its agent type and id" "$(mk_ql "work-audit-refine:$_ql_seat" a1 "$QL_ROOT")" "$_ql_seat a1"
+done
+ql_row "QL2: a main-session query logs main and the session id" "$(mk_ql '' '' "$QL_ROOT/")" "main s1"
+ql_row "QL3: a non-WAR agent query logs its type" "$(mk_ql general-purpose a2 "$QL_ROOT")" "general-purpose a2"
+mkdir -p "$QL_TMP/other"
+ql_row "QL4: a refiner query is denied and not logged" "$(mk_ql war-refiner a3 "$QL_ROOT")" ""
+ql_row "QL5: a pass-through query with a '..' local is not logged" "$(mk_ql '' '' "$QL_ROOT/../memory")" ""
+rm -f "$QL_TMP/other/war-memory-queries.jsonl"
+_ql_rc="$(rc_of "$(mk_ql '' '' "$QL_TMP/other")")"
+if [ "$_ql_rc" = 0 ] && [ ! -e "$QL_TMP/other/war-memory-queries.jsonl" ]; then
+  pass "QL6: a pass-through local outside the memory-root shape is allowed and not logged"
+else fail "QL6: a pass-through local outside the memory-root shape (exit $_ql_rc)"; fi
+# A log that cannot be written (here a directory) never changes the decision.
+rm -f "$QL_LOG"; mkdir "$QL_LOG"
+expect_allow "QL7: a failed log write still allows the worker query" "$(mk_ql war-worker a1 "$QL_ROOT")"
+expect_allow "QL7: a failed log write still allows the main-session query" "$(mk_ql '' '' "$QL_ROOT")"
+_ql_out="$(stdout_of "$(mk_ql war-worker a1 "$QL_ROOT")")$(stderr_of "$(mk_ql war-worker a1 "$QL_ROOT")")"
+if [ -z "$_ql_out" ]; then pass "QL8: a failed log write prints nothing"; else fail "QL8: a failed log write printed |$_ql_out|"; fi
+rm -rf "$QL_TMP"
+
+# ---------------------------------------------------------------------------
 # WP: Windows path form (plan 2026-11-08 PIN-13, PIN-20). memory_fence runs
 # norm_path before its `..`, absolute-path and memory-root checks, so a
 # Windows-form `local` passes and a backslash `..` segment is still denied.
