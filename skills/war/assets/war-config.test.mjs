@@ -2500,6 +2500,7 @@ const REFERENCES_NOT_SCANNED = {
   'launch-identity.md': 'Lead runId mint procedure, born cold, no moved SKILL.md block',
   'late-defects.md': 'Lead late-defect doctrine (plan 2026-11-04 Task 6.2), no moved SKILL.md block, its ## Moved from CONTEXT.md section is a CONTEXT.md eviction',
   'late-fix-pass.md': 'late-fix pass doctrine, born cold (#2621), no moved SKILL.md block',
+  'steering.md': 'Lead steps while a phase runs (plan 2026-12-30 Task 6.1), born cold, no moved SKILL.md block',
   'model-routing.md': 'routing doctrine home, born cold (#2844), no moved SKILL.md block',
   'budget-rebaseline.md': 'operator budget re-baseline pass, born cold (#1729), no moved SKILL.md block',
   'touched-doc-accuracy.md': 'authoring duty for /war-strategy, born cold (#1598), no moved SKILL.md block',

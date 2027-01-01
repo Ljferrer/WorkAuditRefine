@@ -392,6 +392,7 @@ const QUALIFIED_HEADERS_EXEMPT = new Map([
   ['launch-identity.md', 'born cold: the Lead run-id doctrine, never moved off a card'],
   ['model-routing.md', 'born cold: the routing doc home (ADR 0062), never moved off a card'],
   ['schemas.md', 'born cold: the WAR data contracts, never moved off a card'],
+  ['steering.md', 'born cold: the Lead steps while a phase runs, never moved off a card'],
   ['sweep-exclusion.md', 'born cold: an unbudgeted cold home for a Lead duty, never moved off a card'],
   ['touched-doc-accuracy.md', 'born cold: the touched-doc trichotomy, never moved off a card'],
 ]);
