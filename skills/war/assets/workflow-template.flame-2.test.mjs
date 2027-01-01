@@ -340,7 +340,9 @@ test('flame-gain: a gain keeps the hot spot open until the panel no longer sees 
   landed(closed.out)
   assert.deepEqual([...filedOf(closed.out), ...closed.out.notes], [])
   // A repeat after a real gain gets the second round. Numbers that are missing or broken prove nothing.
-  for (const row of [[PROOF], [], [{ ...PROOF, spread_ms: undefined }], [{ ...PROOF, frame: 'other' }], [{ ...PROOF, before_ms: '100' }]]) {
+  // Each negative or endless row would read as "no gain" by the numbers alone, so only the bounds of gainRowOf keep it open.
+  for (const row of [[PROOF], [], [{ ...PROOF, spread_ms: undefined }], [{ ...PROOF, frame: 'other' }], [{ ...PROOF, before_ms: '100' }],
+    [{ ...PROOF, before_ms: -1 }], [{ ...PROOF, before_ms: 0, after_ms: -1 }], [{ ...PROOF, after_ms: 120, spread_ms: -1 }], [{ ...PROOF, after_ms: Infinity }]]) {
     const open = await play([perf(hotSpot())], { replies: { 'fix:t1:r1': [gains(...row)] } })
     landed(open.out, JSON.stringify(row))
     assert.equal(fixesOf(open.calls).length, ROUNDS, JSON.stringify(row))
