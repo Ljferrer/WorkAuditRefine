@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import {
   assert, src, readFileSync, join, here, auditorMd, schemasMd, runPhase, PROVISION_ARGS, buildSeqImpl, withReply, labelsOf, approveWith,
   LATE_TASK, FLAME_ROSTER, flameImpl, sweepBase, terminalImpl, SWEEP_ARGS, hotSpot, HOT_ARGS,
-  SOLO_STEER, steerImpl, rulingNote, noteReads, receiptOf,
+  SOLO_STEER, steerImpl, rulingNote, noteReads, receiptOf, lateFixImpl,
 } from './workflow-template.test-harness.mjs'
 
 const constant = name => Number((src.match(new RegExp('^const ' + name + ' = (\\d+)$', 'm')) || [])[1])
@@ -29,6 +29,10 @@ const ASK = { question: 'May the fix add a cache?', fork: ['add it', 'leave the 
 const landed = (out, msg) => { assert.deepEqual(out.landed, ['t1'], (msg || '') + ' ' + JSON.stringify(out.escalated)); assert.deepEqual(out.escalated, [], msg) }
 const gains = (...rows) => ({ task_id: 't1', status: 'implemented', head_sha: 'beef'.repeat(10), gains: rows })
 const PROOF = { frame: 'parse (src/a.js:10)', before_ms: 100, after_ms: 60, spread_ms: 5 }
+// How often the engine logs that a fix worker gave no usable numbers for the hot spot of PROOF.
+const unproved = logs => logs.filter(l => l.includes('no usable numbers for hot spot "parse (src/a.js:10)"')).length
+// For each audit prompt of t1, in order: its label, and whether it has the charge for a hot spot fix.
+const charged = calls => calls.filter(c => /^audit:t1:/.test(c.opts.label || '')).map(c => [c.opts.label.slice('audit:t1:'.length), c.prompt.includes('HOT SPOT FIX')])
 
 test('flame-severity: the engine sets the severity from the gain and not from the word of the seat', async () => {
   assert.ok(MAJOR > MINOR && MINOR > 0 && ROUNDS > 0, 'presence guard')
@@ -157,6 +161,33 @@ test('flame-severity: a fix worker that returns blocked, or a spent round limit,
   assert.match(filedOf(one.out)[0].demoteReason, /^demote:hotspot-limit — .*the round limit of the task \(1\) is spent/)
 })
 
+test('flame-severity: a spent round limit files the Major hot spot and not the Minor one beside it', async () => {
+  const small = hotSpot({ title: 'small', line: 40 }, { frame: 'write (src/a.js:40)', gain: MINOR })
+  const { out, calls } = await play([perf(hotSpot(), small)], { args: { run: { roundLimit: 1 } } })
+  landed(out)
+  assert.deepEqual(filedOf(out).filter(f => f.demoteReason.includes('the round limit')).map(f => f.hotspot.frame), ['parse (src/a.js:10)'])
+  assert.ok(calls.some(c => /^(ace|polish):/.test(c.opts.label || '') && c.prompt.includes('] small')), 'the Minor one still gets its fix')
+})
+
+test('flame-severity: an escalation of a performance seat with a hot spot still holds the task', async () => {
+  for (const gain of [MINOR, MAJOR]) {
+    const { out } = await play([{ ...perf(hotSpot({}, { gain })), verdict: 'escalate', escalate_reason: 'the plan makes no decision' }])
+    assert.deepEqual(out.landed, [], String(gain))
+    assert.deepEqual(out.escalated.map(e => e.task), ['t1'], String(gain))
+  }
+})
+
+// The audit of a late fix runs under its own task id, and the hot spot record belongs to the origin task.
+test('flame-severity: the audit of a late fix files a repeated Major hot spot under the origin task', async () => {
+  const isLate = l => /^audit:p\d+-latefix-\d+:performance/.test(l || '')
+  const base = lateFixImpl()
+  const { out, calls } = await play([perf(hotSpot()), perf()], { base: (p, o) => isLate(o.label) ? perf(hotSpot()) : base(p, o), replies: { 'fix:t1:r1': [gains(PROOF)] } })
+  landed(out)
+  assert.ok(calls.some(c => isLate(c.opts.label)), 'presence guard: the performance seat audits the late fix')
+  assert.deepEqual(filedOf(out).map(f => [f.task, f.hotspot.frame]), [['t1', 'parse (src/a.js:10)']])
+  assert.match(filedOf(out)[0].demoteReason, /^demote:hotspot-limit — .*after the audit loop/)
+})
+
 test('flame-severity: a hot spot that comes back only in the rebuttal of the last round is filed', async () => {
   const bug = { severity: 'Major', title: 'the loop leaks', file: 'src/a.js', line: 40, rationale: 'r', suggested_fix: 'close it' }
   const red = { ...approveWith('audit:t1:correctness', [bug]), verdict: 'request_changes' }
@@ -193,7 +224,7 @@ test('flame-severity: a slowdown that the task adds, and a hot spot field of ano
   const { hotspot, ...slow } = hotSpot({ severity: 'Major' })
   const added = await play([perf(slow)])
   assert.deepEqual(added.out.landed, [], 'an unchanged slowdown still holds')
-  for (const bad of [{ frame: ' ', share: 50, ms: 1, gain: 40 }, { frame: 'f', share: 50, ms: 1 }, { frame: 'f', share: '50', ms: 1, gain: 40 }]) {
+  for (const bad of [{ frame: ' ', share: 50, ms: 1, gain: 40 }, { frame: 'f', share: 50, ms: 1 }, { frame: 'f', share: '50', ms: 1, gain: 40 }, { frame: 'f', share: 50, ms: 1, gain: -1 }, { frame: 'f', share: -1, ms: 1, gain: 40 }]) {
     assert.deepEqual((await play([perf({ ...slow, hotspot: bad })])).out.landed, [], JSON.stringify(bad))
   }
   const base = flameImpl(), critical = { seat: 'correctness', lens: 'performance', confidence: 'high', verdict: 'request_changes', findings: [hotSpot({ severity: 'Critical' }, { gain: 1 })] }
@@ -289,12 +320,42 @@ test('flame-gain: a gain keeps the hot spot open until the panel no longer sees 
   landed(closed.out)
   assert.deepEqual([...filedOf(closed.out), ...closed.out.notes], [])
   // A repeat after a real gain gets the second round. Numbers that are missing or broken prove nothing.
-  for (const row of [[PROOF], [], [{ ...PROOF, spread_ms: undefined }], [{ ...PROOF, frame: 'other' }], [{ ...PROOF, before_ms: '100' }]]) {
-    const open = await play([perf(hotSpot())], { replies: { 'fix:t1:r1': [gains(...row)] } })
-    landed(open.out, JSON.stringify(row))
-    assert.equal(fixesOf(open.calls).length, ROUNDS, JSON.stringify(row))
-    assert.equal(filedOf(open.out).length, 1)
+  const pair = { args: { tasks: [LATE_TASK({ roster: [{ lens: 'performance', model: 'sonnet' }, { lens: 'performance', model: 'opus' }], worktree: '/wt/t1' })] } }
+  for (const [lines, row] of [[0, [PROOF]], ...[[], [{ ...PROOF, spread_ms: undefined }], [{ ...PROOF, frame: 'other' }], [{ ...PROOF, before_ms: '100' }],
+    [{ ...PROOF, before_ms: -1 }], [{ ...PROOF, after_ms: -1 }], [{ ...PROOF, spread_ms: -1 }]].map(r => [1, r])]) {
+    for (const seats of [{}, pair]) {
+      // Each later fix gives a gain, so the log lines are those of the first fix.
+      const open = await play([perf(hotSpot())], { ...seats, replies: { 'fix:t1:r1': [gains(...row)], ...Object.fromEntries(Array.from({ length: ROUNDS - 1 }, (_, i) => ['fix:t1:r' + (i + 2), [gains(PROOF)]])) } })
+      landed(open.out, JSON.stringify(row))
+      assert.equal(fixesOf(open.calls).length, ROUNDS, JSON.stringify(row))
+      assert.equal(filedOf(open.out).length, 1)
+      assert.equal(unproved(open.logs), lines, JSON.stringify(row) + ': one log line for the frame without numbers')
+    }
   }
+})
+
+// The engine cannot read a commit body, so the panel after the fix of a hot spot gets the charge to read it.
+test('flame-gain: the panel that judges the fix of a hot spot gets its charge, and no other round gets it', async () => {
+  const bug = { severity: 'Major', title: 'the loop leaks', file: 'src/a.js', line: 40, rationale: 'r', suggested_fix: 'close it' }
+  const P = on => ['performance', on], run = async (rounds, replies = {}) => charged((await play(rounds, { replies })).calls)
+  const seen = {
+    'a gain, then a plain fix': await run([perf(hotSpot()), perf(bug), perf()], { 'fix:t1:r1': [gains(PROOF)] }),
+    'no numbers': await run([perf(hotSpot()), perf()]),
+    'no gain, so nothing of it is left': await run([perf(hotSpot(), bug), perf()], { 'fix:t1:r1': [gains({ ...PROOF, after_ms: 100 })] }),
+    'a blocked worker in the next round': await run([perf(hotSpot()), perf(hotSpot()), perf()], { 'fix:t1:r1': [gains(PROOF)], 'fix:t1:r2': [{ task_id: 't1', status: 'blocked', blocked_reason: 'x' }] }),
+    'a plain fix': await run([perf(bug), perf()]),
+  }
+  assert.deepEqual(seen, {
+    'a gain, then a plain fix': [P(false), P(true), P(false)],
+    'no numbers': [P(false), P(true)],
+    'no gain, so nothing of it is left': [P(false), P(false)],
+    'a blocked worker in the next round': [P(false), P(true), P(false)],
+    'a plain fix': [P(false), P(false)],
+  })
+  // The sampled seat and the rebuttal judge the same commit.
+  const sampled = await play([perf(hotSpot()), perf()], { args: { routing: { sampleOpusReview: 1 }, tasks: [LATE_TASK({ roster: [{ lens: 'performance', model: 'sonnet' }], worktree: '/wt/t1' })] },
+    replies: { 'fix:t1:r1': [gains(PROOF)], 'audit:t1:performance:opus': [perf(bug)], 'audit:t1:performance:opus:rebut': [perf()] } })
+  assert.deepEqual(charged(sampled.calls), [P(false), P(true), ['performance:opus', true], ['performance:rebut', true], ['performance:opus:rebut', true]])
 })
 
 // A Minor hot spot beside one plain absorb, on the --ace path. Each ace worker reports the file that it changed.
@@ -443,6 +504,11 @@ test('flame-gain: a Minor hot spot with no gain ends as a note, and a commit for
   landed(kept.out)
   assert.deepEqual([kept.out.aced, kept.out.notes.filter(n => n.hotspot).length], [[], 1])
   assert.match(kept.calls.find(c => c.opts.label === 'merge:t1').prompt, /FORWARD-REVERT/, 'the merge slot reverts the commit')
+  assert.deepEqual([unproved(dropped.logs), unproved(kept.logs)], [0, 0], 'numbers that prove no gain are usable')
+  // A commit with no numbers stays, and the log says so.
+  const bare = await play([perf(hotSpot({}, { gain: MINOR })), perf()], { args: PAIR, replies: { 'ace:reentry:t1:a1': aceReply('abc10') } })
+  landed(bare.out)
+  assert.deepEqual([bare.out.aced.length, unproved(bare.logs)], [1, 1])
 })
 
 // The hot spot waits while the plain fix is judged, and the seat rule tells the seat to raise its frame again.
@@ -495,9 +561,28 @@ test('flame-gain: two Minor hot spots with one title and two frames get one comm
   assert.deepEqual(labelsOf(twice.calls).filter(l => /^ace:/.test(l)), ['ace:reentry:t1:a1'])
 })
 
-// The row of a ruled question has no frame. A hot spot with its task, file and title repeats it.
+const ruled = { task: 't1', file: 'src/a.js', line: 10, findingTitle: 'parse reads the file twice', suggested_fix: 'read it once', ruling: 'fix it (wtprov)', planSlug: 'wtprov-a', phase: 3 }
+// A hot spot question that the operator ruled at the Checkpoint comes back as a launch argument.
+test('flame-gain: a ruled hot spot question of an earlier phase keeps its frame, so the sweep must prove the gain', async () => {
+  const run = async (frame, reply, rounds = [perf()]) => {
+    const { out, calls, logs } = await play(rounds, { base: withReply(flameImpl(), /^polish:/, { ace_diff_files: ['src/a.js'], ...reply }), args: { ...PAIR, ruledAsks: [{ ...ruled, hotspot: { ...PROOF, frame } }] },
+      replies: { 'ace:reentry:t1:a1': aceReply('abc10', { gains: [PROOF] }) } })
+    landed(out, JSON.stringify(frame))
+    const sweep = calls.find(c => /^polish:/.test(c.opts.label || '')).prompt
+    return { asked: sweep.includes('\nHOT SPOT "parse (src/a.js:10)" '), charged: calls.some(c => /^audit:p\d+-polish/.test(c.opts.label || '') && c.prompt.includes('HOT SPOT FIX')),
+      notes: out.notes.filter(n => n.hotspot).map(n => n.rationale.includes(ruled.ruling)), aced: out.aced.length, ace: labelsOf(calls).filter(l => /^ace:/.test(l)).length, unproved: unproved(logs) }
+  }
+  const none = { gains: [{ ...PROOF, after_ms: 99 }] }, fixed = { asked: true, charged: true, notes: [], aced: 1, ace: 0, unproved: 0 }
+  const padded = '  ' + PROOF.frame + ' '
+  assert.deepEqual(await run(padded, none), { ...fixed, charged: false, notes: [true], aced: 0 }, 'no gain: one note with the ruling')
+  assert.deepEqual(await run(padded, { gains: [PROOF] }), fixed, 'a gain')
+  assert.deepEqual(await run(PROOF.frame, {}), { ...fixed, unproved: 1 }, 'the sweep worker gave no numbers')
+  assert.deepEqual(await run(PROOF.frame, { gains: [PROOF] }, [perf(hotSpot({}, { gain: MINOR })), perf()]), fixed, 'a repeat of the frame gets no second fix')
+  for (const frame of [' ', undefined, 7]) assert.deepEqual(await run(frame, none), { ...fixed, asked: false, charged: false }, 'no usable frame: a plain ruled row')
+})
+
+// The row of a ruled question can lack a frame. A hot spot with its task, file and title repeats it.
 test('flame-gain: a hot spot that repeats a ruled question of the operator gets no second fix', async () => {
-  const ruled = { task: 't1', file: 'src/a.js', line: 10, findingTitle: 'parse reads the file twice', suggested_fix: 'read it once', ruling: 'fix it (wtprov)', planSlug: 'wtprov-a', phase: 3 }
   const run = over => play([perf(hotSpot({}, { gain: MINOR })), perf()], { base: withReply(flameImpl(), /^polish:/, { ace_diff_files: ['src/a.js'] }), args: { ...PAIR, ...over }, replies: { 'ace:reentry:t1:a1': aceReply('abc10', { gains: [PROOF] }) } })
   const { out, calls } = await run({ ruledAsks: [ruled] })
   landed(out)
