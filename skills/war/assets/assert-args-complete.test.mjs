@@ -573,6 +573,18 @@ test('provenance remedy: a foreign-stamped adjudication row is dropped, never re
   assert.ok(!idLine.includes('planFile:'), `no planFile stamp remedy on the foreign-id arm — got ${idLine}`)
 })
 
+test('provenance remedy: an End-state change of another plan is refused before the launch, and one of this plan passes', () => {
+  const row = (planFile) => ({ ordinal: 2, oldText: 'old', newText: 'new', planCommit: 'c'.repeat(40), planFile })
+  const foreign = runCli([], JSON.stringify(PROV({ endStateChanges: [row(PLAN_FILE), row('docs/plans/2026-01-01-other-plan.md')] })))
+  assert.equal(foreign.status, 1, `exit 1 on a foreign stamp — stderr: ${foreign.stderr}`)
+  assert.match(foreign.stderr, /args\.endStateChanges carries a planFile provenance stamp naming a foreign plan/)
+  assert.match(foreign.stderr, /drop the foreign args\.endStateChanges row, never restamp it/)
+  for (const endStateChanges of [[row(PLAN_FILE)], [], null]) {
+    const own = runCli([], JSON.stringify(PROV({ endStateChanges })))
+    assert.equal(own.status, 0, `a row of this plan passes — stderr: ${own.stderr}`)
+  }
+})
+
 test('provenance remedy: each own-token arm names its own stamp field, in one line', () => {
   const r = runCli([], JSON.stringify(PROV({ intent: 'ship it quickly', backstops: ['run the slow suite nightly'], ruledAsks: ['use the faster approach'] })))
   assert.equal(r.status, 1, `exit 1 on three token-less surfaces — stderr: ${r.stderr}`)
