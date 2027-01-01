@@ -20,7 +20,7 @@ with a stated reason.
   for wording.
 - **A late-fix pass runs before the land decision.** It fixes each late defect in a worktree at the
   integrated tip, on the origin task's `fixRounds` under `run.roundLimit`. No new budget or knob exists
-  (ADR 0005). Each late-fix commit carries `Late-Fix: <task id>:<n>`, so a relaunch rebuilds the charge.
+  for a defect (ADR 0005). Each late-fix commit carries `Late-Fix: <task id>:<n>`, so a relaunch rebuilds the charge.
 - **A spent defect carries or holds.** On a non-final phase it rides `carriedTasks[]`, and the Lead threads
   it as the next launch's `args.seededTasks`, unless the base check shows that
   the launch base does not have the defect. On the final phase it holds the land as `held:escalation`
@@ -28,6 +28,12 @@ with a stated reason.
 - **The Lead rules a behavior follow-up.** A `behavior` row in `handoff.followUps[]` halts the DAG advance
   until the Lead rules fix-now (a seeded task) or accept-with-a-written-reason. A non-null `issue` alone no
   longer passes it.
+- **A note of the operator uses the same pass.** A change to a task that already started, or a *fix* ruling
+  on a `behavior` ask, runs as a late fix before the next wave. A ruling on a file of a task that has not
+  started joins the text of that task instead. The late fix has its own budget (`NOTE_FIX_ROUNDS` in
+  `workflow-template.js`) and charges nothing to the origin task: its trailer is `Late-Fix: <task id>:0`,
+  beside `Operator-Note: <note id>`. When it does not merge, only the receipt of the note says so. It never
+  carries, holds or files.
 
 The detail lives in `skills/war/references/late-defects.md` (the Lead's doctrine),
 `skills/war/references/late-fix-pass.md` (the pass) and `skills/war/references/finding-class.md` (the
@@ -71,4 +77,5 @@ This ADR amends four ADRs by reference. Their text stays as written, and each re
 ## Decision log
 
 - 2026-11-11 · adopted under the living-ADR law · #1850 (ADR 0063)
+- 2026-12-31 · the late fix of an operator note joins the pass, with its own budget and no charge · #2967 (plan 2026-12-30-steer-a-running-phase, D17) · retired: docs/adr/0058-late-defects-are-fixed-in-the-run.md @ b49b9fab
 - 2026-12-31 · the Lead checks each new seed against the launch base before the launch, and leaves out one whose defect is provably not on that base · #2950 · failed because: the worker of such a seed has nothing to commit, so the phase held · retired: docs/adr/0058-late-defects-are-fixed-in-the-run.md @ b49b9fab

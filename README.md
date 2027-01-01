@@ -49,7 +49,7 @@ Given a plan like [docs/plans/2026-06-18-war-room.md](https://github.com/Ljferre
 3. **Lands** each phase onto your working branch as one `--no-ff` commit, pushes, and **checks in with you**.
 4. Opens **one PR** from the working branch to the landing branch at the end.
 
-Run autonomously inside a phase; gated by you between phases (`--afk` to loosen).
+A phase runs on its own and never waits for you. You can still steer it while it runs: answer a question of an auditor, add or narrow work, stop a task that has not started, or change an End state. WAR reads your signed notes at fixed points ([how it works](skills/war/references/steering.md)). Between phases, WAR stops for your go (`--afk` to loosen).
 
 ## Install
 
@@ -376,7 +376,7 @@ WAR runs on the generally-available `Workflow` + `Agent` tools — **not** Claud
 | Control flow lives in | your orchestration script (deterministic) | the agents' judgment (emergent) |
 | Agents are | ephemeral: prompt in → result out | long-lived, named, addressable peers |
 | Inter-agent comms | none — funnels through the orchestrator | direct `SendMessage` between teammates |
-| Human steering mid-run | no (runs to completion) | yes (converse with a running teammate) |
+| Human steering mid-run | yes, at fixed points ([signed notes](skills/war/references/steering.md), not a conversation) | yes, at any time (converse with a running teammate) |
 | Task graph | fixed when you write the script | grows dynamically (shared task list) |
 | Determinism / resume | high (same script+args → same shape; journal-resumable) | low (model-driven coordination) |
 | Gating | GA, no flag | `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` |
@@ -483,13 +483,14 @@ so the checklist is the guard:
 
 ## Status
 
-**0.21.51** — this release makes WAR's agents search past lessons, and records which agent made each search.
+**0.22.0** — this release adds two features: you can steer a `/war` phase while it runs, and the performance auditor can read a flame graph of the changed code.
 
-- **A memory search that workers can see.** WAR told 118 of 140 recent workers that they could call `memory_query`, and none did. The worker card lists `ToolSearch`, so Claude Code deferred the tool and a worker saw only its name. The server now marks the tool `anthropic/alwaysLoad`, and each session with the plugin loads its schema. A test caps that schema at 1,400 bytes. The description now says when to search, how to word a query, and that most lessons are not in the `MEMORY.md` index.
-- **Set moments for a search.** A worker searches once before its first edit, and once when a test fails in a way it did not expect. `/war-strategy`, `/red-team`, `/zero-in`, `/war-machine` and `/survey-corps` each name the moment to search.
-- **Private lessons stay private.** The description lets only a redaction-linted step put the text of a local lesson in a commit, an issue or a PR, and never its path. This is an instruction, so no code enforces it.
-- **A log of the callers.** The MCP hook appends one `mcp-query` row with the seat and the agent id for each search it lets through that names an existing local memory root. A failed write never changes the decision of the hook.
-- **A shorter `CLAUDE.md`.** The project instructions lose about 1.2 KB of detail that other files already hold.
+- **Steer a running phase (#2942).** A `/war` phase took no operator input, so an auditor's question waited until the phase ended. In the 21 recent local phases that raised one, it waited 74 minutes at the median. A watcher beside the phase now shows each question that an audit agent parks. If it cannot read the run journal, it warns you and the phase runs on. The Lead writes your answer, in your own words, into a signed note. A note has one of four kinds: a ruling on a question, a change of the work, a stop for a task that has not started, or a new text for an End state that the phase claims. The engine reads the notes before each later wave and once more after the last merge. The phase never waits for you.
+- **The limits of a note.** A note never waives a finding, never lowers its severity and never tells an auditor what to conclude. The engine refuses a note with a missing or wrong signature. A worker's Bash can still read the signing key, so the Checkpoint lists every note with its text. Each note ends as applied, refused or expired. The `close` command of the Lead fails while a note has no ending, or while an expired note has no next step. The Lead's steps are in [steering.md](skills/war/references/steering.md), and the decision is [ADR 0064](docs/adr/0064-operator-notes-enter-a-running-phase.md).
+- **Background `/zero-in` runs (#2942).** A `/zero-in` run now keeps its questions, its round count and its close report in a `status.json` file that another session on the same computer can read. You can ask for a background launch. An answer from another session counts only with your exact words and the question id, and the run then continues from the same round count.
+- **Flame graphs for the performance auditor (#2943, item 2).** When a task starts with a `performance` seat on its roster, its worker profiles one run of the changed code. It saves a ranked list of the slow places, with a line that says which changed files the run reached. The auditor reads that list. The new `run.profile` setting names your own profiling command. Without it, the worker uses the profiler that the language already has, and it never installs one. A missing graph never blocks the task.
+- **Hot spots.** A hot spot is a slow place that the task did not add. A slowdown that the task adds is a normal finding and can hold the phase. The expected gain of a fix sets the severity of a hot spot: Major from 25 %, Minor from 10 %, and no finding below that. A Major one gets at most 2 fix rounds and then becomes a follow-up, so no hot spot holds a phase. A fix that adds a cache, new state or a new order waits for your ruling, except under `--afk`. The prompt tells the fix worker to measure before and after, and to keep the change only if the gain is larger than the spread of the runs. No code repeats the measurement. The full audit panel judges that commit.
+- **Without notes and without a performance auditor.** The engine then sends the same prompts in the same order as 0.21.51. A test compares the two engines on a fixed set of simulated phases.
 
 Earlier release notes live in [CHANGELOG.md](CHANGELOG.md).
 

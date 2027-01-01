@@ -3684,6 +3684,9 @@ test('roster — seat count equals roster length: a 5-seat roster spawns 5 disti
   const labels = audits.map(c => c.opts.label)
   assert.equal(new Set(labels).size, 5, 'the five audit:<task>:<lens> labels are DISTINCT (no modulo duplicates)')
   for (const l of FIVE) assert.ok(labels.includes(`audit:t1:${l}`), `label audit:t1:${l} present`)
+  // The roster holds a performance seat, so the worker makes a flame graph and that seat alone gets its path.
+  assert.match(calls.find(c => c.opts.label === 'work:t1').prompt, /\nFLAME GRAPH /)
+  assert.deepEqual(audits.filter(c => c.prompt.includes('PROFILE PATH')).map(c => c.opts.label), ['audit:t1:performance'])
 })
 
 test('roster — auto-escalate default fallback: a solo Critical with NO widen nomination convenes the trio-union roster (original lens once, defaults appended, ≤5)', async () => {
@@ -3777,6 +3780,8 @@ test('roster — auto-escalate nominated widening: a lone seat naming valid cata
   const labels = calls.filter(isRegularAudit).map(c => c.opts.label)
   // The nominated lenses convene; the trio defaults (correctness/cascading-impact/plan-faithfulness) do NOT.
   assert.equal(labels.filter(l => l === 'audit:t1:performance').length, 1, 'nominated performance lens convenes exactly once')
+  // A seat that joins by widening gets no flame graph: no prompt of the phase asks for one or names one.
+  assert.deepEqual(calls.filter(c => /FLAME GRAPH|PROFILE PATH/.test(c.prompt)).map(c => c.opts.label), [])
   assert.equal(labels.filter(l => l === 'audit:t1:usability').length, 1, 'nominated usability lens convenes exactly once')
   assert.equal(labels.filter(l => l === 'audit:t1:security').length, 2, 'the lone security seat is kept (once per round)')
   assert.ok(!labels.includes('audit:t1:cascading-impact') && !labels.includes('audit:t1:plan-faithfulness'),
@@ -5957,7 +5962,7 @@ test('intake normalization: default-deny census (#1871, D26) — exactly one sea
   const keyBody = windowOf(src, 'const remintKey = f =>', '\n// asks[] parking')
   assert.ok(keyBody.includes('aceRelPath(f.file)'), 'remintKey normalizes file through aceRelPath (the ONE path normalizer)')
   const nfBody = windowOf(src, 'const normalizeFinding = f =>', '\nconst askShaped')
-  assert.ok(nfBody.includes('const { seats, merged, drainCause, demoteReason, ...rest } = f') && nfBody.includes('aceRelPath(rest.file)'), 'normalizeFinding strips seats/merged/drainCause/demoteReason (never task — see the control below) and normalizes file through aceRelPath')
+  assert.ok(nfBody.includes('const { seats, merged, drainCause, demoteReason, noteId, ...rest } = f') && nfBody.includes('aceRelPath(rest.file)'), 'normalizeFinding strips seats/merged/drainCause/demoteReason (never task — see the control below) and normalizes file through aceRelPath')
   assert.deepEqual(registrySlice().normalizeFinding({ severity: 'Nit', file: './skills/a.js', seats: ['forged'], merged: [{ title: 'forged' }], drainCause: { dispatch: 'forged', why: 'forged' }, demoteReason: 'forged' }), { severity: 'Nit', file: 'skills/a.js' },
     'normalizeFinding behavior: seats/merged/drainCause/demoteReason dropped (seat-supplied engine provenance never reaches the filing row), file aceRelPath-normalized (the source-text pins above are shape only)')
   // ONE content definition (#2132): the fold's hash and the demotion predicate both read
@@ -9177,7 +9182,7 @@ test('D3 — both-surfaces directive registry: every correctness-critical direct
     { id: 't1', issue: 101, title: 'Docs task', planSlice: 's', roster: [{ lens: 'correctness' }], requiresTest: false },
   ] }), gateAuditImpl)).calls.find(x => (x.opts.label || '') === 'gate-audit:phase-3:end-state') || {}).prompt
   assert.ok(esSeatP && esCheckP && esOnlyP, 'claims-bearing per-task + endstate-check + end-state-only prompts dispatched (presence guard, Task 3.2 rows)')
-  // The integrated-tip seat convenes only on a dep-crossing phase with an integrated-tip gate run —
+  // The integrated-tip seat needs a gate run at the integrated tip (a same-repo dep edge, or a merged late fix of an operator note) —
   // the p4Base evidence fixture drives it LIVE (the finding-path form row's fourth dispatched surface).
   const itRunCalls = (await runPhase(SWEEP_ARGS({ tasks: [
     { id: 't1', issue: 101, title: 'Task one', planSlice: 'slice 1', roster: [{ lens: 'correctness' }] },
@@ -10374,7 +10379,7 @@ test('worker-site null (#2555): control — removing the nullDied route reds the
   assert.equal(esc.reason, 'escalate', 'without the route the null reads HARD escalate')
   assert.equal(esc.blocked, 'worker returned no result', 'without the route the null reads the generic reason')
   // The sibling worker sites route through nullDied too (fix round, floor fix, late fix, wave-side ace).
-  for (const site of ["nullDied(fix, 'fix:' + task.id + ':r' + (round + 1))", 'nullDied(floorFix, ', "nullDied(w, 'late-fix:' + lfOriginId + ':r' + lfRound)", "nullDied(ace, aceLabel(r, 'polish'))"]) {
+  for (const site of ["nullDied(fix, 'fix:' + task.id + ':r' + (round + 1))", 'nullDied(floorFix, ', "nullDied(w, 'late-fix:' + lfOriginId + lfNoteTag + ':r' + lfTurn)", "nullDied(ace, aceLabel(r, 'polish'))"]) {
     assert.ok(src.includes(site), 'the worker site routes a resolved null through nullDied: ' + site)
   }
 })
@@ -12520,8 +12525,8 @@ test('barrier-list — AUDIT_VERDICT finding items carry the OPTIONAL `barrier` 
   assert.match(src, /barrier: \{ enum: BARRIER_TOKENS \}/, 'the schema field renders from the inline mirror, never a restated literal (source pin)')
   // default-deny census over the finding-item property list: a new key joins here or reds.
   assert.deepEqual(Object.keys(items.properties).sort(),
-    ['ask', 'autoFixable', 'barrier', 'citation', 'citationUnsound', 'disposition', 'file', 'findingClass', 'line', 'phaseClose', 'plan_ref', 'rationale', 'severity', 'suggested_fix', 'title'],
-    'the AUDIT_VERDICT finding-item property census admits exactly the known keys plus barrier and findingClass (late-defects D7)')
+    ['ask', 'autoFixable', 'barrier', 'citation', 'citationUnsound', 'disposition', 'file', 'findingClass', 'hotspot', 'line', 'phaseClose', 'plan_ref', 'rationale', 'severity', 'suggested_fix', 'title'],
+    'the AUDIT_VERDICT finding-item property census admits exactly the known keys plus barrier, findingClass (late-defects D7) and hotspot (steering D7)')
 })
 
 test('barrier-list — the dispatched DISPOSITION RULE renders the four BARRIER_TOKENS from the inline mirror, carries the in-diff absorb default, the out-of-diff absorb + phaseClose:true seat rule, and the `barrier` field clause, and byte-mirrors the card', async () => {
@@ -15054,7 +15059,8 @@ test('demote-census — every demote() site whose disposition can be follow-up l
   // whose own task did not merge, e.g. a wave-side pre-ace probe row).
   // 30 → 31 (#2630): land-gate ×1 (a baseline red first found at the final phase's land gate, after
   // the late-fix pass; it filed through fileFollowUp as seat-filed before).
-  assert.equal(sites.length, 31, `the census domain is exactly THIRTY-ONE follow-up-capable demote() sites (found ${sites.length}) — a new site joins this census with its DEMOTE_REASONS prefix`)
+  // 31 → 32 (steering Task 5.1): hotspot-limit ×1 (fileHotspot, the one place that files a hot spot).
+  assert.equal(sites.length, 32, `the census domain is exactly THIRTY-TWO follow-up-capable demote() sites (found ${sites.length}) — a new site joins this census with its DEMOTE_REASONS prefix`)
   for (const s of sites) {
     const p = reasonPrefixOf(s.reason)
     assert.ok(p, `demote site @${s.index}: the reason leads with a literal prefix (got: ${s.reason.slice(0, 60)})`)
@@ -20202,7 +20208,7 @@ test('2485/ES13 census: the PROVISION_RERUN_CLAUSE and PROVISION_TREE_LINE inter
   const stray = provisionSiteCensus(src + "\nconst strayGate = () => dispatchSite(pt`gate` + PROVISION_RERUN_CLAUSE, { label: `stray:x` })\n")
   assert.ok(stray.includes('PROVISION_RERUN_CLAUSE @ strayGate'), 'a new site is classified by its construct')
   assert.notDeepEqual(stray, [...PROVISION_SITE_CENSUS].sort(), 'a new site reds the census')
-  const dropped = src.replace("      ? PROVISION_RERUN_CLAUSE + pt`INTRA-PHASE-DEP", "      ? pt`INTRA-PHASE-DEP")
+  const dropped = src.replace("      ? PROVISION_RERUN_CLAUSE + tipGateWhy", "      ? tipGateWhy")
   assert.notEqual(dropped, src, 'the integrated-tip site is present to drop')
   assert.ok(!provisionSiteCensus(dropped).includes('PROVISION_RERUN_CLAUSE @ evidence:phase-${ph.id}'), 'a dropped site loses its row')
   // Kept out of GATE_LOG_STAMP; the card mirror (equality row) and the provision_tree: token on the card.

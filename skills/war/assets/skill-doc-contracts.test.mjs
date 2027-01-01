@@ -277,11 +277,11 @@ const WAR_REF_DOCS = [
   'artifact-evidence-lead.md', 'auditor-teach.md', 'backward-chain-audit.md', 'backward-chain-examples.md',
   'backward-chain-fix.md', 'backward-chain-worker.md', 'budget-raise-floor.md', 'budget-rebaseline.md',
   'design.md', 'disposition-eligibility.md', 'docker-gate.md', 'file-followups.md', 'finding-class.md',
-  'fix-round-doctrine.md', 'gastown-design-params.md', 'gate-audit-checklist.md',
+  'fix-round-doctrine.md', 'flame-graph.md', 'gastown-design-params.md', 'gate-audit-checklist.md',
   'gate-failure-classification.md', 'glossary-cold.md', 'late-defects.md', 'late-fix-pass.md',
   'launch-identity.md', 'learnings-publication.md', 'merge-provenance.md', 'model-routing.md',
   'pin-transfer.md', 'refiner-recovery.md', 'resume-and-recovery.md', 'retired-token-sweep.md',
-  'run-manifest.md', 'schemas.md', 'setup.md', 'staged-script.md', 'submodule-flows.md',
+  'run-manifest.md', 'schemas.md', 'setup.md', 'staged-script.md', 'steering.md', 'submodule-flows.md',
   'sweep-exclusion.md', 'touched-doc-accuracy.md', 'worker-servitor-edges.md',
 ]
 const D13_SCAN = WAR_REF_DOCS
@@ -3261,7 +3261,7 @@ test('D37a — the widened **Disposition**/**Clean handoff** entries and the CLA
         'sanctioned rewording, never drop the widening to make it pass',
     )
   }
-  // GLOSSARY.md **Clean handoff** — the ninth `asks` key inside the 9-key handoff list, and the
+  // GLOSSARY.md **Clean handoff** — the `asks` key inside the handoff list, and the
   // parked-ask disposal arm.
   const handoff = glossaryMd.match(/^\*\*Clean handoff\*\*[\s\S]*?(?=\n\*\*[^\n*]+\*\*|\n### )/m)
   assert.ok(
@@ -3277,8 +3277,8 @@ test('D37a — the widened **Disposition**/**Clean handoff** entries and the CLA
   )
   assert.match(
     h,
-    /\{ tipSha, polish, absorbed, followUps, asks, notes, endState, intentPresent, backstops \}/,
-    'the **Clean handoff** entry must render the 9-key handoff list with `asks` fifth (#1550)',
+    /\{ tipSha, polish, absorbed, followUps, asks, notes, endState, intentPresent, backstops, operatorNotes \}/,
+    'the **Clean handoff** entry must render the handoff list with `asks` fifth (#1550) and `operatorNotes` last',
   )
   assert.match(
     h,
@@ -3466,7 +3466,7 @@ test('D40 — schemas.md carries the widened enum/field/return/handoff/producer 
     [/"absorb"\|"follow-up"\|"note"\|"ask"/, 'the four-member disposition enum comment'],
     [/ask\?,\s+\/\/ \{ question, fork \} — MANDATORY on a disposition:'ask' finding/, 'the mandatory ask field row (question+fork)'],
     [/asks: \[ \{ task, seat, sha, question, fork, finding \} \]/, 'the top-level return `asks` row (full finding kept)'],
-    [/asks: \[ \{ task, seat, sha, question, fork, corroborators\?, citationPrefill\? \} \]/, 'the handoff ninth `asks` row (lossy projection, with the optional spread keys, D9/#2137)'],
+    [/asks: \[ \{ task, seat, sha, question, fork, ruling\?, corroborators\?, citationPrefill\? \} \]/, 'the handoff ninth `asks` row (lossy projection, with the optional spread keys, D9/#2137)'],
     [/NINTH handoff key, ADDITIVE/, "the ninth key's additive law (no exact-key validator)"],
     [/refuses an ask/i, "demote()'s ask refusal in the routing sentence"],
     [/The set's \*\*producers\*\* are the plan's red-team report[^\n]*the Lead's own decompose-gate[^\n]*and the Checkpoint ask rulings/, 'the member-naming adjudications producers paragraph (no count word, #2136)'],
@@ -4265,7 +4265,7 @@ test('old-default-absent (b) — every living surface carries the in-diff absorb
   )
 })
 
-// (demote-prefix-term) GLOSSARY.md's **Demote reason prefix** glossary entry hand-spells all thirteen
+// (demote-prefix-term) GLOSSARY.md's **Demote reason prefix** glossary entry hand-spells all
 // DEMOTE_REASONS members (plan 2026-09-03-in-band-absorb-default, Task 4.2; D13, PIN-15). The
 // registry rows in workflow-template.engine-1.test.mjs bind the inline mirror; this row binds the glossary
 // copy to the canonical array literal in land-decision.mjs (ADR 0025 same-commit mirror duty),
@@ -4274,7 +4274,7 @@ test('demote-prefix-term — the GLOSSARY.md **Demote reason prefix** entry name
   const lit = landDecisionSrc.match(/export const DEMOTE_REASONS = (\[[^\]]+\])/)
   assert.ok(lit, 'could not locate the `export const DEMOTE_REASONS = [...]` literal in land-decision.mjs')
   const canonical = JSON.parse(lit[1].replace(/'/g, '"'))
-  assert.equal(canonical.length, 13, 'DEMOTE_REASONS must carry its thirteen ratified members (D13, #2630)')
+  assert.equal(canonical.length, 14, 'DEMOTE_REASONS must carry its ratified members (D13, #2630, steering D19)')
   const entry = glossaryMd.match(/^\*\*Demote reason prefix\*\* \(`DEMOTE_REASONS`\):[\s\S]*?(?=\n\*\*[^\n*]+\*\*|\n### )/m)
   assert.ok(entry, 'could not locate the `**Demote reason prefix**` glossary entry in GLOSSARY.md — the extraction construct rotted')
   const e = norm(entry[0])
@@ -4315,7 +4315,7 @@ test('demote-prefix-term — the GLOSSARY.md **Demote reason prefix** entry name
 // workflow-template.engine-1.test.mjs's registry rows (Task 10.1); this row binds only the glossary copy.
 test('unverified-triggers — the GLOSSARY.md **`unverified`** entry names exactly the engine\'s record-only endstate artifact states', () => {
   const start = workflowTemplateSrc.indexOf('ENDSTATE-CHECK DISPATCH for WAR phase')
-  const end = workflowTemplateSrc.indexOf('if (mergedTasksForGateAudit.length > 0)')
+  const end = workflowTemplateSrc.indexOf('if (mergedTasksForGateAudit.length > 0 || noteFixedTasks.size > 0)')
   assert.ok(start > 0 && end > start, 'could not locate the endstate build region (ENDSTATE-CHECK DISPATCH … END-STATE CHECK) in workflow-template.js — the extraction anchors rotted')
   const region = workflowTemplateSrc.slice(start, end)
   const FRAME = ['tip_sha', 'exit_code']
@@ -5776,4 +5776,193 @@ test('memory_query: each planning and fix skill names its lookup moment, and /su
     ['survey-corps/SKILL.md', /Before it writes, the agent calls the `memory_query` tool with the group's theme and files, and with the `local` and `repo` memory roots you put in its prompt\. An archived lesson can shape the spec\. It is never mined into an issue \(Step 0\) and never a `\(verified: …\)` source\./],
     ['survey-corps/SKILL.md', /Exclude `archive\/` in \*\*both\*\* roots/],
   ]) assert.match(skill(p), re, p)
+})
+
+// ---- steering-lead: the Lead's steps while a phase runs (plan 2026-12-30-steer-a-running-phase, Task 6.1) ----
+// Each row reads one section of steering.md, so the same words in another section never pass it. The
+// file is read lazily, so a missing file reds these rows alone.
+const steeringSection = (heading) => {
+  const text = '\n' + readRefDoc('steering.md')
+  const at = text.indexOf(`\n## ${heading}\n`)
+  assert.ok(at >= 0, `steering.md has no \`## ${heading}\` section`)
+  const end = text.indexOf('\n## ', at + 1)
+  return norm(text.slice(at, end < 0 ? undefined : end))
+}
+const steeringHas = (heading, rows) => {
+  const s = steeringSection(heading)
+  for (const [re, what] of rows) assert.match(s, re, `steering.md § ${heading}: ${what}`)
+}
+// The clauses stand in this order in the section.
+const steeringOrder = (heading, parts) => {
+  const s = steeringSection(heading)
+  let last = -1
+  for (const p of parts) {
+    const at = s.indexOf(p, last + 1)
+    assert.ok(at > last, `steering.md § ${heading}: \`${p}\` is missing or out of order`)
+    last = at
+  }
+}
+const lineWith = (text, mark) => text.split('\n').find(l => l.includes(mark)) ?? assert.fail(`no line holds \`${mark}\``)
+const skillSection = (heading) => skillMd.match(new RegExp(`^## ${heading}[\\s\\S]*?(?=\\n## )`, 'm'))?.[0] ?? assert.fail(`SKILL.md has no \`## ${heading}\``)
+
+test('steering-lead: each launch runs init first, passes the notes file and the key, and starts the watcher', () => {
+  steeringHas('Launch', [
+    [/Do these steps at every launch of a phase, a relaunch included\./, 'every launch'],
+    [/Put `notesFile` and `noteKey` from its output into the launch arguments\./, 'both fields go into the arguments'],
+    [/start the watcher as a background command/, 'the watcher runs in the background'],
+    [/The phase then takes no notes\. This launch has no `<launch>`\. Start no watcher, and run no \*receipts\* and no \*close\* for it\. The close gate does not apply to it\./, 'a launch without notes has an exit from the close gate'],
+  ])
+  assert.match(lineWith(skillMd, 'Run **one Workflow per phase**'), /run `steer\.mjs init` first \(a replay runs none\)/, 'SKILL.md: a replay runs no init')
+  steeringOrder('Launch', ['Before you assemble the launch arguments, run *init*', 'Put `notesFile`', 'Dispatch the phase.', '" watch --run'])
+  steeringHas('Question', [[/^ ?Question 1\. Start the watcher again first\./, 'the watcher starts again after each question']])
+})
+
+test('steering-lead: init gets the plan file, the unattended flag and the claimed End states', () => {
+  const init = lineWith(readRefDoc('steering.md'), 'steer.mjs" init')
+  assert.match(init, / --plan-file </)
+  assert.match(init, / --claimed </)
+  steeringHas('Launch', [
+    [/Always give `--plan-file`\./, 'the plan file at each launch'],
+    [/Add `--afk` when `run\.afk` is true\./, 'the unattended flag'],
+    [/Always give `--claimed`\. Its value is the numbers, in the intent of the plan, of the End states that this phase claims\. If the phase claims none, give `none`\./, 'the claimed End states'],
+  ])
+})
+
+test('steering-lead: an unreadable journal gives a warning at once and the phase continues', () => {
+  steeringHas('Launch', [[/cannot read the journal \(`EXIT\.unreadable`\)[^.]*: warn the operator at once and continue\. The phase runs on\. Start no new watcher\. The close report lists each question that was not shown\./, 'warn and continue']])
+})
+
+test('steering-lead: every list of launch arguments names notesFile, noteKey and endStateChanges', () => {
+  const late = readRefDoc('late-defects.md')
+  for (const [name, text] of [
+    ['SKILL.md per-phase launch', lineWith(skillMd, 'Run **one Workflow per phase**')],
+    ['resume-and-recovery.md machine-local resume', lineWith(resumeMd, 'Then take a fresh [Recovery relaunch]')],
+    ['resume-and-recovery.md shared mechanics', lineWith(resumeMd, '- **Operator notes**')],
+    ['resume-and-recovery.md relaunch check (a)', lineWith(resumeMd, '- **(a) Args**')],
+    ['resume-and-recovery.md runbook step 4', lineWith(resumeMd, '4. **Relaunch as a sanctioned recovery relaunch.**')],
+    ['late-defects.md seed-only phase', lineWith(late, 'launch one seed-only phase before Finish')],
+    ['late-defects.md fix-now relaunch', lineWith(late, 'relaunch the held phase as a sanctioned recovery relaunch')],
+  ]) for (const key of ['notesFile', 'noteKey', 'endStateChanges']) assert.ok(text.includes('`' + key + '`') || text.includes('`args.' + key + '`'), `${name} does not name ${key}`)
+})
+
+test('steering-lead: a question goes to a card, or to a print and a notification in an unattended run', () => {
+  steeringOrder('Question', ['Start the watcher again first', 'Mark the session as waiting', 'If a push notification tool exists, send a notification', 'Ask with a question card'])
+  steeringHas('Question', [
+    [/Under `--afk` or in a campaign, never open a card\. Print the question and send the notification\. If no answer arrives, the `--afk` ask rule of the Checkpoint decides\./, 'the unattended arm'],
+    [/A seat conflict needs a new audit, so no note can rule it\./, 'a seat conflict waits'],
+  ])
+})
+
+test('steering-lead: a note holds only the own words of the operator, and the PR body lists each one that had no effect', () => {
+  steeringHas('Note', [
+    [/Write a note only from the operator's own words\./, 'own words'],
+    [/This rule also holds under `--afk`\./, 'also unattended'],
+    [/List each refused and each expired note, with its reason, in the phase report and in the PR body\./, 'the report and the PR body'],
+  ])
+  assert.match(norm(skillMd.slice(skillMd.indexOf('\n## Finish'))), /each refused and each expired operator note with its reason/, 'the Finish step lists them in the PR body')
+})
+
+test('steering-lead: an End-state change is committed first, kept by a local ref and pushed only at the Checkpoint', () => {
+  steeringHas('End state', [
+    [/Push nothing while the phase runs/, 'no push during the phase'],
+    [/the plan commit of the last End-state note of this launch/, 'the base of the next change'],
+    [/`git update-ref refs\/war\/notes\/<runId>\/<phase> <to>`/, 'the ref'],
+    [/Never apply the commit of a refused or expired End-state note without the operator\./, 'no unapplied change'],
+    [/If it prints a line, stop and tell the operator\./, 'a dirty launch checkout stops the Lead'],
+    [/If § After a stop cut it, use that one\./, 'one worktree holds all plan changes'],
+    [/Add and commit the other plan changes of this Checkpoint \(§ After a stop and § Late note\)\. If no commit sits above `origin\/<working>`, push nothing and go to step 5\. Else push from that worktree:/, 'no push without a new commit'],
+    [/ 5\. Remove the worktree\./, 'the step after a skipped push'],
+    [/Do steps 1 and 4 to 7 also when only a stop or a late note changed the plan, and for a stop answer that waits for \*close\* \(§ After a stop\)\./, 'a plan change without an End-state note is pushed too'],
+  ])
+  steeringOrder('End state', ['Push nothing while the phase runs', 'git worktree add --detach', 'git update-ref refs/war/notes/', 'At the Checkpoint', 'Cherry-pick the plan commit of each applied End-state note', '" land-advance <working>',
+    'git update-ref -d refs/war/notes/', 'status --porcelain', 'merge --ff-only origin/<working>', 'confirm that it holds the new text'])
+  const preflight = resumeMd.slice(resumeMd.indexOf('## Resume reconciliation pre-flight'), resumeMd.indexOf('## Checkpoint outcome handling'))
+  for (const s of ['refs/war/notes/<runId>/<phase>', '<launch>.notes']) assert.ok(preflight.includes(s), `the resume pre-flight names ${s}`)
+})
+
+test('steering-lead: the Checkpoint merges the receipts, lists each note, records the rulings and runs close', () => {
+  steeringOrder('Checkpoint', ['**Merge the receipts.**', '**List every note** in the phase report, with its text and its receipt.', '**Show a ruled ask as answered.**', '**Write each ruling of the phase as an adjudication row**',
+    '**Route the rulings.**', '**After a stop**', '**Apply the End-state changes**', '**Move each expired note on**', '**Run *close*.**'])
+  steeringHas('Checkpoint', [
+    [/Never start an applied ruling again, as a task or as a dispatch\./, 'an applied ruling never runs twice'],
+    [/A \*fix\* ruling that ended refused takes the existing route for a ruling that cannot run/, 'a refused fix'],
+    [/A \*file\* ruling on a `behavior` row is the operator's written reason\./, 'a file ruling on a behavior row'],
+    [/Copy `hotspot` from the `finding` of the parked ask \(the top-level `asks\[\]`\) into its `ruledAsks` record\./, 'a ruled performance question keeps its field'],
+    [/Do not launch the next phase before it is green\./, 'close gates the next launch'],
+    [/A launch without notes \(§ Launch\) has no \*receipts\*, no note list and no \*close\*\./, 'a launch without notes is exempt'],
+    [/When no note expired, leave out `--moves`\./, 'close refuses a moves file that does not exist'],
+    [/\*\*After a stop\*\*, do § After a stop\. If the launch also has an applied End-state note, the plan edit of the stop waits until \*close\* is green\./, 'the stop answer waits for close'],
+    [/\*\*Apply the End-state changes\*\*, add the plan edits of § Late note, and move the launch checkout forward/, 'the task of a late note goes into the same push'],
+  ])
+  assert.match(floorBullet(), /A \*file\* ruling of an operator note is that written reason/)
+  assert.match(norm(lateDefectsRead()), /A \*file\* ruling of an operator note on a `behavior` row is that written reason/)
+})
+
+test('steering-lead: after a stop the operator decides each End state that was not judged, and the relaunch leaves the task out', () => {
+  steeringHas('After a stop', [
+    [/Ask the operator about each End state that was not judged: drop it, change it, or move it to a later phase\. Never choose for the operator, also under `--afk`\./, 'the three answers'],
+    [/Write the answer into the plan, in the throwaway worktree of the Checkpoint list of § End state and never in the launch checkout\./, 'the place of the plan edit'],
+    [/Mark the stopped task and each of its dependents in the plan/, 'the mark in the plan'],
+    [/The step \*Apply the End-state changes\* of § Checkpoint pushes the plan\. Relaunch \(§ Relaunch\) only after \*close\* is green\./, 'the push and close come before the relaunch'],
+    [/If this launch also has an applied End-state note, do steps 2 and 3 only after \*close\* is green\. Then push them with steps 1 and 4 to 7 of the Checkpoint list of § End state\. The relaunch waits for that push too\./, 'a stop with an applied End-state note'],
+  ])
+  steeringHas('Relaunch', [
+    [/Read the End states from the plan on `origin\/<working>`/, 'the End states come from the pushed plan'],
+    [/leave out the stopped task and each of its dependents, and keep every other task of the phase\. This is the one exception to "pass the full original phase DAG"\./, 'the one exception'],
+    [/for each applied End-state note, in the order of the notes, oldest first\. Take the fields from the note\. Then add a row for an End state that the operator changed/, 'the newest text of an End state is the last row'],
+    [/changed at the Checkpoint after a stop\. For that row, `oldText` and `newText` are the whole End-state item before and after the change, `planCommit` is the commit that you pushed, and `planFile` is the plan path\./, 'the fields of a row without a note'],
+    [/for each applied End-state note,[^|]*until the integration branch holds the new plan/, 'endStateChanges until the branch holds the plan'],
+  ])
+  // Each restatement of the row rule names the row of a stop answer, which has no note.
+  const stopRow = /End-state notes?(?: in the copied run folder)? and (?:for|from) each End state that the operator changed after a stop/
+  for (const mark of ['Then take a fresh [Recovery relaunch]', '- **Operator notes**', '- **(a) Args**'])
+    assert.match(lineWith(resumeMd, mark), stopRow, `resume-and-recovery.md, ${mark}`)
+  assert.match(lineWith(schemasMd, 'Optional `endStateChanges`'), /that notes made in an earlier launch and that the operator made after a stop/, 'schemas.md')
+  const runbook = resumeMd.slice(resumeMd.indexOf('### Held-partial-phase recovery runbook'))
+  const arm = runbook.indexOf('0. **An `operatorStop` row'), step1 = runbook.indexOf('1. **Adjudicate the escalation.**')
+  assert.ok(arm > 0 && arm < step1, 'the arm for a stop stands before step 1')
+  assert.match(runbook.slice(arm, step1), /the one exception to "pass the full original phase DAG"/)
+  assert.match(lineWith(runbook, '4. **Relaunch as a sanctioned recovery relaunch.**'), /a stop in step 0 is the one exception/)
+})
+
+test('steering-lead: an expired note moves to a task, to one dispatch or back to the operator', () => {
+  steeringHas('Late note', [
+    [/make the note a small task of that phase, with its own `Done when`\. If a task of that phase already owns the file, add the note to that task\./, 'the next phase'],
+    [/Write the new task and its `- Done when:` bullet into the plan, in the throwaway worktree of the Checkpoint list of § End state, after the cherry-picks and before the push\. The launch check refuses a `Done when` that the plan lacks\. A note that joins a task needs no new bullet\./, 'the plan holds the Done when of the new task'],
+    [/\*\*The final phase:\*\* run one small dispatch after the land/, 'the final phase'],
+    [/a late End-state change, a late stop, and on the final phase a note that is too large for one commit\./, 'back to the operator'],
+    [/Each row has exactly one of `nextTask`, `dispatch` and `returned`, as text\./, 'the move row of close'],
+  ])
+})
+
+test('steering-lead: SKILL.md points at each part of steering.md, and the three ask texts name the note', () => {
+  for (const [heading, trigger] of [['Per phase', 'When launching a phase'], ['Per phase', 'When the watcher ends, or the operator sends a correction while a phase runs'], ['Checkpoint', 'When a phase returns']])
+    assert.match(skillSection(heading), new RegExp(`${trigger}, read \\[references/steering\\.md\\]\\(references/steering\\.md\\)`), `${heading}: ${trigger}`)
+  assert.match(lineWith(skillMd, 'When the watcher ends, or'), /\(§ Launch, § Question, § Note and § End state\)/, 'SKILL.md: § Launch holds the watcher endings')
+  const byNote = /through a note (?:while|during) the phase/
+  assert.match(lineWith(skillMd, '**Assemble, thread, and record'), byNote, 'SKILL.md, the adjudication producers')
+  assert.match(lineWith(skillMd, '- **Audits** — '), byNote, 'SKILL.md, the Audits bullet')
+  assert.match(lineWith(skillMd, '- **Ask ruling gate'), /An ask with a `ruling` was ruled by a note: show it as answered and do not ask it again\. Never start an applied ruling again, as a task or as a dispatch\./, 'SKILL.md, the strike-list gate')
+  const eligibility = norm(readRefDoc('disposition-eligibility.md'))
+  assert.match(eligibility.slice(eligibility.indexOf('Ask eligibility')), byNote, 'disposition-eligibility.md')
+  assert.match(lineWith(readRefDoc('file-followups.md'), '**Ruled-ask filing parity'), byNote, 'file-followups.md')
+})
+
+test('steering-lead: the note kinds, rulings, endings and flags of steering.md are those of steer.mjs', async () => {
+  const { NOTE_KINDS, RULINGS, RECEIPT_ENDINGS, EXIT, LIMITS, STATUS_FILE } = await import('./steer.mjs')
+  const doc = readRefDoc('steering.md'), note = steeringSection('Note')
+  const ticks = s => [...s.matchAll(/`([^`]+)`/g)].map(m => m[1])
+  assert.deepEqual([...doc.matchAll(/^\| `([a-z-]+)` \|/gm)].map(m => m[1]), NOTE_KINDS)
+  assert.deepEqual(ticks(/rule an open question: ([^|]*)\|/.exec(note)[1]), RULINGS)
+  assert.deepEqual(ticks(/Each note ends ([^.]*)\./.exec(note)[1]), RECEIPT_ENDINGS)
+  for (const m of doc.matchAll(/`EXIT\.(\w+)`/g)) assert.ok(Object.hasOwn(EXIT, m[1]), m[0])
+  for (const v of [STATUS_FILE, LIMITS.noteChars.toLocaleString('en-US'), String(LIMITS.noteChars)]) assert.ok(!doc.includes(v), `steering.md names the export, not the value ${v}`)
+  // The flags of each command line.
+  const src = readFileSync(join(HERE, 'steer.mjs'), 'utf8'), seen = []
+  for (const [, verb, rest] of doc.matchAll(/steer\.mjs" ([a-z]+) (.*)/g)) {
+    const known = ticks(new RegExp(`^  ${verb}: \\[(.*)\\],$`, 'm').exec(src)[1].replaceAll("'", '`'))
+    seen.push(verb)
+    for (const [, flag] of rest.matchAll(/--([a-z-]+)/g)) assert.ok(known.includes(flag), `${verb} takes no --${flag}`)
+  }
+  assert.deepEqual(seen, ['init', 'watch', 'note', 'receipts', 'close'])
 })

@@ -414,6 +414,20 @@ test('boundary signal stamped routine warns', () => {
   assert.equal(routedCli({}).status, 0, 'an absent class never trips the floor')
 })
 
+// Plan 2026-12-30-steer-a-running-phase D29. The End-state check greps the prefix `note-key: `.
+test('note-key: a launch with a notes file and no key is refused, and neither field is required', () => {
+  const cli = over => runCli([], JSON.stringify({ ...COMPLETE(), ...over })), notesFile = '/r/runs/x/0a1b2c3d.notes'
+  for (const noteKey of [undefined, null, '', ' ', 7]) {
+    const r = cli({ notesFile, noteKey })
+    assert.equal(r.status, 1, String(noteKey))
+    assert.match(r.stderr, /notesFile is set and noteKey is not/)
+  }
+  for (const over of [{ notesFile, noteKey: 'ab' }, {}, { notesFile: '' }, { noteKey: 'ab' }]) {
+    const r = cli(over)
+    assert.equal(r.status, 0, JSON.stringify(over) + r.stderr)
+  }
+})
+
 // D31: drop the lite arm in routingRefusals and the uncovered lite task certifies → red.
 test('worker tier — a lite task with no high seat is refused', () => {
   const r = routedCli({ workerTier: 'lite', roster: [{ lens: 'correctness' }, { lens: 'security', model: 'sonnet' }] })
@@ -557,6 +571,18 @@ test('provenance remedy: a foreign-stamped adjudication row is dropped, never re
   const idLine = id.stderr.split('\n').find((l) => STAMP_LINE.test(l)) || ''
   assert.match(idLine, /drop the foreign args\.backstops row, never restamp it/, 'the foreign-id arm also drops the row')
   assert.ok(!idLine.includes('planFile:'), `no planFile stamp remedy on the foreign-id arm — got ${idLine}`)
+})
+
+test('provenance remedy: an End-state change of another plan is refused before the launch, and one of this plan passes', () => {
+  const row = (planFile) => ({ ordinal: 2, oldText: 'old', newText: 'new', planCommit: 'c'.repeat(40), planFile })
+  const foreign = runCli([], JSON.stringify(PROV({ endStateChanges: [row(PLAN_FILE), row('docs/plans/2026-01-01-other-plan.md')] })))
+  assert.equal(foreign.status, 1, `exit 1 on a foreign stamp — stderr: ${foreign.stderr}`)
+  assert.match(foreign.stderr, /args\.endStateChanges carries a planFile provenance stamp naming a foreign plan/)
+  assert.match(foreign.stderr, /drop the foreign args\.endStateChanges row, never restamp it/)
+  for (const endStateChanges of [[row(PLAN_FILE)], [], null]) {
+    const own = runCli([], JSON.stringify(PROV({ endStateChanges })))
+    assert.equal(own.status, 0, `a row of this plan passes — stderr: ${own.stderr}`)
+  }
 })
 
 test('provenance remedy: each own-token arm names its own stamp field, in one line', () => {

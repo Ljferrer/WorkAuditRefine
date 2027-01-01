@@ -39,6 +39,11 @@ on the helper under its own guard arm, which admits `ls-remote`, `rev-list`, `pa
 `hash-object`, `cherry` and one pipe between two git commands. A relay's repeat attempt and a word
 the helper cannot pass bare stay on the refiner.
 
+The helper also reads the notes file of the operator (`notes-read`). The file is not in Git, and
+`git diff --no-index /dev/null <path>` prints it with a command the guard already admits. This reply
+has a stronger check than Git's: each note carries a signature, so a changed row counts as no note and
+the engine asks once more.
+
 One run cannot separate the context saving from the model saving. Compare the token use of these
 two dispatches with the #2497 baseline as one combined change.
 
@@ -49,3 +54,4 @@ levels this card relies on, and plans the move of the snapshot, confirm, pin and
 
 - 2026-11-10 · the five Git relays move to the helper on their first attempt; each moved prompt spells only commands the helper arm admits and inlines the Exact Git diff identity command without its `set -o pipefail` line; a null for a 40-hex request value is a malformed reply in the relays and in `audit-pin`, so a 40-hex value that names no commit now costs one re-dispatch and then takes the dropped-seat arm · issues #2784, #2497 (plan 2026-11-08-model-routing-and-prompt-byte-budgets, Task 5.3)
 - 2026-11-11 · the ADR 0029 citations name its folded Decision 5 in the dated form · #1850 (ADR 0063)
+- 2026-12-31 · the helper also runs the `notes-read` dispatch · #2967 (plan 2026-12-30-steer-a-running-phase, Task 2.1)

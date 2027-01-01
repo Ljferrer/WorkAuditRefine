@@ -608,10 +608,11 @@ mismatch is the expected steady state, not a regression).
 
 **Integrated-tip gate re-run**:
 The single authoritative gate execution at a phase's final integration tip, dispatched when the phase
-carries intra-phase `deps` between same-repo tasks; per-branch (work-wave) gate results are advisory,
+carries intra-phase `deps` between same-repo tasks, or when the late fix of an operator note merged
+after a task's own gate; per-branch (work-wave) gate results are advisory,
 this one is land-authoritative ([ADR 0024](docs/adr/0024-audit-gate-verdicts-integrated-tip-captured-evidence.md)).
-_Avoid_: treating a per-branch (frozen-base) gate as land-authoritative for a dep-crossing task; expecting
-the extra re-run on a phase with no intra-phase deps (there it is not dispatched — byte-identical to today).
+_Avoid_: treating a per-branch (frozen-base) gate as land-authoritative for a dep-crossing or late-fixed task;
+expecting the extra re-run on a phase with neither reason (there it is not dispatched — byte-identical to today).
 
 **Land-barrier check**:
 The refiner-executed run of a claimed `check:`-tagged End-state condition — once per phase at the
@@ -621,7 +622,7 @@ checks). Each condition tees one artifact to `_refinery/.war/endstate-<phaseId>-
 with the tip SHA it ran at; the gate-audit seats verify from those artifacts — auditors stay
 read-only (ADR 0002), the refiner executes everything.
 _Avoid_: conflating it with the **Integrated-tip gate re-run** (that re-runs the *gate*, and only on a
-phase with intra-phase deps — this executes End-state `check:` commands, on every phase that claims one);
+phase with intra-phase deps or a note's merged late fix — this executes End-state `check:` commands, on every phase that claims one);
 a seat executing a check (seats read artifacts, never run commands).
 
 **`unverified`** (End-state status):
@@ -721,6 +722,23 @@ The roster row whose `agentType` is the evidence member of `SEAT_AGENT_TYPES`, c
 **Digest manifest**:
 The payload-free manifest a worker commits at the path `MANIFEST_PATH_TEMPLATE` names.
 
+**Flame graph**:
+The text record of where one profiled run of a task's changed code spends its time: folded stacks, a
+ranked list of the widest bars and a coverage line, written by `flame.mjs` under `<worktree>/.war/profile/`.
+The worker makes it only when the task's roster has a `performance` seat at the start of the work, and only
+that seat gets the path ([flame-graph.md](skills/war/references/flame-graph.md)).
+_Avoid_: reading it as proof of a finding, because it is the worker's claim about one run; expecting one
+for a seat that joined later.
+
+**Hot spot**:
+A finding of the `performance` seat on a slow place of the **Flame graph**, with a concrete fix and a
+`hotspot` field (`frame`, `share`, `ms`, `gain`). The engine sets its severity from `gain` through
+`HOTSPOT_MAJOR_GAIN` and `HOTSPOT_MINOR_GAIN`, and knows a repeated one by its `frame`. A fix that adds a
+cache, new state or a new order makes it an `ask` at each severity. It gets at most `HOTSPOT_FIX_ROUNDS` fix
+rounds, its fix needs a measured gain, and it never holds a phase
+([flame-graph.md](skills/war/references/flame-graph.md), ADR 0013 and ADR 0049).
+_Avoid_: using it for a slowdown that the task adds, which is a normal finding and can hold the phase.
+
 ### Worker tiers (dispatch)
 
 **Lite worker tier**:
@@ -749,8 +767,9 @@ _Avoid_: skipping review on a clean approval; a random (non-replayable) sample.
 
 **Provision tier / evidence tier**:
 The optional refiner spawn tiers `agents.refiner.provision` (the worktree provisioning dispatches)
-and `agents.refiner.evidence` (the phase evidence dispatch, except on an `intraDep` phase). No
-default and no preset value: absent, those dispatches spawn as the plain refiner.
+and `agents.refiner.evidence` (the phase evidence dispatch, except on a phase that re-runs the gate
+at the integrated tip: an `intraDep` phase, or one where the late fix of an operator note merged
+first). No default and no preset value: absent, those dispatches spawn as the plain refiner.
 _Avoid_: a refiner role split (one card, two optional tiers).
 
 **Fix bump**:
@@ -763,8 +782,8 @@ model must rank at least the ace model (2026-11-05).
 _Avoid_: fix model (it's an optional override, not a standing role).
 
 **Helper**:
-The small read-only agent (`agents/war-helper.md`, tier `agents.helper`) that runs the `audit-pin`
-and `diff-probe` dispatches and the `merge-snapshot`, `pin-snapshot`, `merge-confirm`, `pin-confirm`
+The small read-only agent (`agents/war-helper.md`, tier `agents.helper`) that runs the `audit-pin`,
+`diff-probe` and `notes-read` dispatches and the `merge-snapshot`, `pin-snapshot`, `merge-confirm`, `pin-confirm`
 and `tip-probe` relays: Bash only, confined by its own arm of `validate-auditor-git.sh` (ADR 0057). A word the
 guard cannot pass bare routes that one dispatch to the refiner.
 _Avoid_: fifth role (it is a dispatch tier, never in `ROLES`).
@@ -892,7 +911,8 @@ _Avoid_: restating their values here.
 The fourth, Minor/Nit-only disposition member (#1550; ADR 0013 amendment 2026-08-25): a decision-shaped
 finding only the operator can rule, carrying a mandatory question + fork (the decision needed and its
 two branches). Minor/Nit-only holds by construction — `dispositionOf` sits behind the severity filter;
-Critical/Major findings route via `blockingOf` and never carry a disposition. A second producer
+Critical/Major findings route via `blockingOf` and never carry a disposition. One exception:
+a **Hot spot** can ask at each severity. A second producer
 is engine-made: the **Seat-conflict ask** (`conflictAsk`), whose source findings are a blocking
 Critical/Major paired with an approving seat's Minor/Nit, parks on the same channel.
 _Avoid_: treating an ask as an escalation (it never blocks); machinery defaulting a finding to ask.
@@ -900,22 +920,26 @@ _Avoid_: treating an ask as an escalation (it never blocks); machinery defaultin
 **asks[] channel**:
 The parked-ask artifact path: the top-level return's `asks[]` beside `minorsFiled` (full finding rows,
 exactly-once by finding identity) plus the lossy ninth `handoff.asks` key (question + fork +
-task/seat/sha). Its producers are a seat's `ask`-dispositioned Minor/Nit, and the
+task/seat/sha). Its producers are a seat's `ask`-dispositioned Minor/Nit, a **Hot spot** that asks, and the
 engine-made **Seat-conflict ask**, whose source findings are blocking (a Critical/Major paired with an
 approving seat's Minor/Nit). `demote()` refuses an ask loudly — log() + re-route onto `asks[]`, never
-`minorsFiled`/`notes`, never a throw.
-_Avoid_: filing from this channel; hardening the refusal to a throw (`held:workflow-error` omits the
+`minorsFiled`/`notes`, never a throw. An ask that an operator note ruled stays here with its `ruling`.
+_Avoid_: filing an unruled ask from this channel; hardening the refusal to a throw (`held:workflow-error` omits the
 handoff — the throw would destroy the parked records the refusal protects).
 
 **Ruled / unruled ask**:
-An ask is **unruled** until the operator rules its fork at the Checkpoint; a **ruled** ask carries the
+An ask is **unruled** until the operator rules its fork, through a note while the phase runs or at the
+Checkpoint; a **ruled** ask carries the
 operator's ruling and is minted as an adjudication row (the third producer) in standing-row format.
-Its fully-specified fix **executes in-run** (next-phase decompose injection, or the final phase's
+A ruling of a note takes effect in the same phase when its receipt ends `applied`. A note that comes
+after the last read of the phase expires (skills/war/references/steering.md § Late note). After a ruling
+at the Checkpoint, the
+fully-specified fix **executes in-run** (next-phase decompose injection, or the final phase's
 polish-style dispatch); it files Lead-side with filing parity (`## Evidence artifacts` + dedup against
 engine-filed rows) **only** on cannot-execute or execution-failure, the ruling recorded either way
 (ADR 0013 amendment 2026-08-27).
 _Avoid_: treating the `--afk` no-match demotion (follow-up, question preserved) as a ruling; reading
-filing as a ruled ask's default outcome (it is filing-on-non-execution).
+filing as a ruled ask's default outcome (it is filing-on-non-execution, unless the operator rules *file*).
 
 **Never-filed-unruled**:
 The filing law: an unruled ask is excluded from in-phase consolidation and the `file-followups`
@@ -923,11 +947,15 @@ dispatch, and the Lead never re-adds one — filing happens only after a ruling.
 _Avoid_: "park it as a follow-up for now" (the decision-free filing the channel exists to prevent).
 
 **Strike-list ruling gate**:
-The ONE Checkpoint gate that rules all parked asks in a single pass — one row per ask (question + fork +
+The ONE Checkpoint gate that rules the open parked asks in a single pass — one row per ask (question + fork +
 task/seat/sha) — behind the **absolute advance floor**: the DAG never advances over an unruled ask.
+An ask that a note ruled during the phase shows there as answered, and the gate does not ask it again.
 Interactively a hard wait; under `--afk` an adjudication match resolves by citation, a no-match demotes
 to follow-up with the question preserved, and suppression rows are minted only from operator rulings.
 _Avoid_: per-ask mini-gates; any severity, count, or staleness exception to the floor.
+
+**Operator note** · **Note receipt** · **Run key** · **Watcher** · **Run status file**:
+when the operator corrects a running phase, read skills/war/references/glossary-cold.md
 
 **Grind measurement**:
 The #1664 backstop's read of decision-shaped round-grinding from three terminal sources — manifest
@@ -1036,11 +1064,12 @@ lock-step bump of all four slots as a Minor.
 **Demote reason prefix** (`DEMOTE_REASONS`):
 The closed prefix enum every engine `follow-up` demotion cites, canonical in
 `skills/war/assets/land-decision.mjs`, hand-mirrored in `workflow-template.js` (mirror-registry row and `F07`
-registration). Thirteen members: `demote:absorb-regressed`, `demote:absorb-blocked`, `demote:fileless`,
+registration). The members: `demote:absorb-regressed`, `demote:absorb-blocked`, `demote:fileless`,
 `demote:task-unapproved`, `demote:sweep-skipped`, `demote:sweep-discarded`, `demote:terminal-pass`,
 `demote:exclusion-set`, `demote:release-slot`, `demote:floor-skipped`, `demote:ask-unruled-afk`,
-`demote:unclassified`, and `demote:land-gate` (a baseline red first found at the final phase's land
-gate, after the late-fix pass, #2630). `demote()` validates every `follow-up` reason at runtime; a miss prepends
+`demote:unclassified`, `demote:land-gate` (a baseline red first found at the final phase's land
+gate, after the late-fix pass, #2630), and `demote:hotspot-limit` (a **Hot spot** that the engine stops
+fixing, so that it never holds a phase). `demote()` validates every `follow-up` reason at runtime; a miss prepends
 `demote:unclassified` with a loud log, never a throw. Each engine-filed issue body carries the prefix on its
 `Demote-Reason:` line, and `/war-review` tallies `demote:unclassified` as a defect signal. A failed ATTEMPT
 (an untouched file, a non-moved tip after a polish, subset or re-entry dispatch, a red gate at the ace tip,
@@ -1133,9 +1162,10 @@ _Avoid_: repin/reset scripts (never-reset-on-reuse stands); dependency ⇒ phase
 **Clean handoff**:
 The end-state a phase owes the next: a tip whose quality debt is **zero or enumerated and intentional**
 — every finding absorbed (commit-cited), filed (issue + why-not-absorbable), noted (report), or parked
-as an ask (question + fork — ruled at the Checkpoint strike-list gate, never filed unruled) — plus a
+as an ask (question + fork — ruled through a note during the phase or at the Checkpoint strike-list gate,
+never filed unruled) — plus a
 machine-readable `handoff` block (`{ tipSha, polish, absorbed, followUps, asks, notes, endState,
-intentPresent, backstops }`) emitted on `landed`, `held:escalation` and `held:land-failed` only (the
+intentPresent, backstops, operatorNotes }`) emitted on `landed`, `held:escalation` and `held:land-failed` only (the
 engine's emit gate, #2702) for the next phase's decompose. The follow-up filing pass runs on the same
 three decisions (#1597) — a held land forfeits the land, not the filing fidelity; the stamped issues
 ride the handoff and the top-level return's `minorsFiled`.
@@ -1289,7 +1319,8 @@ skills/war/references/glossary-cold.md
 An authoritative resolved ruling threaded to audit seats as an `args.adjudications` row — produced by
 the red-team report's `## Adjudications` block (version literals and grill decisions), by the
 Lead at the decompose gate / an escalation adjudication (scope deltas routed to follow-ups), **or** by
-the Checkpoint's ask rulings (each ruled ask minted as a row at the strike-list gate). Auditor
+the Checkpoint's ask rulings (each ruled ask, also one that a note ruled during the phase, minted as a
+row at the strike-list gate). Auditor
 scoring keys on it: version precedence (task instruction > red-team adjudication > plan body literal)
 and the adjudication-match confirmation-note rule.
 _Avoid_: "override", "waiver" — a row records a ruling already made and routed; it never waives a gate,

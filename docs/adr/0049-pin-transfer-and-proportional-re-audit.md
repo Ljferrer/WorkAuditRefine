@@ -32,7 +32,9 @@ PIN-18). The agent's self-report is a cross-check, never the source. Since #2485
 git-derived list is the refiner tip probe's read of the ace range, and the worker's
 `ace_diff_files` and `files_changed` are both cross-checks. Two more triggers re-run the full
 panel: more than one commit in the probed range (#2485 D3), and a pre-dispatch tip whose tree is
-not the approved tree. Every forward-revert is range-based (#2485 D17): a red gate or a regression
+not the approved tree. A performance fix for a hot spot also re-runs the full panel (ADR 0013, the hot spot
+route), because the seat that asked for the speed cannot prove alone that the output is the same. So a hot
+spot gets its own ace commit, and the one seat of the terminal pass never judges one. Every forward-revert is range-based (#2485 D17): a red gate or a regression
 reverts the whole range above the last approved tip.
 
 The rule is stated to the seat itself, in the standing auditor card
@@ -169,3 +171,5 @@ Success evidence is mandatory: transferred requires a usable rebased tip, non-em
 - 2026-11-05 · Amendment: a third merge-slot exception to never-hold. A pin-transfer probe that finds uncommitted tracked edits in the task worktree returns `error` with `detail: "dirty task worktree: <paths>"` before any forward-revert or rebase, and the engine holds the task with reason `escalate` and the note `task worktree dirty at pin-transfer: <detail>` (auditLog `pin-transfer:dirty-worktree`), because a merge-task there would refuse its rebase or gate content that never merges, and the shared stash is never a workaround. A per-task merge-task that meets the same dirt holds the same way, with no Git reconciliation, and a polish or terminal sweep merge takes its fail-open discard (operator ruling 2026-11-05) · issue #2617.
 
 - 2026-11-11 · section 2 names the net-zero clash range step of ADR 0061 at the merge slot, the one branch move before the rebase · #2809
+
+- 2027-01-01 · section 1 gives a performance fix the full panel and its own ace commit · #2974 (plan 2026-12-30-steer-a-running-phase, Task 5.1)

@@ -1606,7 +1606,8 @@ test("provision tier — absent keeps spawn('refiner')", async () => {
 })
 
 // PIN-9: an intraDep phase's evidence dispatch re-runs the gate and stays on spawn('refiner'); a phase with no
-// same-repo dep edge routes it to agents.refiner.evidence. Drop either arm of the ternary and one half reds.
+// same-repo dep edge and no merged late fix of an operator note routes it to agents.refiner.evidence.
+// Drop either arm of the ternary and one half reds.
 test('evidence tier — intraDep keeps refiner', async () => {
   const agents = TIERED_REFINER({ evidence: EVIDENCE_TIER })
   const evOf = calls => calls.find(c => c.opts.dispatchKind === 'evidence')

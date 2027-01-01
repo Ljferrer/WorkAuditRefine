@@ -59,6 +59,7 @@ import { spawnOpts, validateRoster, widenRoster, resolveWidenSource, resolveGate
 import { extractInterpolations, extractArgsFields, EXEMPT_FIELDS, ptSpanRanges } from './assert-args-complete.mjs'
 import { MANIFEST_PATH_TEMPLATE, MANIFEST_KEYS } from './target-artifacts.mjs'
 import { stripFullLineComments } from './stage-workflow.mjs'
+import { notesPath, signRow } from './steer.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const auditorMd = readFileSync(join(here, '../../../agents/war-auditor.md'), 'utf8')
@@ -87,7 +88,8 @@ const fileFollowupsMd = readFileSync(join(here, '../references/file-followups.md
 // UNION surface (prompt-surface simplification, adjudication I): Task 5.1 evicted the worker/servitor
 // tier>=2 blocks from the cards into this reference file — every OLD-absent key over the card scans it too.
 const edgesMd = readFileSync(join(here, '../references/worker-servitor-edges.md'), 'utf8')
-const src = readFileSync(join(here, 'workflow-template.js'), 'utf8').replace(/^export const meta/m, 'const meta')
+const runnable = s => s.replace(/^export const meta/m, 'const meta')
+const src = runnable(readFileSync(join(here, 'workflow-template.js'), 'utf8'))
 // #2485 D16: the one trailer-layout sentence, read from its single engine home.
 const TRAILER_BLOCK_RULE = src.match(/^const TRAILER_BLOCK_RULE = '([^']+)'$/m)[1]
 // The dispatch() prompt prefix (plan 2026-11-08-auditor-and-worker-guard-habits T1.6, PIN-6/9/11/23),
@@ -161,6 +163,8 @@ const NEW_SEAT_DEFAULTS = {
   // arm), and the pre-ace probe answers 'no' (so a regressed re-audit keeps today's arms).
   'ace-base-gate': (prompt) => ({ gate_green: true, head_sha: (String(prompt).match(/at the pre-ace tip ([0-9a-f]{7,40})/) || [])[1] }),
   'pre-ace-probe': { exists: 'no', evidence: 'harness default' },
+  // The operator notes read: an empty notes file. A test answers with noteReads(...).
+  'notes-read': { added: 0, lines: [] },
   'audit-pin': prompt => {
     const reported = fixturePinRequest(prompt)
     return reported.length && reported.every(x => typeof x === 'string' && /^[0-9a-f]{7,40}$/.test(x))
@@ -255,7 +259,7 @@ const isHexSha = s => typeof s === 'string' && /^[0-9a-f]{7,40}$/.test(s)
 const fixtureTree = name => createHash('sha1').update('tree:' + name).digest('hex')
 const branchOfPrompt = prompt => (String(prompt).match(/\(branch ([^,)\s]+)/) || [])[1] || null
 const FIXTURE_REF_TIP = 'feed0000'.padEnd(40, '0')
-const NEW_SEAT_KINDS = ['ace-gate', 'ace-base-gate', 'pre-ace-probe', 'pin-transfer', 'diff-probe', 'pin-confirm', 'pin-snapshot', 'target-reconcile', 'merge-confirm', 'merge-snapshot', 'merge-reconcile', 'audit-pin', 'tip-probe', 'ace-revert', 'charge-probe']
+const NEW_SEAT_KINDS = ['ace-gate', 'ace-base-gate', 'pre-ace-probe', 'pin-transfer', 'diff-probe', 'pin-confirm', 'pin-snapshot', 'target-reconcile', 'merge-confirm', 'merge-snapshot', 'merge-reconcile', 'audit-pin', 'tip-probe', 'ace-revert', 'charge-probe', 'notes-read']
 
 // Scripted Git proof for neutral flow fixtures; real Git integrity tests supply their own
 // independent resolver and raw responses. This helper never changes worker/auditor responses.
@@ -2382,7 +2386,7 @@ const BARE_INTERPOLATION_CENSUS = [
   // `pin` local (ev.sha, else the row's own sanitized sha for a gate-audit pseudo-task).
   'ensures', 'ev.round', 'f.file', 'f.severity', 'f.suggested_fix', 'gateHeadSha',
   'ghUser', 'guardEvidence', 'guardSpecificity', 'integratedTip.gate_output',
-  'intent', 'landDecision', 'landedTipAnchor', 'lens', 'm.file', 'm.line', 'm.taskId', 'memoryLocalRoot',
+  'landDecision', 'landedTipAnchor', 'lens', 'm.file', 'm.line', 'm.taskId', 'memoryLocalRoot',
   'nearMissDiag', 'owned', 'ph.epicIssue', 'ph.id', 'ph.integrationBranch',
   'ph.title', 'ph.workingBranch', 'pin', 'pinEvidence', 'pinStatus', 'pinStatusLine', 'plan.gate',
   'polishBranch', 'polishWorktree', 'provisionSource', 'r.check', 'r.condition',
@@ -2423,6 +2427,9 @@ const BARE_INTERPOLATION_CENSUS = [
   // probeBase (#2057): the diff-probe range base — ph.integrationBranch, or a submodule task's
   // targetBase with its own '<targetBase>' placeholder fallback — construction-guaranteed a string.
   'phaseBaseCmd', 'tip', 'probeBase',
+  // flameWorkClause (steering Task 4.1): flameBase is the same value as probeBase (named so the bare generic
+  // `base` never sits in this list), and profileCommand is a trimmed string that renders only when it is not empty.
+  'flameBase', 'profileCommand',
   // terminalCharge / terminalSha (in-band-absorb-default D3a, terminal-pass): the `Ace-Charge:
   // p<N>-polish:<n>` trailer value (concatenation-built from the polish pseudo-task id and its
   // seeded integer counter) and the terminal tip probe's tip_sha (isSha-checked by usableTipProbe)
@@ -2454,7 +2461,8 @@ const BARE_INTERPOLATION_CENSUS = [
   // Plan 2026-11-08-engine-findings T2.1: PHASE_WIDE_MARK and STALE_TIP_PHRASE are plain-string module
   // consts; expectedTip renders only behind its own truthy ternary; refused renders only behind a
   // typeof-string ternary in gateArtifactLine; id is a recoveredIds entry, a task id the preMerged arm pushed.
-  'PHASE_WIDE_MARK', 'STALE_TIP_PHRASE', 'expectedTip', 'refused', 'id',
+  // STOPPED_MARK is one more plain string, and liveIntent is read only when the intent is present (steering Task 3.1).
+  'PHASE_WIDE_MARK', 'STOPPED_MARK', 'liveIntent', 'STALE_TIP_PHRASE','expectedTip', 'refused', 'id',
   // FIX_GATE_RULE (#2617 part 2): a plain-string module const, construction-guaranteed.
   'FIX_GATE_RULE',
   // gateArtifactLine: kind is a literal at both callers; path is guarded by gateLogPathOf.
@@ -2918,6 +2926,72 @@ const lateFixImpl = ({ gaFindings = [GA_MAJOR()], gaVerdict = 'request_changes',
     return defaultImpl(prompt, opts)
   }
 }
+
+// ===========================================================================
+// OPERATOR NOTES (plan 2026-12-30-steer-a-running-phase, Task 2.1). A note is signed with steer.mjs,
+// the script that writes the real file, and the engine checks it: so the two signature copies are
+// compared on each fixture. noteReads(...batches) answers the notes-read dispatch: read n returns every
+// row of batches 1..n, as the file only grows. A row may also be a string, for a line that is no JSON.
+// STEER_ARGS: t1 owns src/a.js, and t2 (src/b.js) waits for it, so there is one read between the waves
+// and one after the last merge. steerImpl adds `asks` to t1's roster seat.
+// ---------------------------------------------------------------------------
+const NOTE_KEY = 'ab'.repeat(32), NOTE_LAUNCH = '0a1b2c3d'
+const NOTES_FILE = notesPath('/abs/repo/.claude/war/runs/run-2026', NOTE_LAUNCH)
+const noteRow = (n, fields, key = NOTE_KEY) => signRow({ id: 'n0000000' + n, launch: NOTE_LAUNCH, kind: 'change', at: '2026-12-31T00:00:00.000Z', text: 'also trim the name', ...fields }, key)
+const rulingNote = (n, ruling, over = {}) => noteRow(n, { kind: 'ruling', question: 'q0000000' + n, ruling, ask: { task: 't1', question: STEER_ASK().ask.question }, text: 'keep the old name', ...over })
+const noteReads = (...batches) => ({ 'notes-read': (prompt, opts) => {
+  const rows = batches.slice(0, Number(/^notes-read:p\d+-(\d+)/.exec(opts.label)[1])).flat()
+  return { added: rows.length, lines: rows.map(r => typeof r === 'string' ? r : JSON.stringify(r)) }
+} })
+const STEER_ASK = (over = {}) => ({ severity: 'Minor', title: 'two names for one thing', file: 'src/a.js', line: 3, disposition: 'ask', findingClass: 'cosmetic',
+  rationale: 'the module spells the name in two ways', ask: { question: 'Keep the old name or the new name?', fork: ['old', 'new'] }, ...over })
+const STEER_ARGS = (over = {}) => PROVISION_ARGS({ audit: { roster: [{ lens: 'correctness' }] }, notesFile: NOTES_FILE, noteKey: NOTE_KEY,
+  tasks: [LATE_TASK(), LATE_TASK({ id: 't2', issue: 102, title: 'T2', planSlice: 'slice 2', files: ['src/b.js'], deps: ['t1'] })], ...over })
+const SOLO_STEER = (over = {}) => STEER_ARGS({ tasks: [LATE_TASK()], ...over })
+const steerImpl = ({ asks = [], ...late } = {}) => {
+  const base = lateFixImpl({ gaFindings: [], gaVerdict: 'approve', ...late })
+  return (prompt, opts) => {
+    const label = opts.label || ''
+    if (/^audit:t1:/.test(label)) return { seat: label, lens: 'correctness', verdict: 'approve', findings: asks, confidence: 'high' }
+    // The refiner returns the integrated-tip gate only when its prompt asks for it.
+    if (/^evidence:/.test(label)) return { perTask: [], phase_diff_files: [], ...(prompt.includes('Return integratedTipGate = {') ? { integratedTipGate: { gate_output: 'gate ran', tip_sha: '3'.repeat(40), gate_log_path: fixtureGatePath(prompt) } } : {}) }
+    return base(prompt, opts)
+  }
+}
+// withReply: `impl`, with the fields of `over` added to each reply whose label matches `re`.
+const withReply = (impl, re, over) => (p, o) => re.test(o.label || '') ? { ...impl(p, o), ...over } : impl(p, o)
+// A phase with End states (steering Task 3.1). The intent has four of them, and the phase claims 2, 3
+// and 4 as its rows 1, 2 and 3, so an ordinal never equals its row number. t2 and t4 wait for t1, and
+// t3 waits for t2. `esItem(n)` is the whole text of item n, as steer.mjs writes it into a note.
+const ES_ITEMS = ['alpha holds · check: `true`', 'beta holds · check: `test -f beta`', 'gamma holds across two lines · gate: the suite', 'delta holds · HARD at audit_sha']
+const esItem = n => ES_ITEMS[n - 1]
+const ES_INTENT = 'Purpose: ship the wtprov contract.\nEnd state:\n' + ES_ITEMS.map((t, i) => '  ' + (i + 1) + '. ' + t.replace('across two', 'across\n     two')).join('\n') + '\nBinding guardrails: none.'
+const ES_STEER = (over = {}) => STEER_ARGS({ intent: ES_INTENT,
+  phase: { ...STEER_ARGS().phase, endState: [{ condition: 'beta holds', tag: 'check:', check: 'test -f beta' }, { condition: 'gamma holds across two lines', tag: 'gate:', check: null }, { condition: 'delta holds', tag: 'HARD at audit_sha', check: null }] },
+  tasks: [...STEER_ARGS().tasks, LATE_TASK({ id: 't3', issue: 103, title: 'T3', planSlice: 'slice 3', files: ['src/c.js'], deps: ['t2'] }), LATE_TASK({ id: 't4', issue: 104, title: 'T4', planSlice: 'slice 4', files: ['src/d.js'], deps: ['t1'] })], ...over })
+const stopNote = (n, task, endStates, over = {}) => noteRow(n, { kind: 'stop', task, endStates, text: 'we do not need this now', ...over })
+const endStateNote = (n, ordinal, newText, over = {}) => noteRow(n, { kind: 'end-state', ordinal, oldText: esItem(ordinal), newText, planCommit: 'c'.repeat(40), planFile: 'docs/plans/wtprov-A.md', text: 'the operator changed it', ...over })
+const receiptOf = (out, n) => out.operatorNotes.find(r => r.id === 'n0000000' + n)
+const labelsOf = calls => calls.map(c => c.opts.label || '')
+// The engine source at WAR_PROMPT_BASE, or null when the variable is not defined. An empty value or a
+// value that names no commit throws, so the End-state check cannot pass without a compare.
+const promptBaseSrc = (ref = process.env.WAR_PROMPT_BASE) => {
+  if (ref === undefined) return null
+  const r = spawnSync('git', ['-C', here, 'show', '--end-of-options', ref + ':skills/war/assets/workflow-template.js'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  assert.ok(ref.trim() && r.status === 0, 'WAR_PROMPT_BASE names no commit with the engine: "' + ref + '" ' + r.stderr)
+  return runnable(r.stdout)
+}
+// The flame graph (steering Task 4.1). t1 has a performance auditor and t2 has none. FLAME_TEXT matches
+// each part of a prompt that asks for a graph or names one.
+const FLAME_ROSTER = [{ lens: 'correctness' }, { lens: 'performance' }]
+const FLAME_SHA = 'f1a3e'.repeat(8)
+const FLAME_TEXT = /FLAME GRAPH|PROFILE PATH|flame\.mjs|flame-graph\.md|\.war\/profile/
+const FLAME_ARGS = (over = {}) => PROVISION_ARGS({ tasks: [LATE_TASK({ roster: FLAME_ROSTER, worktree: '/wt/t1' }), LATE_TASK({ id: 't2', issue: 102, title: 'T2', planSlice: 'slice 2', files: ['src/b.js'] })], ...over })
+const flameImpl = () => withReply(defaultImpl, /^work:t1$/, { head_sha: FLAME_SHA })
+// A hot spot (steering Task 5.1) as the performance auditor raises it. `spot` changes its `hotspot` field.
+const hotSpot = (over = {}, spot = {}) => ({ severity: 'Major', title: 'parse reads the file twice', file: 'src/a.js', line: 10, rationale: 'the widest row',
+  suggested_fix: 'read it once', disposition: 'absorb', ...over, hotspot: { frame: 'parse (src/a.js:10)', share: 50, ms: 400, gain: 40, ...spot } })
+const HOT_ARGS = (over = {}) => PROVISION_ARGS({ audit: { roster: [{ lens: 'correctness' }] }, tasks: [LATE_TASK({ roster: [{ lens: 'performance' }], worktree: '/wt/t1' })], ...over })
 
 // ===========================================================================
 // FIX-ROUND DOCTRINE (#2097, engine-and-audit-verdict-integrity Task 1.4, D24/PIN-27) — the
@@ -3638,6 +3712,9 @@ const READER_CENSUS = [
   ['handoff tipSha fallback (lastLandedTip)', /: \(isSha\(lastLandedTip\) \? lastLandedTip : null\)$/, 1],
   // late-defects Task 3.1: a merged late fix (a --ff-only merge, so integration_sha is the late-fix tip) moves the tracker.
   ['lateFixPass: lastLandedTip from a merged late fix', /^\s+if \(isSha\(mr\.integration_sha\)\) lastLandedTip = mr\.integration_sha$/, 1],
+  // Plan 2026-12-30-steer-a-running-phase T2.1 (D16): the sha on the receipt of a joined note (the task's
+  // merge commit) and of a note's late fix (its --ff-only tip). Fixtures: workflow-template.steering-1.
+  ['note receipts: the merge that holds the work of the note', /noteEnds\((j|f)\.(id|noteId), 'applied', .*isSha\(mr\.integration_sha\) \? mr\.integration_sha : undefined\)$/, 2],
   ["auditEvidenceOf's fallback (landedShaByTask)", /const g = auditLog\.find\(e => e && e\.task === t && e\.gateEvidence && typeof e\.gateHeadSha|sha: g \? g\.gateHeadSha : \(landedShaByTask\.get\(t\) \?\? 'unrecorded'\)/, 2],
   // D33 (#2686): the sibling-merge stamp names a merged sibling's landed tip (its merge commit) for
   // the filer to read at; it licenses nothing and moves no record by itself.
@@ -4246,6 +4323,31 @@ export {
   LATE_FIX_ARGS,
   isLateFixWorker,
   lateFixImpl,
+  NOTE_KEY,
+  NOTE_LAUNCH,
+  noteRow,
+  rulingNote,
+  noteReads,
+  STEER_ASK,
+  STEER_ARGS,
+  SOLO_STEER,
+  steerImpl,
+  withReply,
+  esItem,
+  ES_INTENT,
+  ES_STEER,
+  stopNote,
+  endStateNote,
+  receiptOf,
+  labelsOf,
+  promptBaseSrc,
+  FLAME_ROSTER,
+  FLAME_SHA,
+  FLAME_TEXT,
+  FLAME_ARGS,
+  flameImpl,
+  hotSpot,
+  HOT_ARGS,
   dropDoctrineAt,
   chainRefMd,
   chainRulesSection,

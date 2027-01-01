@@ -157,7 +157,12 @@ const FILE_BUDGETS = {
 // posture on every roster seat (both byte-equal to the auditor cards), the arm (d) STALE-MISMATCH clause
 // on the gate-audit seat, and the tip-probe same-commit tree rule. The share then measures 172,559 B.
 // Trailer: Budget-Raise: ADR-0042 skills/war/assets/workflow-template.js +1024
-const WORKFLOW_LITERAL_BUDGET = { hard: 173056, advisory: 151552 };
+// RAISED +1,024 B (173,056 → 174,080) under plan 2026-12-30-steer-a-running-phase Task 2.1 (operator ruling
+// 2026-11-09: a cap forces a cited reason, never forbids a raise). The new prompt text rides only a launch with
+// a notes file: the notes read, and the trailer check on the merge of a note's late fix. The sandbox
+// cannot read either from references/, and every other phase sends the bytes it sent before (`steering-off`).
+// Trailer: Budget-Raise: ADR-0042 skills/war/assets/workflow-template.js +1024
+const WORKFLOW_LITERAL_BUDGET = { hard: 174080, advisory: 151552 };
 
 const WORKFLOW_TEMPLATE = 'skills/war/assets/workflow-template.js';
 // #1952: 0 — every top-level template literal counts. The old 200 floor is the recorded blind

@@ -433,8 +433,12 @@ test('late-defect: charge — a relaunch rebuilds fixRounds from the barrier lat
   const foreign = await run({ ok: true, preMerged: ['t1'], lateFixCharges: { t2: 5 } })
   assert.ok(!foreign.logs.some(l => /late-fix charge: task t1 /.test(l)), 'a foreign key never seeds or logs for t1')
   assert.equal(lateWorkers(foreign.calls)[0].opts.label, 'late-fix:t1:r1')
-  // A malformed value (string, fraction, zero, null) never seeds, and the drop is logged.
-  for (const bad of ['5', 2.5, 0, null]) {
+  // 0 is the trailer of an operator note's late fix: no charge, and no malformed value.
+  const free = await run({ ok: true, preMerged: ['t1'], lateFixCharges: { 'p3-t1': 0 } })
+  assert.ok(!free.logs.some(l => l.includes('late-fix charge:')), '0 seeds nothing and logs nothing')
+  assert.equal(lateWorkers(free.calls)[0].opts.label, 'late-fix:t1:r1')
+  // A malformed value (string, fraction, below zero, null) never seeds, and the drop is logged.
+  for (const bad of ['5', '0', 2.5, -1, null]) {
     const m = await run({ ok: true, preMerged: ['t1'], lateFixCharges: { 'p3-t1': bad } })
     assert.ok(m.logs.some(l => l.includes('late-fix charge: task t1 lateFixCharges value ' + JSON.stringify(bad) + ' is malformed — fixRounds not seeded (logged, never silent).')), 'malformed ' + JSON.stringify(bad) + ' is logged')
     assert.ok(!m.logs.some(l => /late-fix charge: task t1 resumes/.test(l)), 'malformed ' + JSON.stringify(bad) + ' never seeds')
