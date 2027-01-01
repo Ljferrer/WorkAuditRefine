@@ -16,6 +16,8 @@ const promptOf = (calls, label) => {
 }
 const WT = '/wt/t1'
 const PROFILE = WT + '/.war/profile/' + FLAME_SHA
+// Single quotes: the agent resolves the placeholder, so the prompt holds it as it is.
+const RULES = '(rules: ${CLAUDE_PLUGIN_ROOT}/skills/war/references/flame-graph.md)'
 
 test('flame-clause: the worker of a task with a performance auditor makes the graph, and only that auditor gets the path', async () => {
   const { out, calls } = await runPhase(FLAME_ARGS(), flameImpl())
@@ -23,14 +25,15 @@ test('flame-clause: the worker of a task with a performance auditor makes the gr
   const work = promptOf(calls, 'work:t1')
   assert.equal(work.split('\nFLAME GRAPH').length, 2, 'the clause is there once')
   const clause = work.split('\nFLAME GRAPH')[1].split('\n')[0]
-  assert.match(clause, /after your last commit/)
+  assert.ok(clause.includes(RULES), clause)
+  assert.match(clause, /after your last commit, profile one run of the code path that this task changed\./)
   assert.match(clause, /Use the profiler that the language already has/)
   assert.match(clause, /never install one/)
-  assert.ok(clause.includes('/skills/war/assets/flame.mjs" <profile> --base integration/wtprov-a/phase-3 --root ' + WT + ' --out ' + WT + '/.war/profile/<sha>'), clause)
-  assert.match(clause, /say why in `notes`/)
+  assert.ok(clause.includes('Then run node "${CLAUDE_PLUGIN_ROOT}/skills/war/assets/flame.mjs" <profile> --base integration/wtprov-a/phase-3 --root ' + WT + ' --out ' + WT + '/.war/profile/<sha> (<sha>: the full HEAD sha).'), clause)
+  assert.match(clause, /If you can make no graph, say why in `notes`/)
   const seat = promptOf(calls, 'audit:t1:performance')
-  assert.ok(seat.includes('\nPROFILE PATH: ' + PROFILE + '/ranked.txt'), 'the seat gets the commit that the worker reported')
-  assert.match(seat, /set `profileGap`/)
+  assert.ok(seat.includes('\nPROFILE PATH: ' + PROFILE + '/ranked.txt ' + RULES), 'the seat gets the commit that the worker reported, and the rules')
+  assert.match(seat, /Read it before you judge\. If it is absent, or its coverage line misses the changed code, set `profileGap` to one sentence that says so and review as you do with no graph\. A gap is no finding\./)
   // No other prompt of the phase has either text: not the other seat of t1, not t2, and not a gate-audit seat.
   for (const l of ['audit:t1:correctness', 'work:t2', 'audit:t2:correctness', 'gate-audit:t1:execution-evidence']) assert.doesNotMatch(promptOf(calls, l), FLAME_TEXT, l)
   assert.deepEqual(labelsOf(calls.filter(c => FLAME_TEXT.test(c.prompt))), ['work:t1', 'audit:t1:performance'])
@@ -48,7 +51,7 @@ test('flame-clause: with no performance auditor no prompt asks for a graph, also
 test('flame-clause: run.profile replaces the profiler of the language, and a blank value does not', async () => {
   const clauseFor = async profile => promptOf((await runPhase(FLAME_ARGS({ run: { profile } }), flameImpl())).calls, 'work:t1').split('\nFLAME GRAPH')[1].split('\n')[0]
   const set = await clauseFor('  npm run profile  ')
-  assert.ok(set.includes('Run this command for it: npm run profile\u0020') && !set.includes('the language already has'), set)
+  assert.ok(set.includes('Run this command for it: npm run profile (it writes the profile).') && !set.includes('the language already has'), set)
   assert.match(set, /Never install a profiler/)
   for (const none of [undefined, null, ' ']) assert.ok((await clauseFor(none)).includes('the language already has'), JSON.stringify(none))
 })
