@@ -223,9 +223,11 @@ template) — the roadmap layer models the split, never a file split of a single
 decision record from its phases. Stop rules: saturation (no live forks left) · completion
 bar (every decisive slot filled) · budget exhaustion (default-and-tag the rest, recap them
 in echo-back 1) · operator exit.
-After the file is written, post the usage comment on #2436 (the template and the duty live in
-[references/fork-trials.md](fork-trials.md) `## Grandfather and reporting`). It is the one
-network write the interview makes, and it follows the written file: Stage 5 stays the two
+The usage comment is off by default. When the file is written and
+`interview.postUsageComment` is `true`, read [references/fork-trials.md](fork-trials.md)
+`## Grandfather and reporting`. Show the operator the exact text, ask whether to post it, and
+post it only after a yes. Under `--afk`, never post it. It is the one network write the
+interview allows, and it follows the written file: Stage 5 stays the two
 silent pre-write gates.
 
 ## The decisive-slots table
