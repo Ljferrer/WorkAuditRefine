@@ -85,7 +85,7 @@ export const meta = {
 //                                     // is refused. Read them as A.notesFile and A.noteKey, never through a top-level constant: the launch
 //                                     // check requires each args field that reaches a prompt without a fallback.
 //     endStateChanges?,               // optional [{ ordinal, oldText, newText, planCommit, planFile }] — the End-state changes that notes made in an
-//                                     // earlier launch: each prompt that shows the intent carries one line per row. Entry-validated + #1413
+//                                     // earlier launch and that the operator made after a stop: each prompt that shows the intent carries one line per row. Entry-validated + #1413
 //                                     // provenance-floored. Read it as A.endStateChanges (the noteKey reason above).
 //     evidence?,                      // optional boolean (REA artifact evidence D8/D10) — the Lead-resolved presence half of the evidence
 //                                     // gate (run.evidence on AND REA present; the engine never probes): true ⇒ the REA clause (reaClauseOf /
@@ -864,8 +864,8 @@ if (priorReturnArg != null) {
 // An End-state note replaces one numbered item in it. `intent` keeps its exact line, because
 // assert-args-complete.mjs compiles that line.
 // endStateChanges: ordinal → the new text. It starts with the rows of args.endStateChanges, the changes of
-// an earlier launch. stoppedTasks: task id → the intent ordinals of its End states, from a stop note.
-// Both lists are empty in a phase with no note, so intentClause then keeps its old bytes.
+// an earlier launch and of the operator after a stop. stoppedTasks: task id → the intent ordinals of its End states, from a stop note.
+// Both lists are empty in a phase with no note and no args.endStateChanges row, so intentClause then keeps its old bytes.
 let liveIntent = intent
 const endStateChanges = new Map((Array.isArray(A.endStateChanges) ? A.endStateChanges : []).filter(r => r && typeof r === 'object').map(r => [Number(r.ordinal), r.newText]))
 const stoppedTasks = new Map()
@@ -1406,7 +1406,7 @@ if (A.seededTasks != null) {
   })
 }
 //   (12) END-STATE-CHANGES class (plan 2026-12-30-steer-a-running-phase PIN-4) — args.endStateChanges holds
-//        the End-state changes that notes made in an earlier launch: absent/null, or an array of
+//        the End-state changes that notes made in an earlier launch and that the operator made after a stop: absent/null, or an array of
 //        { ordinal, oldText, newText, planCommit, planFile } rows. `ordinal` is a positive integer and each
 //        other field is a non-empty string. Any other shape refuses at entry naming the row index and field.
 if (A.endStateChanges != null) {
