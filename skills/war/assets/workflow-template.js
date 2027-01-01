@@ -403,7 +403,7 @@ const DIFF_PROBE_RESULT = { type: 'object', properties: {
 // (label evidence:phase-<id>). perTask stamps the gate-pin-status.sh proof (pin_status + observedHead =
 // the _refinery tip the proof was computed against — the gate-audit seat's pin-equality expectation) and
 // the assert-guard-specificity-in-diff.sh advisory-evidence token per merged task. integratedTipGate is
-// populated ONLY on an intra-phase-dep phase (a re-run of plan.gate at the final integration tip — the
+// populated ONLY on an intra-phase-dep phase or after a note's merged late fix (a re-run of plan.gate at the final integration tip — the
 // land-authoritative execution evidence feeding the D4 authoritative seat); its gate_log_path is the
 // ABSOLUTE teed path of that integrated-tip gate log — the authoritative seat's HARD-path artifact
 // (absent ⇒ SOFT cannot-confirm, mirroring the per-task gate_log_path; D5). phase_diff_files
@@ -984,7 +984,7 @@ const spawnSeat = (s, rebut) => {
   const e = r ? r.effort : s.effort ?? t.effort ?? a.effort
   return { model: (r && r.model) || s.model || t.model || a.model || ROLE_MODEL.auditor, ...(e && e !== 'default' && { effort: e }) }
 }
-// helperOpts(...words): the spawn opts of a tiny read-only Git dispatch (#2497, ADR 0057): audit-pin, diff-probe and the
+// helperOpts(...words): the spawn opts of a tiny read-only Git dispatch (#2497, ADR 0057): audit-pin, diff-probe, notes-read and the
 // five Git relays (PIN-25). The helper card allows no quoting, so a word it cannot pass bare routes that one dispatch to the refiner, and shq quotes it there.
 const bareWord = w => /^[\w./=:,@^~%+-]+$/.test(w)
 const shq = w => bareWord(w) ? w : "'" + w.split("'").join("'\\''") + "'"
@@ -1017,8 +1017,8 @@ const spawnRefinerRecovery = () => {
   return a.effort === 'default' ? { model: a.model } : { model: a.model, effort: a.effort }
 }
 // spawnRefinerTier(key): the refiner sub-tier agents.refiner[key] — 'provision' (provision-run,
-// provision-barrier, polish-worktree, late-fix-worktree; #2549, PIN-34) or 'evidence' (the non-intraDep
-// evidence dispatch; #2550, PIN-9). No DEFAULTS entry: an absent key returns exactly spawn('refiner')
+// provision-barrier, polish-worktree, late-fix-worktree; #2549, PIN-34) or 'evidence' (the evidence
+// dispatch of a phase with no integrated-tip gate re-run; #2550, PIN-9). No DEFAULTS entry: an absent key returns exactly spawn('refiner')
 // (PIN-14). A partial block falls back to the routine refiner field by field.
 const spawnRefinerTier = key => {
   const r = agents.refiner || {}, t = r[key]
@@ -4903,21 +4903,23 @@ const readNotes = async () => {
   }
   return good
 }
-// The owner of a file that no note row may edit in this phase, or null.
+const ownsFile = (t, p) => (Array.isArray(t.files) ? t.files : []).some(x => aceRelPath(x) === p)
+// The owner of a file that no note row may edit in this phase, or null. An owner that starts with
+// "task " is a task that did not merge: its note expires. The note of any other owner is refused.
 const noteBarred = file => {
   if (!file) return null
   const p = aceRelPath(file)
   if (isReleaseSlotFile(p)) return 'the release slot'
   const plan = (Array.isArray(A.sweepExclude) ? A.sweepExclude : []).find(e => e.mode !== 'stacked' && e.files.some(x => aceRelPath(x) === p))
   if (plan) return 'plan ' + plan.slug
-  const task = tasks.find(t => done.has(t.id) && !succeeded.has(t.id) && (Array.isArray(t.files) ? t.files : []).some(x => aceRelPath(x) === p))
+  const task = tasks.find(t => done.has(t.id) && !succeeded.has(t.id) && ownsFile(t, p))
   return task ? 'task ' + task.id + ', which did not merge' : null
 }
 // The task that has not started and owns `file`, or undefined. A note joins the text of that task.
 const waitingOwner = file => {
   if (typeof file !== 'string' || !file) return undefined
   const p = aceRelPath(file)
-  return tasks.find(t => !done.has(t.id) && (Array.isArray(t.files) ? t.files : []).some(x => aceRelPath(x) === p))
+  return tasks.find(t => !done.has(t.id) && ownsFile(t, p))
 }
 // joinNote: the join that a change and a behavior fix ruling share. The worker and the seats of `task`
 // read `body` under NOTE_WORK_LINE. The receipt reads expired until landMerged applies it at the merge.
@@ -4937,8 +4939,8 @@ const applyRuling = n => {
   const row = { ...f, task: a.task, seat: a.seat, sha: a.sha, title: f.title || a.question,
     rationale: [f.rationale, 'question: ' + a.question, 'operator ruling ' + n.ruling + ' (note ' + n.id + '): ' + n.text].filter(Boolean).join(' — ') }
   if (n.ruling === 'fix') {
-    const owner = noteBarred(f.file)
-    if (owner) return refuse(f.file + ' is owned by ' + owner)
+    const owner = noteBarred(f.file), unmerged = owner && owner.startsWith('task ')
+    if (owner && !unmerged) return refuse(f.file + ' is owned by ' + owner)
     Object.assign(row, { noteId: n.id, disposition: 'absorb', phaseClose: true, ruledAsk: true,
       suggested_fix: (noFixText(f.suggested_fix) ? '' : f.suggested_fix + ' — ') + 'operator: ' + n.text })
     // No queuedKeys stamp: a seat that raises the finding again keeps its own row (PIN-6).
@@ -4946,7 +4948,8 @@ const applyRuling = n => {
     // change does: a late fix now may not edit that file, because the fence of lateFixPass holds it.
     // Any other row waits for the sweep, which runs after every task is done.
     const next = f.findingClass === 'behavior' ? waitingOwner(f.file) : null
-    if (next) joinNote(next, n, '(note ' + n.id + ', file ' + aceRelPath(f.file) + ') ' + row.title + ': ' + a.question + ' — ' + row.suggested_fix)
+    if (unmerged) noteEnds(n.id, 'expired', f.file + ' is owned by ' + owner)
+    else if (next) joinNote(next, n, '(note ' + n.id + ', file ' + aceRelPath(f.file) + ') ' + row.title + ': ' + a.question + ' — ' + row.suggested_fix)
     else if (f.findingClass === 'behavior') queueLateRow(row, a.task, a.seat, a.sha, 'the operator ruled fix (note ' + n.id + ')')
     else phaseCloseQueue.push(row)
   } else {
@@ -4963,9 +4966,11 @@ const applyChange = n => {
   if (!named && !blankText(n.task)) return refuse('this phase has no task ' + n.task)
   if (!named && !file) return refuse('the change names no task and no file')
   const next = named && !done.has(named.id) ? named : waitingOwner(file)
-  if (next) return joinNote(next, n, '(note ' + n.id + (file ? ', file ' + file : '') + ') ' + n.text)
   const owner = noteBarred(file)
-  if (owner) return noteEnds(n.id, owner.startsWith('task ') ? 'expired' : 'refused', file + ' is owned by ' + owner)
+  // A waiting task takes a note on the release slot or on the file of a parallel plan only when it owns that file.
+  if (owner && !owner.startsWith('task ') && !(next && ownsFile(next, file))) return refuse(file + ' is owned by ' + owner)
+  if (next) return joinNote(next, n, '(note ' + n.id + (file ? ', file ' + file : '') + ') ' + n.text)
+  if (owner) return noteEnds(n.id, 'expired', file + ' is owned by ' + owner)
   queueLateRow({ severity: 'Minor', disposition: 'absorb', findingClass: 'behavior', noteId: n.id, title: 'operator note ' + n.id, file,
     rationale: 'the operator added or narrowed this work while the phase ran', suggested_fix: n.text }, named ? named.id : null, 'operator', null, 'an operator note')
 }

@@ -750,8 +750,9 @@ _Avoid_: skipping review on a clean approval; a random (non-replayable) sample.
 
 **Provision tier / evidence tier**:
 The optional refiner spawn tiers `agents.refiner.provision` (the worktree provisioning dispatches)
-and `agents.refiner.evidence` (the phase evidence dispatch, except on an `intraDep` phase). No
-default and no preset value: absent, those dispatches spawn as the plain refiner.
+and `agents.refiner.evidence` (the phase evidence dispatch, except on a phase that re-runs the gate
+at the integrated tip: an `intraDep` phase, or one where the late fix of an operator note merged
+first). No default and no preset value: absent, those dispatches spawn as the plain refiner.
 _Avoid_: a refiner role split (one card, two optional tiers).
 
 **Fix bump**:
