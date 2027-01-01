@@ -22,7 +22,7 @@ metadata:
     - steering
   created: 2026-12-31
   originSessionId: 47b94fac-63eb-48ca-9ec1-a7ed4c94c851
-  modified: 2026-12-31T22:48:39.817Z
+  modified: 2027-01-01T06:25:50.481Z
 ---
 
 Phase 1 landed both scripts with these gaps. Each code fact was read at landed tip 652005c8.
@@ -38,6 +38,6 @@ Phase 1 landed both scripts with these gaps. Each code fact was read at landed t
 - If a launch died and its journal is unreadable, a watcher started then prints only that the launch ended. `cmdClose` then skips the same journal silently.
   Its comment says that the watcher already warned, which is false here. The fault stands only in `watch.fault` of `status.json`.
 - `repoPath` keeps a backslash in a `--file` value. Nobody judged if that is a defect on Windows.
-- The watcher can show a question that the engine did not park. See [[a-mirror-parity-test-that-stubs-a-callee-cannot-see-the-rule-the-stub-replaced]].
+- The re-mint gap of the watcher closed in phase 3. A later stop-note gap is in [[the-operator-notes-engine-landed-with-known-residuals]].
 
 Verify still present before acting. A later phase of the plan can close these.

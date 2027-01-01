@@ -22,7 +22,7 @@ metadata:
     - prompts
   created: 2026-12-31
   originSessionId: 47b94fac-63eb-48ca-9ec1-a7ed4c94c851
-  modified: 2027-01-01T02:33:12.504Z
+  modified: 2027-01-01T06:25:51.852Z
 ---
 
 A git-only seat such as `war-helper` can read an untracked file with `git diff --no-index --unified=0 /dev/null <path>`.
@@ -34,6 +34,6 @@ A git-only seat such as `war-helper` can read an untracked file with `git diff -
 
 **Evidence.** Audit seats stated the output from knowledge of git and could not run it. One seat reports that the fix commit body 5843abcb states the `new file mode` header. The servitor has no shell and did not run it. Run the command once before you depend on the exact output.
 
-The prompt is in `readNotes` in `skills/war/assets/workflow-template.js`. It now uses the "no `@@` line" form (read at integration tip 87b4abdf).
+The prompt is in `readNotes` in `skills/war/assets/workflow-template.js`. Since phase 3, it names a `new file mode` line with no `@@` line after it (read at landed tip 53a92024).
 
 Related: [[the-operator-notes-engine-landed-with-known-residuals]].
