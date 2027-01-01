@@ -682,3 +682,113 @@ test('seed and red arm docs — the engine still carries the arms the rows descr
     'if (!g || g.gate_green !== false) {',
   ]) assert.ok(src.includes(anchor), `the engine no longer carries ${JSON.stringify(anchor)} — re-read the engine and correct the reference rows`);
 });
+
+// ---- steering-docs: a running phase takes operator notes (plan 2026-12-30-steer-a-running-phase, Task 6.3) ----
+// One row per changed file. `old` is absent from the whole file. Each `now` pair reads one construct, so
+// the same words in a sibling entry never pass it. A row reads only its own file. ADR 0064 and the
+// cold bodies are new text, so their rows hold no `old` token and a missing text reds them. The auditor card
+// has no row: End state 9 holds its prompt twin unchanged.
+const entry = (term) => (r) => between(r, `\n**${term}**:\n`, '\n\n');
+const coldBody = (term) => (r) => section(r, `## ${term}`);
+const tourStep8 = (r) => JSON.parse(r).steps.find((s) => s.title.startsWith('8 ·')).description;
+const ADR_0064 = 'docs/adr/0064-operator-notes-enter-a-running-phase.md';
+const COLD_GLOSSARY = 'skills/war/references/glossary-cold.md';
+const STEERING_ROWS = {
+  'README.md': {
+    old: ['no (runs to completion)', 'Run autonomously inside a phase; gated by you between phases'],
+    now: [
+      [(r) => lineStarting(r, '| Human steering mid-run |'), ['| yes, at fixed points', 'skills/war/references/steering.md']],
+      [(r) => lineStarting(r, 'A phase runs on its own'), ['never waits for you', 'signed notes at fixed points', 'skills/war/references/steering.md']],
+    ],
+  },
+  'skills/war/references/design.md': {
+    old: ['mid-run human steering of a single long-lived agent', "It's a script with no inbox", 'Auto within a phase, **gate at phase boundaries**',
+      'and is ruled at the Checkpoint strike-list gate', 'The sole lawful ask→follow-up conversion'],
+    now: [
+      [(r) => lineStarting(r, 'The experimental **Agent Teams** feature'), ['The operator still steers a running phase', '(steering.md)']],
+      [(r) => lineStarting(r, "A Workflow also can't *be* a team's Lead"), ['An operator note reaches it only through a file']],
+      [(r) => lineStarting(r, '| 6 | Autonomy |'), ['never waits for you', 'signed notes at fixed points']],
+      [(r) => lineStarting(r, '- **Disposition routing (ADR 0013)'), ['through a note while the phase runs or at the Checkpoint strike-list gate', 'only by a ruling of the operator']],
+    ],
+  },
+  // D19a and D37 (skill-doc-contracts.test.mjs) pin four phrases of these entries, so no `old` token holds one.
+  'GLOSSARY.md': {
+    old: ['The ONE Checkpoint gate that rules all', 'standing-row format. Its fully-specified fix', '_Avoid_: filing from this channel'],
+    now: [
+      [entry('Ruled / unruled ask'), ['through a note while the phase runs or at the Checkpoint', 'takes effect in the same phase']],
+      [entry('Strike-list ruling gate'), ['An ask that a note ruled during the phase shows there as answered']],
+      [entry('Adjudication'), ['also one that a note ruled during the phase']],
+      [entry('asks[] channel'), ['An ask that an operator note ruled stays here with its `ruling`']],
+      [(r) => between(r, '\n**Operator note**', '\n\n'), ['**Note receipt**', '**Run key**', '**Watcher**', '**Run status file**',
+        'when the operator corrects a running phase, read skills/war/references/glossary-cold.md']],
+    ],
+  },
+  [COLD_GLOSSARY]: {
+    old: [],
+    now: [
+      [coldBody('Operator note'), ['never waives a finding', 'ADR 0064', '_Avoid_:']],
+      [coldBody('Note receipt'), ['only when the effect of the note is real', '_Avoid_:']],
+      [coldBody('Run key'), ['ADR 0060', '_Avoid_:']],
+      [coldBody('Watcher'), ['prints each question', '_Avoid_:']],
+      [coldBody('Run status file'), ['`STATUS_FILE`', '_Avoid_:']],
+    ],
+  },
+  [ADR_0064]: {
+    old: [],
+    now: [
+      [(r) => section(r, '## Decision'), ['at fixed points', 'never waits for the operator', 'never waives a finding', 'No hook carries a note', 'only with a valid signature', 'exactly one receipt']],
+      [(r) => section(r, '## Decision log'), ['#2988']],
+    ],
+  },
+  'docs/adr/0060-enforce-each-rule-at-the-highest-level-that-can-express-it.md': {
+    old: ['All three write to shared state.'],
+    now: [
+      [(r) => lineStarting(r, '| The run key |'), ['can read the key', 'PIN-5']],
+      [(r) => section(r, '## Decision log'), ['the run key joins the named exceptions', 'operator ruling PIN-5']],
+    ],
+  },
+  'docs/adr/0010-submodule-landing-authority.md': {
+    old: ['the last interactive moment'],
+    now: [[(r) => between(r, '- **Launch-time gating concentrates the questions.**', '\n\n'), ['before any agent starts', 'no operator note can answer them']]],
+  },
+  'docs/adr/0012-intra-phase-visibility-and-phase-close-sweep.md': {
+    old: ['is ruled at the Checkpoint strike-list gate'],
+    now: [[(r) => between(r, '5. **The sweep consumes `absorb` rows only.**', '\n\n'), ['through a note while the phase runs or at the Checkpoint strike-list gate', 'never consumes an unruled ask']]],
+  },
+  'skills/war/references/gastown-design-params.md': {
+    old: ['is ruled by the operator at the Checkpoint strike-list gate'],
+    now: [[(r) => lineStarting(r, '- **Severity + disposition:**'), ['through a note while the phase runs or at the Checkpoint strike-list gate, never filed unruled']]],
+  },
+  'skills/war/references/finding-class.md': {
+    old: ['parks as an ask for the Checkpoint ruling'],
+    now: [[(r) => lineStarting(r, '- The intake floor turns a behavior'), ['parks as an ask, which the operator rules through a note while the phase runs or at the Checkpoint']]],
+  },
+  '.tours/architect-war-system.tour': {
+    old: ['it is ruled by the operator at the Checkpoint strike-list gate'],
+    now: [[tourStep8, ['through a note while the phase runs or at the Checkpoint strike-list gate']]],
+  },
+  'CLAUDE.md': {
+    old: ['only ruled at the Checkpoint strike-list gate'],
+    now: [[(r) => lineStarting(r, '- Findings route by auditor-owned'), ['only ruled by a note or at the Checkpoint strike-list gate']]],
+  },
+};
+for (const [file, { old, now }] of Object.entries(STEERING_ROWS)) {
+  test(`steering-docs: ${file}`, () => {
+    const all = normalize(readRel(file)).toLowerCase();
+    for (const token of old) assert.ok(!all.includes(normalize(token).toLowerCase()), `${file}: the old text ${JSON.stringify(token)} is still present`);
+    for (const [extract, tokens] of now) {
+      const hay = normalize(extract(readRel(file))).toLowerCase();
+      for (const token of tokens) assert.ok(hay.includes(normalize(token).toLowerCase()), `${file}: ${JSON.stringify(token)} is absent from its construct`);
+    }
+  });
+}
+
+test('steering-docs: each list of note kinds, rulings and receipt endings equals the export of steer.mjs', async () => {
+  const { NOTE_KINDS, RULINGS, RECEIPT_ENDINGS } = await import('./steer.mjs');
+  const listAfter = (file, lead) => [...between(normalize(readRel(file)), lead, '.').matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+  for (const file of [ADR_0064, COLD_GLOSSARY]) {
+    assert.deepEqual(listAfter(file, 'The kinds of a note are '), NOTE_KINDS, `${file}: note kinds`);
+    assert.deepEqual(listAfter(file, 'A ruling is '), RULINGS, `${file}: rulings`);
+    assert.deepEqual(listAfter(file, 'Each receipt ends '), RECEIPT_ENDINGS, `${file}: receipt endings`);
+  }
+});

@@ -5,9 +5,9 @@ born-cold glossary bodies. The glossary was `CONTEXT.md` until #2636 moved it to
 `CONTEXT.md` text (`GLOSSARY.md` text for waves 7 and 8) **at eviction time**. Only repo-root-relative links were re-anchored for this file's
 depth. Each body moved under an additive per-term heading. The glossary keeps the `**Term**:` heading plus
 one fixed-shape trigger pointer (`when <trigger>, read skills/war/references/glossary-cold.md`).
-A born-cold body is authored here first and has no pre-eviction text to match (waves 5, 6, 9 and 10). `GLOSSARY.md`
+A born-cold body is authored here first and has no pre-eviction text to match (waves 5, 6, 9, 10 and 11). `GLOSSARY.md`
 holds only its `**Term**:` heading plus the same trigger pointer. One
-pointer may carry several terms when a whole cold cluster leaves together (waves 4, 8 and 9). Prose
+pointer may carry several terms when a whole cold cluster leaves together (waves 4, 8, 9 and 11). Prose
 temperature is branch
 frequency (ADR 0042): these are cold but still authoritative. Never delete a body; evict more the
 same way.
@@ -25,6 +25,8 @@ The `living-adr-terms` row in `skills/war/assets/skill-doc-contracts.test.mjs` p
 Wave 10 (plan 2026-11-08-shell-floors-tests-and-lint Task 2.5) adds three born-cold shell-floor bodies. Only
 `## assert-submodules-ready` fit a `GLOSSARY.md` pointer under its advisory line, and the D32 row pins it. The
 other two have no pointer, and the `shell-floor-cold-terms` row in the same test file pins them.
+Wave 11 (plan 2026-12-30-steer-a-running-phase Task 6.3) adds the born-cold bodies from `## Operator note` through
+`## Run status file`. The `steering-docs: ` rows in `skills/war/assets/doc-semantics.test.mjs` pin them.
 
 Bold glossary cross-references inside
 the moved bodies resolve in the glossary (`GLOSSARY.md`), their original home. They resolve here when the referenced term has
@@ -1187,3 +1189,48 @@ floor adopts the set for that task and prints `adopted-pending-pattern:`. The ma
 `skills/war/references/setup.md` § Per-phase pending-proposal re-check and the `assert-test-in-diff.sh` header.
 _Avoid_: threading a validator-failing or closed proposal; treating a floor adoption as the run's new
 `overrides.testPattern`.
+
+## Operator note
+
+One signed row in the notes file of a phase launch. It holds the operator's own words and corrects the
+phase while it runs. The note script (`steer.mjs`) writes it, and the engine reads the file at fixed points. The kinds
+of a note are `ruling`, `change`, `stop` and `end-state`. A ruling is `fix`, `file` or `drop`. A note never
+waives a finding and never tells an auditor what to conclude. What each kind does:
+[schemas.md](schemas.md) § `operatorNotes`. The Lead's steps: [steering.md](steering.md). Decision:
+[ADR 0064](../../../docs/adr/0064-operator-notes-enter-a-running-phase.md).
+_Avoid_: a note from the Lead's own view or from the text of an agent; a waiver; confusing it with a
+`note` disposition of a finding.
+
+## Note receipt
+
+The one ending that each **Operator note** gets. Each receipt ends `applied`, `refused` or `expired`. It
+reads applied only when the effect of the note is real, for example after the merge of the fix. A refused
+note names its reason. An expired note moves to a next task, to one dispatch or back to the operator. The
+`close` command stays red until the Lead records that move.
+_Avoid_: reading an accepted note as an applied one; closing a launch while a note has no ending.
+
+## Run key
+
+The random key that the `init` command makes for one phase launch. The note script signs each **Operator
+note** with it, and the engine refuses a note whose signature does not match. The key sits in a file in
+the run folder, where a worker's Bash can read it. The operator accepted this residual
+([ADR 0060](../../../docs/adr/0060-enforce-each-rule-at-the-highest-level-that-can-express-it.md) § Named
+exceptions).
+_Avoid_: the key in a report, an issue or a prompt; the key of an earlier launch.
+
+## Watcher
+
+The `watch` command of `steer.mjs`, which the Lead runs in the background beside a phase. It reads the
+run journal, prints each question that an audit agent parked once, and exits, so that the Lead wakes and
+starts it again. If it cannot read the journal, it warns and the phase runs on.
+_Avoid_: expecting a question that the engine itself wrote, such as a **Seat-conflict ask**, which
+waits for the Checkpoint; a phase that waits for the watcher.
+
+## Run status file
+
+The one status file of a run, in the run folder (its name is the export `STATUS_FILE` of `steer.mjs`). It
+holds the state, questions, answers, receipts and close report of the run, and each write replaces the
+whole file. Another session reads it to see what the run waits for. No `/war` phase restarts from it,
+because Git is the only source for that (ADR 0008). `/zero-in` reads its round count from it, as the one
+exception.
+_Avoid_: resuming a phase from it; a hand edit.
