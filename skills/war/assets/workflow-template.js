@@ -7736,7 +7736,7 @@ if (mergedTasksForGateAudit.length > 0 || noteFixedTasks.size > 0) {
   }))
   // ---- D4 — authoritative integrated-tip seat (an intra-phase same-repo dep edge, or a note's merged late fix) ----
   // A task that a note's late fix changed joins the dep-crossing list: its per-branch gate ran before
-  // the fix, so its criteria are judged here. On an intra-dep phase the evidence dispatch re-ran the FULL gate at the final integration tip; that
+  // the fix, so its criteria are judged here. On an intra-dep or late-fixed phase the evidence dispatch re-ran the FULL gate at the final integration tip; that
   // captured output is LAND-AUTHORITATIVE over the per-branch gates for the dep-crossing tasks (their
   // branches were gated before their dep's content landed). Dispatch ONE extra execution-evidence seat that
   // judges the union of the dep-crossing tasks' mapped criteria against it; findings route through the SAME

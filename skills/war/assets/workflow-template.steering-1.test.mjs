@@ -276,6 +276,7 @@ test('steering-change: a note for a task that has not started joins its text und
 
 test('steering-change: a named waiting task takes the note although the task that owns the file did not merge', async () => {
   // t1 and t3 run in the first wave. t1 does not merge, and t2 waits for t3.
+  // The chain case above joins a note into the shared THIRD_TASK, so this case resets its planSlice.
   const [t1, t2] = STEER_ARGS().tasks, tasks = () => [{ ...t1 }, { ...t2, deps: ['t3'] }, { ...THIRD_TASK, planSlice: 'slice 3', deps: [] }]
   const base = steerImpl(), impl = (p, o) => o.label === 'work:t1' ? { task_id: 't1', status: 'blocked', blocked_reason: 'no' } : base(p, o)
   const run = fields => runPhase(STEER_ARGS({ tasks: tasks() }), impl, noteReads([noteRow(1, { file: 'src/a.js', ...fields })]))
