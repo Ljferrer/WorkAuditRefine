@@ -2092,7 +2092,7 @@ const askContentKey = f => (f.task ?? '') + '\u0000' + ((f.ask && f.ask.question
 const aceRelPath = p => typeof p === 'string' ? p.replace(/^(?:\.\/)+/, '') : p
 // Cross-round FINDING re-mint identity (registry-coverage fix, D8 property floor): the FINDING
 // registries (acedKeys / revertedKeys / filedKeys / queuedKeys) key on the richer tuple
-// task + aceRelPath-normalized file + title — stable across rounds for the same finding
+// task + aceRelPath-normalized file + title, plus the frame of a hot spot — stable across rounds for the same finding
 // (seat/sha churn and `./`-form path drift never change the key — the file-scope aceRelPath
 // above) while distinguishing distinct same-task findings by file AND title. The
 // question-derived askContentKey stays parkAsk-only.
@@ -2128,8 +2128,14 @@ const remintKey = f => (f.task ?? '') + '\u0000'
   + (typeof f.file === 'string' ? aceRelPath(f.file) : '') + '\u0000'
   + (f.title ?? '')
   + (!blankText(f.file) || !blankText(f.title) ? '' : '\u0000' + JSON.stringify([...contentTextOf(f).map(v => v ?? ''), f.line ?? null, f.plan_ref ?? '']))
+  // the engine knows a hot spot by its frame (D20): the same title on another frame is another finding
+  + (f.hotspot && typeof f.hotspot.frame === 'string' ? '\u0000frame ' + f.hotspot.frame.trim() : '')
   // the row of an operator note never merges with another row (D28)
   + (f.noteId ? '\u0000note ' + f.noteId : '')
+// The key of a hot spot without its frame, null for any other row. A recorded row with no frame (the row of
+// a ruled question has none) holds this key, and a hot spot with its task, file and title repeats that row.
+// remintBlock and dropDup read it. No key of a hot spot equals it, so two frames never meet through it.
+const frameless = f => f.hotspot ? remintKey({ ...f, hotspot: null }) : null
 // asks[] parking (#1550, D1 — the ask channel): a disposition:'ask' Minor/Nit parks in the run
 // artifact and is ruled by the operator, through a note during the phase or at the Checkpoint
 // strike-list gate — NEVER filed unruled
@@ -2557,6 +2563,12 @@ const remintBlock = f => {
   if (revertedKeys.has(k)) return 'a forward-reverted finding never re-enters (the oscillation bound, A1); its filed follow-up record stands, whether the engine demoted it or the seat filed it'
   if (filedKeys.has(k)) return 'already filed as a follow-up in an earlier round (content-key identity); the filed record stands — a re-mint never also aces (End state 6)'
   if (queuedKeys.has(k)) return 'already queued for the phase-close sweep / re-entry, held for the next ace batch, carried on carriedPhaseClose for the relaunch, queued for the late-fix pass, or carried on carriedTasks, this phase — the queued record stands'
+  // A hot spot repeats a recorded row that has no frame. corroborateSurvivor finds that row by nearHitOf.
+  const bare = frameless(f)
+  if (bare != null && [acedKeys, revertedKeys, filedKeys, queuedKeys].some(reg => reg.has(bare))) {
+    nearHitOf.set(f, bare)
+    return 'a recorded finding with no frame has its task, file and title — the recorded row stands'
+  }
   // The second read (D25, #2683): a reworded title on the same task, file and line window. A hot spot has none.
   return remintNear(f)
 }
@@ -2730,8 +2742,8 @@ const mergeSeat = (hit, f) => {
 // already lives (`whereNoun`), merges the dropped copy's seats onto the survivor and returns it;
 // null when `list` holds no duplicate (nothing logged, nothing merged).
 const dropDup = (list, f, who, taskId, whereNoun) => {
-  const key = remintKey(f)
-  const dup = list.find(x => remintKey(x) === key)
+  const keys = [remintKey(f), frameless(f)]
+  const dup = list.find(x => keys.includes(remintKey(x)))
   if (!dup) return null
   log('absorb-budget: ' + who + ' "' + (f.title ?? '') + '" (task ' + taskId + ') is a duplicate of a row already ' + whereNoun + ' — the second copy is dropped, its seat corroborated onto the survivor (logged, never silent).')
   mergeSeat(dup, f)
@@ -6386,7 +6398,17 @@ while (done.size < tasks.length && guard++ < tasks.length + 2) {
       // The hot spots come after the batch and its re-entry, one commit each. The sweep takes them when the
       // merge slot must still drop a range: a commit above that range would keep its released claims from
       // ending there (ADR 0061).
+      // The seat raises an open frame again in each round (HOTSPOT_SEAT_RULE), so the re-audit of the batch
+      // can already have routed a copy of a hot spot that waits here. That copy is the one attempt: an ended
+      // hot spot, and one that a registry holds, is not queued again. No stamp marks the wait itself, because
+      // remintNear would then fold a plain row beside the hot spot onto it.
       for (const f of hotspots) {
+        const spot = hotspotStateOf(r.task).spots.get(f.hotspot.frame), taken = (spot && spot.end) || remintBlock(f)
+        if (taken) {
+          log('Task ' + r.task.id + ': hot spot ' + JSON.stringify(f.hotspot.frame) + ' is not queued again: ' + taken + '.')
+          if (!(spot && spot.end)) corroborateSurvivor(f)
+          continue
+        }
         if (openBlockers || r.aceReverted || r.claimClash) { routeToSweep(f, 'the ace range of its task still waits for a revert'); continue }
         queuedKeys.add(remintKey(f), f)
         r.reentryQueue = [...(r.reentryQueue || []), f]

@@ -124,16 +124,19 @@ export function terminalParks (rows, seen = []) {
     return false
   })
 }
-// The re-mint check (remintKey, remintNear and remintBlock): the same task, file and title, or the same
-// task and file with a near line, or with no line and the same title words. Two rows of one seat at one
-// commit are two findings. A hot spot repeats a row only by the first rule: the engine knows it by its frame.
+// The re-mint check (remintKey, frameless, remintNear and remintBlock): the same task, file and title, or the
+// same task and file with a near line, or with no line and the same title words. Two rows of one seat at one
+// commit are two findings. The engine knows a hot spot by its frame. So it repeats a row only by the first
+// rule, and only when that row has its frame or no frame.
 const LINE_WINDOW = 10
 const STOP_WORDS = new Set(['a', 'an', 'the', 'of', 'in', 'on', 'at', 'to', 'for', 'is', 'are', 'and', 'or', 'with', 'by', 'from', 'that', 'this', 'its', 'as', 'be'])
 const titleWords = t => String(t ?? '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w && !STOP_WORDS.has(w)).join(' ')
 const fileOf = f => named(f) ? relPath(f.file) : ''
 const rowKey = f => [f.task ?? '', fileOf(f), f.title ?? '', ...(blank(f.file) && blank(f.title)
-  ? [JSON.stringify([f.rationale ?? '', f.suggested_fix ?? '', (isObj(f.ask) && f.ask.question) ?? '', f.line ?? null, f.plan_ref ?? ''])] : [])].join('\0')
-const reminted = (f, seen) => seen.some(r => rowKey(r) === rowKey(f) || (!f.hotspot && fileOf(f) && String(r.task ?? '') === String(f.task ?? '') && fileOf(r) === fileOf(f)
+  ? [JSON.stringify([f.rationale ?? '', f.suggested_fix ?? '', (isObj(f.ask) && f.ask.question) ?? '', f.line ?? null, f.plan_ref ?? ''])] : []),
+  ...(f.hotspot && typeof f.hotspot.frame === 'string' ? ['frame ' + f.hotspot.frame.trim()] : [])].join('\0')
+const frameless = f => f.hotspot ? rowKey({ ...f, hotspot: null }) : null
+const reminted = (f, seen) => seen.some(r => [rowKey(f), frameless(f)].includes(rowKey(r)) || (!f.hotspot && fileOf(f) && String(r.task ?? '') === String(f.task ?? '') && fileOf(r) === fileOf(f)
   && !(r.seat != null && r.seat === f.seat && r.sha != null && r.sha === f.sha)
   && (Number.isFinite(f.line) ? Number.isFinite(r.line) && Math.abs(r.line - f.line) <= LINE_WINDOW
     : !Number.isFinite(r.line) && titleWords(r.title) === titleWords(f.title) && titleWords(f.title) !== '')))

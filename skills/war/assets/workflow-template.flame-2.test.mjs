@@ -132,6 +132,16 @@ test('flame-severity: after its last fix round an unchanged hot spot is filed an
   assert.equal(fixesOf(pair.calls).length, ROUNDS)
 })
 
+test('flame-severity: two unchanged Major hot spots with one title and two frames are filed one by one', async () => {
+  const frames = ['parse (src/a.js:10)', 'write (src/a.js:90)']
+  for (const line of [10, 90]) {
+    const { out, calls } = await play([perf(hotSpot(), hotSpot({ line }, { frame: frames[1] }))])
+    landed(out, String(line))
+    assert.equal(fixesOf(calls).length, ROUNDS, String(line))
+    assert.deepEqual(filedOf(out).map(f => [f.hotspot.frame, f.title, (f.merged || []).length]), frames.map(frame => [frame, 'parse reads the file twice', 0]), String(line))
+  }
+})
+
 test('flame-severity: a fix worker that returns blocked, or a spent round limit, files the hot spot and holds nothing', async () => {
   const blocked = { task_id: 't1', status: 'blocked', blocked_reason: 'the rewrite needs a cache' }
   const stuck = await play([perf(hotSpot())], { replies: { 'fix:t1:r1': [blocked] } })
@@ -364,6 +374,69 @@ test('flame-gain: a Minor hot spot with no gain ends as a note, and a commit for
   landed(kept.out)
   assert.deepEqual([kept.out.aced, kept.out.notes.filter(n => n.hotspot).length], [[], 1])
   assert.match(kept.calls.find(c => c.opts.label === 'merge:t1').prompt, /FORWARD-REVERT/, 'the merge slot reverts the commit')
+})
+
+// The hot spot waits while the plain fix is judged, and the seat rule tells the seat to raise its frame again.
+test('flame-gain: a waiting Minor hot spot that the seat repeats after the plain fix gets one fix attempt', async () => {
+  const spot = hotSpot({}, { gain: MINOR }), none = { ...PROOF, after_ms: 99 }
+  const repeated = second => play([perf(spot, tidy), perf(hotSpot({ title: 'other words' }, { gain: MINOR })), perf()], { args: PAIR, replies: { 'ace:polish:t1:a1': aceReply('abc10'), 'ace:reentry:t1:a2': second } })
+  // What one run did with the hot spot: its fix attempts, its notes, its rows in the sweep prompt, and the fixed titles.
+  const seen = async second => {
+    const { out, calls } = await repeated(second)
+    landed(out)
+    return { attempts: labelsOf(calls).filter(l => l.startsWith('ace:reentry:')), notes: out.notes.filter(n => n.hotspot).length,
+      swept: calls.filter(c => /^polish:/.test(c.opts.label || '')).map(c => c.prompt.split('] parse reads the file twice').length - 1), aced: out.aced.map(a => a.finding.title) }
+  }
+  const once = { attempts: ['ace:reentry:t1:a2'], notes: 0, swept: [], aced: ['tidy import'] }, fixed = ['tidy import', 'parse reads the file twice']
+  assert.deepEqual({
+    'no gain and no commit': await seen([{ ...reply, gains: [none] }]),
+    'no gain and a commit, which is reverted': await seen(aceReply('abc20', { gains: [none] })),
+    'nothing usable, so the sweep takes it': await seen([reply]),
+    'a gain': await seen(aceReply('abc20', { gains: [PROOF] })),
+  }, {
+    'no gain and no commit': { ...once, notes: 1 },
+    'no gain and a commit, which is reverted': { ...once, notes: 1 },
+    'nothing usable, so the sweep takes it': { ...once, swept: [1], aced: fixed },
+    'a gain': { ...once, aced: fixed },
+  })
+})
+
+test('flame-gain: a plain finding that another seat raises beside a waiting hot spot keeps its own fix', async () => {
+  const near = { ...tidy, title: 'late tidy', line: 12 }
+  const { out, calls } = await play([perf(hotSpot({}, { gain: MINOR })), perf()], { args: PAIR, replies: { 'audit:t1:correctness': [approveWith('audit:t1:correctness', [tidy]), approveWith('audit:t1:correctness', [near]), approveWith('audit:t1:correctness', [])],
+    'ace:polish:t1:a1': aceReply('abc10'), 'ace:reentry:t1:a2': aceReply('abc20'), 'ace:reentry:t1:a3': aceReply('abc30', { gains: [PROOF] }) } })
+  landed(out)
+  assert.deepEqual(labelsOf(calls).filter(l => /^ace:/.test(l)), ['ace:polish:t1:a1', 'ace:reentry:t1:a2', 'ace:reentry:t1:a3'])
+  assert.deepEqual(out.aced.map(a => [a.finding.title, (a.finding.merged || []).length]), [['tidy import', 0], ['late tidy', 0], ['parse reads the file twice', 0]])
+})
+
+// The frame names a hot spot (D20). So one title in one file on another frame is another hot spot.
+test('flame-gain: two Minor hot spots with one title and two frames get one commit each', async () => {
+  const second = { frame: 'write (src/a.js:90)' }
+  for (const line of [10, 90]) {
+    const { out, calls } = await play([perf(hotSpot({}, { gain: MINOR }), hotSpot({ line }, { ...second, gain: MINOR })), perf()], { args: PAIR,
+      replies: { 'ace:reentry:t1:a1': aceReply('abc10', { gains: [PROOF] }), 'ace:reentry:t1:a2': aceReply('abc20', { gains: [{ ...PROOF, ...second }] }) } })
+    landed(out, String(line))
+    const ace = calls.filter(c => /^ace:reentry:/.test(c.opts.label || '')).map(c => c.prompt.split('\nHOT SPOT')[1].split(' (rules')[0].trim())
+    assert.deepEqual(ace, ['"parse (src/a.js:10)"', '"write (src/a.js:90)"'], String(line))
+    assert.deepEqual(out.aced.map(a => [a.finding.hotspot.frame, (a.finding.seats || []).length > 1]), [['parse (src/a.js:10)', false], ['write (src/a.js:90)', false]], String(line))
+  }
+  // Control: one frame that two seats raise is one hot spot.
+  const twice = await play([perf(hotSpot({}, { gain: MINOR }), hotSpot({ line: 90 }, { gain: MINOR })), perf()], { args: PAIR, replies: { 'ace:reentry:t1:a1': aceReply('abc10', { gains: [PROOF] }) } })
+  assert.deepEqual(labelsOf(twice.calls).filter(l => /^ace:/.test(l)), ['ace:reentry:t1:a1'])
+})
+
+// The row of a ruled question has no frame. A hot spot with its task, file and title repeats it.
+test('flame-gain: a hot spot that repeats a ruled question of the operator gets no second fix', async () => {
+  const ruled = { task: 't1', file: 'src/a.js', line: 10, findingTitle: 'parse reads the file twice', suggested_fix: 'read it once', ruling: 'fix it (wtprov)', planSlug: 'wtprov-a', phase: 3 }
+  const run = over => play([perf(hotSpot({}, { gain: MINOR })), perf()], { base: withReply(flameImpl(), /^polish:/, { ace_diff_files: ['src/a.js'] }), args: { ...PAIR, ...over }, replies: { 'ace:reentry:t1:a1': aceReply('abc10', { gains: [PROOF] }) } })
+  const { out, calls } = await run({ ruledAsks: [ruled] })
+  landed(out)
+  assert.deepEqual(labelsOf(calls).filter(l => /^ace:/.test(l)), [], 'the ruled row in the sweep is the one fix')
+  assert.equal(calls.find(c => /^polish:/.test(c.opts.label || '')).prompt.split('] parse reads the file twice').length, 2)
+  // Control: a ruled row with another title leaves the hot spot its own commit.
+  const apart = await run({ ruledAsks: [{ ...ruled, findingTitle: 'another place' }] })
+  assert.deepEqual(labelsOf(apart.calls).filter(l => /^ace:/.test(l)), ['ace:reentry:t1:a1'])
 })
 
 test('flame-gain: a hot spot in the phase-close sweep keeps the proof and its own commit, and the terminal pass files it', async () => {

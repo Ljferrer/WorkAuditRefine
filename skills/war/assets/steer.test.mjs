@@ -75,7 +75,7 @@ const engineRules = () => {
     'const sweep = rows => { let sweepMinors = rows\n' + slice('sweepMinors = sweepMinors.filter(f => {', '\n      })\n') + '\nreturn sweepMinors }',
     // The real re-mint check and its registries (PIN-9 of the steering plan): a stub here hides the rule that it replaces.
     slice('const contentTextOf = ', '\n'), slice('const FOLLOWUP_LINE_WINDOW = ', '\n'), slice('const normTitle = ', '\n'), slice('const TITLE_STOP_WORDS = ', '\n'), slice('const titleWords = ', '\n'),
-    slice('const remintKey = ', " + f.noteId : '')\n"), slice('const keyRegistry = ', '\n}\n'),
+    slice('const remintKey = ', " + f.noteId : '')\n"), slice('const frameless = ', '\n'), slice('const keyRegistry = ', '\n}\n'),
     slice('const nearHitOf = ', '\n'), slice('const remintNear = ', '\n}\n'), slice('const remintBlock = ', '\n}\n'),
     'const sweepRest = sweepMinors => {\n' + slice('      for (const f of sweepMinors) {\n', '\n      }\n') + '}',
     slice('const routeTerminalMinors = ', '\n      }\n'),
@@ -143,12 +143,16 @@ test('steer-watch: both copies of the re-mint check agree on every pair of polis
   const shapes = [{ findingClass: 'behavior', suggested_fix: 'guard it' }, { findingClass: 'behavior' }, { findingClass: 'behavior', disposition: 'note' }, { findingClass: 'behavior', disposition: 'follow-up' }, { disposition: 'absorb', suggested_fix: 'f' },
     { disposition: 'follow-up' }, { disposition: 'note' }, { disposition: 'ask', ask: { question: 'q?', fork: [] } }]
   const places = [{}, { title: 'reworded', line: 13 }, { title: 'reworded', line: 14 }, { title: 'guard missing', line: undefined }, { file: './a.js' }, { file: undefined }, { file: undefined, title: '' }, { task: 't1' }, { seat: 's1', sha: 'abcdef1', title: 'other' }]
-  // A hot spot is known by its frame, so row b as a hot spot repeats row a by its title only.
-  const spots = [{}, { hotspot: { frame: 'parse (a.js:3)', share: 50, ms: 9, gain: 40 } }]
-  const hits = { sweep: 0, terminal: 0, hot: 0 }
-  for (const x of shapes) for (const y of shapes) for (const p of places) for (const spot of spots) for (const lineless of [false, true]) for (const final of [false, true]) {
-    const a = { ...base, ...x, ...(lineless ? { line: undefined } : {}) }, cold = { ...base, seat: 's2', ...y, ...p }, b = { ...cold, ...spot }, at = JSON.stringify([a, b, final])
+  // A hot spot is known by its frame, so row b as a hot spot repeats row a by its title only. Row a must
+  // then have the frame of row b or no frame.
+  const frame = name => ({ hotspot: { frame: name, share: 50, ms: 9, gain: 40 } })
+  const spots = [{}, frame('parse (a.js:3)')], firsts = [{}, frame(' parse (a.js:3) '), frame('write (a.js:9)')]
+  const hits = { sweep: 0, terminal: 0, hot: 0, bare: 0, frame: 0 }
+  for (const x of shapes) for (const y of shapes) for (const p of places) for (const spot of spots) for (const one of firsts) for (const lineless of [false, true]) for (const final of [false, true]) {
+    const a = { ...base, ...x, ...one, ...(lineless ? { line: undefined } : {}) }, cold = { ...base, seat: 's2', ...y, ...p }, b = { ...cold, ...spot }, at = JSON.stringify([a, b, final])
     if (spot.hotspot && sweepParks([a, b]).includes(b) && !sweepParks([a, cold]).length) hits.hot++
+    if (spot.hotspot && !one.hotspot && sweepParks([b]).length && !sweepParks([a, b]).includes(b)) hits.bare++
+    if (one === firsts[2] && sweepParks([a, b]).includes(b) && !sweepParks([{ ...a, ...firsts[1] }, b]).includes(b)) hits.frame++
     const copies = () => [{ ...a }, { ...b }], [c, d] = copies(), [e, f] = copies()
     const ids = rows => rows.map(r => r.seat + '|' + r.title).sort()
     assert.deepEqual(ids(sweepParks([a, b])), ids(engine.polish([c, d], [], final)[0]), `the sweep panel ${at}`)
@@ -159,6 +163,8 @@ test('steer-watch: both copies of the re-mint check agree on every pair of polis
   }
   assert.ok(hits.sweep > 0 && hits.terminal > 0, 'presence guard: the pairs reach the re-mint check at both sites')
   assert.ok(hits.hot > 0, 'presence guard: a hot spot near a recorded row parks where a plain row repeats it')
+  assert.ok(hits.bare > 0, 'presence guard: a hot spot repeats a recorded row that has its title and no frame')
+  assert.ok(hits.frame > 0, 'presence guard: a hot spot with the title of a recorded hot spot on another frame is no repeat')
 })
 
 test('steer-watch: a polish seat that repeats a recorded row raises no question', () => {
