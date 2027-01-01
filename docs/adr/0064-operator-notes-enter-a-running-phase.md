@@ -37,6 +37,10 @@ phase can show a question at once.
    It reads applied only when the effect of the note is real.
 9. **Git stays the restart source.** No `/war` phase restarts from the notes file or from the status file
    of the run ([ADR 0008](0008-git-is-the-resume-source-of-truth.md)).
+10. **Questions and status.** A watcher beside the phase shows each question that an audit agent parks. If
+    it cannot read the journal, it warns and the phase runs on. Each run keeps one `status.json`, replaced
+    whole. An answer from another session counts only with the operator's exact words, the question id and
+    the source session.
 
 The Lead's steps are in `skills/war/references/steering.md`. The fields and the effect of each kind are in
 `skills/war/references/schemas.md` § `operatorNotes`.

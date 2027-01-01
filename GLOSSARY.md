@@ -931,7 +931,9 @@ handoff — the throw would destroy the parked records the refusal protects).
 An ask is **unruled** until the operator rules its fork, through a note while the phase runs or at the
 Checkpoint; a **ruled** ask carries the
 operator's ruling and is minted as an adjudication row (the third producer) in standing-row format.
-The ruling of a note takes effect in the same phase. After a ruling at the Checkpoint, the
+A ruling of a note takes effect in the same phase when its receipt ends `applied`. A note that comes
+after the last read of the phase expires (skills/war/references/steering.md § Late note). After a ruling
+at the Checkpoint, the
 fully-specified fix **executes in-run** (next-phase decompose injection, or the final phase's
 polish-style dispatch); it files Lead-side with filing parity (`## Evidence artifacts` + dedup against
 engine-filed rows) **only** on cannot-execute or execution-failure, the ruling recorded either way
