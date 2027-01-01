@@ -5888,6 +5888,8 @@ test('steering-lead: the Checkpoint merges the receipts, lists each note, record
     [/A \*file\* ruling on a `behavior` row is the operator's written reason\./, 'a file ruling on a behavior row'],
     [/Copy `hotspot` from the `finding` of the parked ask \(the top-level `asks\[\]`\) into its `ruledAsks` record\./, 'a ruled performance question keeps its field'],
     [/Do not launch the next phase before it is green\./, 'close gates the next launch'],
+    [/A launch without notes \(§ Launch\) has no \*receipts\*, no note list and no \*close\*\./, 'a launch without notes is exempt'],
+    [/When no note expired, leave out `--moves`\./, 'close refuses a moves file that does not exist'],
   ])
   assert.match(floorBullet(), /A \*file\* ruling of an operator note is that written reason/)
   assert.match(norm(lateDefectsRead()), /A \*file\* ruling of an operator note on a `behavior` row is that written reason/)
@@ -5925,6 +5927,7 @@ test('steering-lead: an expired note moves to a task, to one dispatch or back to
 test('steering-lead: SKILL.md points at each part of steering.md, and the three ask texts name the note', () => {
   for (const [heading, trigger] of [['Per phase', 'When launching a phase'], ['Per phase', 'When the watcher ends, or the operator sends a correction while a phase runs'], ['Checkpoint', 'When a phase returns']])
     assert.match(skillSection(heading), new RegExp(`${trigger}, read \\[references/steering\\.md\\]\\(references/steering\\.md\\)`), `${heading}: ${trigger}`)
+  assert.match(lineWith(skillMd, 'When the watcher ends, or'), /\(§ Launch, § Question, § Note and § End state\)/, 'SKILL.md: § Launch holds the watcher endings')
   const byNote = /through a note (?:while|during) the phase/
   assert.match(lineWith(skillMd, '**Assemble, thread, and record'), byNote, 'SKILL.md, the adjudication producers')
   assert.match(lineWith(skillMd, '- **Audits** — '), byNote, 'SKILL.md, the Audits bullet')

@@ -130,7 +130,8 @@ Do steps 1 and 4 to 7 also when only a stop changed the plan.
 
 ## Checkpoint
 
-Do these steps in this order, before the next launch.
+Do these steps in this order, before the next launch. A launch without notes (§ Launch) has no *receipts*,
+no note list and no *close*.
 
 1. **Merge the receipts.** Save the phase return to a file and run *receipts*. Give the branch that holds
    the merged work: `origin/<working>` after a land and a fetch, or the integration branch after a hold.
@@ -162,8 +163,9 @@ Do these steps in this order, before the next launch.
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/skills/war/assets/steer.mjs" close --run "<run>" --launch <launch> --moves "<moves file>"
    ```
-   Put its report into the phase report. Add `--final` when this run folder gets no later launch: after the
-   last phase, or before a relaunch that takes a new run id.
+   When no note expired, leave out `--moves`. Put the report of *close* into the phase report. Add `--final`
+   when this run folder gets no later launch: after the last phase, or before a relaunch that takes a new
+   run id.
 
 ## After a stop
 
