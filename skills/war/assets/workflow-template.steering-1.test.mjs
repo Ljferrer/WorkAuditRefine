@@ -100,6 +100,7 @@ test('note-key: a notes file with no key refuses every note', async () => {
     assert.deepEqual([out.landDecision, out.operatorNotes.length, receiptOf(out, 1).ending], ['landed', 1, 'refused'])
     assert.match(receiptOf(out, 1).reason, /no note key/)
     assert.ok(!calls.some(c => c.prompt.includes('also trim the name')))
+    assert.ok(!labelsOf(calls).some(l => l.endsWith(':again')), 'a second read cannot help')
   }
 })
 
@@ -112,18 +113,24 @@ test('note-key: a row that was copied wrong is read once more, and a good copy a
   // The first read is bad twice: the note is refused. The last read has it right, and t2 already ran.
   const late = await runPhase(STEER_ARGS(), steerImpl(), { 'notes-read': (p, o) => reply([/p3-1/.test(o.label) ? wrong : row]) })
   assert.deepEqual([late.out.operatorNotes.length, receiptOf(late.out, 1).ending], [1, 'applied'], 'one receipt, and the signed row wins')
+  // The first read accepts the note, and the last read has only a wrong copy: the note stays applied.
+  const kept = await runPhase(STEER_ARGS(), steerImpl(), { 'notes-read': (p, o) => reply([/p3-1/.test(o.label) ? row : wrong]) })
+  assert.deepEqual([kept.out.operatorNotes.length, receiptOf(kept.out, 1).ending, receiptOf(kept.out, 1).sha], [1, 'applied', '2'.repeat(40)])
+  // A row that is cut short is read again, although the count is right.
+  const cut = await runPhase(STEER_ARGS(), steerImpl(), { 'notes-read': (p, o) => /:again$/.test(o.label) ? reply([row]) : { added: 1, lines: [JSON.stringify(row).slice(0, 40)] } })
+  assert.ok(labelsOf(cut.calls).includes('notes-read:p3-1:again'))
   // A missing row is seen by the count, and a bad row that repeats the id of a signed one changes nothing.
   const short = await runPhase(STEER_ARGS(), steerImpl(), { 'notes-read': (p, o) => /:again$/.test(o.label) ? reply([row, wrong]) : { added: 2, lines: [] } })
   assert.deepEqual([short.out.operatorNotes.length, receiptOf(short.out, 1).ending], [1, 'applied'])
-  // Rows that arrive as objects carry the same signature.
-  const objects = await runPhase(STEER_ARGS(), steerImpl(), { 'notes-read': { added: 1, lines: [row] } })
-  assert.equal(receiptOf(objects.out, 1).ending, 'applied')
+  // Rows that arrive as objects carry the same signature, and a reply with no count is not read again.
+  const objects = await runPhase(STEER_ARGS(), steerImpl(), { 'notes-read': { lines: [row] } })
+  assert.deepEqual([receiptOf(objects.out, 1).ending, labelsOf(objects.calls).some(l => l.endsWith(':again'))], ['applied', false])
 })
 
 test('note-key: a dead, throwing or garbled read holds nothing', async () => {
   // A bare null means the healthy default of the harness, so the dead read is a function that returns null.
   const dead = () => null
-  for (const reply of [dead, {}, { detail: 'fatal: no such path' }, { lines: 'x' }, { added: 3, lines: ['not json', null, 7, '[1]'] },
+  for (const reply of [dead, {}, { detail: 'fatal: no such path' }, { lines: 'x' }, { added: 3, lines: ['not json', null, 7, '[1]', '{}'] },
     () => { throw new Error('schema') }, () => { throw new Error('session limit') }]) {
     const { out, logs } = await runPhase(STEER_ARGS(), steerImpl(), { 'notes-read': reply })
     assert.deepEqual([out.landDecision, out.landed, out.escalated, out.operatorNotes], ['landed', ['t1', 't2'], [], []], String(reply))
@@ -427,14 +434,15 @@ test('note-receipt: a fix ruling that the sweep does not land expires and carrie
   const asks = [STEER_ASK()], note = noteReads([rulingNote(1, 'fix')])
   const answer = (re, reply) => { const base = steerImpl({ asks }); return (p, o) => re.test(o.label || '') ? reply(o) : base(p, o) }
   const cases = {
-    'a held phase': [answer(/^work:t2$/, () => ({ task_id: 't2', status: 'blocked', blocked_reason: 'no' })), 'held:escalation'],
-    'no polish worktree': [answer(/^polish-worktree:/, () => ({ ok: false, stderrTail: 'disk full' })), 'landed'],
-    'a blocked sweep': [answer(/^polish:/, () => ({ task_id: 'p', status: 'blocked', blocked_reason: 'no' })), 'landed'],
-    'a rejected sweep': [answer(/^audit:p3-polish:/, o => ({ seat: o.label, lens: 'correctness', verdict: 'request_changes', confidence: 'high', findings: [{ severity: 'Major', title: 'worse', file: 'src/a.js', rationale: 'r', suggested_fix: 'f' }] })), 'landed'],
-    'a sweep that does not merge': [answer(/^merge:p3-polish/, () => ({ mode: 'merge-task', status: 'conflict' })), 'landed'],
+    'a held phase': [answer(/^work:t2$/, () => ({ task_id: 't2', status: 'blocked', blocked_reason: 'no' })), 'held:escalation', /the sweep never dispatches/],
+    'no polish worktree': [answer(/^polish-worktree:/, () => ({ ok: false, stderrTail: 'disk full' })), 'landed', /polish worktree provisioning returned no env-outcome ok/],
+    'a blocked sweep': [answer(/^polish:/, () => ({ task_id: 'p', status: 'blocked', blocked_reason: 'the sweep is blocked' })), 'landed', /phase-close sweep DISCARDED \(.*the sweep is blocked/],
+    'a rejected sweep': [answer(/^audit:p3-polish:/, o => ({ seat: o.label, lens: 'correctness', verdict: 'request_changes', confidence: 'high', findings: [{ severity: 'Major', title: 'worse', file: 'src/a.js', rationale: 'r', suggested_fix: 'f' }] })), 'landed', /phase-close sweep DISCARDED \(the panel did not re-approve/],
+    'a sweep that does not merge': [answer(/^merge:p3-polish/, () => ({ mode: 'merge-task', status: 'conflict' })), 'landed', /phase-close sweep DISCARDED \(polish merge returned conflict/],
   }
-  for (const finalPhase of [true, false]) for (const [name, [impl, decision]] of Object.entries(cases)) {
-    const { out } = await runPhase(STEER_ARGS({ finalPhase }), impl, note)
+  for (const finalPhase of [true, false]) for (const [name, [impl, decision, exit]] of Object.entries(cases)) {
+    const { out, logs } = await runPhase(STEER_ARGS({ finalPhase }), impl, note)
+    assert.ok(logs.some(l => exit.test(l)), name + ', final ' + finalPhase + ': the run takes this exit')
     assert.deepEqual([out.landDecision, out.operatorNotes.length, receiptOf(out, 1).ending], [decision, 1, 'expired'], name)
     assert.deepEqual([out.carriedTasks, out.carriedPhaseClose, out.minorsFiled], [[], [], []], name + ', final ' + finalPhase)
     assert.equal(out.asks.length, 1, name + ': the ask stays')
