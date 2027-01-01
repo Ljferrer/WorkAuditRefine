@@ -10,13 +10,15 @@ You take one issue or bug from brief to a PR that an audit settles to Nits. Only
 
 ## 1. Parse the invocation
 
-First make the run folder, so another session can read this run. This command prints the `<run folder>`. Its name is the run id, from the start time:
+First make the run folder, so another session can read this run. Run each line below as its own Bash call, never chained with another command, because the host guard of a worktree session can refuse a compound line that names git. The `dirname` line prints `<main>`. If `<main>` holds a double quote, a backtick, a `$` or a backslash, stop. The `echo` line prints the `<run folder>`. Its name is the run id, from the start time:
 
 ```
-MAIN=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)") && bash "${CLAUDE_PLUGIN_ROOT}/skills/war/assets/provision-worktrees.sh" ensure-exclude "$MAIN" && echo "$MAIN/.claude/war/runs/zero-in-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+dirname "$(git rev-parse --path-format=absolute --git-common-dir)"
+bash "${CLAUDE_PLUGIN_ROOT}/skills/war/assets/provision-worktrees.sh" ensure-exclude "<main>"
+echo "<main>/.claude/war/runs/zero-in-$(date -u +%Y%m%dT%H%M%SZ)-$$"
 ```
 
-`$MAIN` is the main checkout, also in a linked worktree. The exclude must land there, because Git ignores an exclude that only a linked worktree holds.
+`<main>` is the main checkout, also in a linked worktree. The exclude must land there, because Git ignores an exclude that only a linked worktree holds.
 
 If the operator asked for a background run, follow `Launch a background run` with this folder, and start no status file here.
 
@@ -141,7 +143,7 @@ The top-level `rounds` is the number of audit rounds that counted so far. `close
 
 ### Take an answer
 
-An answer from another session counts only if it holds the operator's exact words and the question id. Without both, the question stays open. Write the exact words to a file with the Write tool, and record them. `<session id>` names the session that sent the answer. For words that the operator typed here, write `operator`.
+An answer from another session counts only if it holds the operator's exact words and the question id. Without both, the question stays open. Write the exact words to a scratch file with the Write tool, and record them. `<session id>` names the session that sent the answer. For words that the operator typed here, write `operator`.
 
 ```
 node "${CLAUDE_PLUGIN_ROOT}/skills/war/assets/steer.mjs" answer --run "<run folder>" --question "<question id>" --words-file "<words file>" --source "<session id>"
@@ -155,9 +157,15 @@ When no question is open, go on from the step that stopped. After a `hold`, writ
 
 Launch only when the operator asked for it. The brief then counts as the operator's invocation, and it quotes the request.
 
-1. Run the first command of section 1 once. It prints the `<run folder>` of the new run, and the last part of that path is the `<run id>`. If the path holds a double quote, a backtick, a `$` or a backslash, do not launch.
-2. Write `<run folder>.txt` with the Write tool. Put the brief and its flags first, as the operator would type them. Write an issue number as `#1234`, never as a bare number. On the last line, write `Operator request:` and then the operator's request word for word in backticks, so its flag text sets no flag. Use one pair of backticks for each line, and write a backtick of the request as a single quote.
-3. Parse that file with the command of section 1. If `errors` is not empty, print them and do not launch.
+1. Run the `dirname`, `ensure-exclude` and `echo` commands of section 1 once, each as its own Bash call. The `echo` command prints the `<run folder>` of the new run, and the last part of that path is the `<run id>`. If the path holds a double quote, a backtick, a `$` or a backslash, do not launch.
+2. Write the brief to a scratch file with the Write tool. That file is the `<brief file>`. Put the brief and its flags first, as the operator would type them. Write an issue number as `#1234`, never as a bare number. On the last line, write `Operator request:` and then the operator's request word for word in backticks, so its flag text sets no flag. Use one pair of backticks for each line, and write a backtick of the request as a single quote. A session in a linked worktree cannot Write under `<main>`, and this session runs no `init`, so make the folder and copy the file there. Run each line as its own plain Bash call:
+
+```
+mkdir -p "<main>/.claude/war/runs"
+cp "<brief file>" "<run folder>.txt"
+```
+
+3. Parse `<run folder>.txt` with the command of section 1. If `errors` is not empty, print them and do not launch.
 4. Take the model, the effort and the permission mode from the operator's request. If it leaves one out, use the value of this session. Never pick a permission mode that is wider than the mode of this session, unless the operator names it. Print the three values, then launch. Only the path goes on the command line, never the brief:
 
 ```

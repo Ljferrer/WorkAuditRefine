@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -22,7 +22,7 @@ const ok = r => { assert.equal(r.status, 0, r.stderr + r.stdout); return r.stdou
 const git = (cwd, ...args) => ok(spawnSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }))
 // The one command line of SKILL.md that holds `mark`, with each placeholder filled.
 function command (mark, fill = {}) {
-  const lines = skill.split('\n').filter(l => /^(?:MAIN=|bash |node |claude )/.test(l) && l.includes(mark))
+  const lines = skill.split('\n').filter(l => /^(?:dirname |bash |echo |mkdir |cp |node |claude )/.test(l) && l.includes(mark))
   assert.equal(lines.length, 1, `one command line holds ${mark}`)
   const line = Object.entries(fill).reduce((text, [k, v]) => text.replaceAll(`<${k}>`, () => v), lines[0])
   assert.doesNotMatch(line, /<[a-z ]+>/, 'each placeholder is filled')
@@ -39,14 +39,22 @@ function checkouts (t) {
   const file = (name, body) => { const path = join(dir, name); writeFileSync(path, typeof body === 'string' ? body : JSON.stringify(body)); return path }
   return { main, linked, file }
 }
+// The start lines of section 1, each run as its own call from the linked worktree.
+function folder (c) {
+  const main = ok(sh(c.linked, command('dirname "')))
+  ok(sh(c.linked, command('ensure-exclude', { main })))
+  return { main, run: ok(sh(c.linked, command('echo "', { main }))) }
+}
 function started (t) {
   const c = checkouts(t)
-  const run = ok(sh(c.linked, command('ensure-exclude')))
+  const { run } = folder(c)
   ok(sh(c.linked, command(' init ', { 'run folder': run })))
   const record = body => sh(c.linked, command(' record ', { 'run folder': run, 'record file': c.file('record.json', body) }))
   const answer = (id, words, source = 'session-9') => sh(c.linked, command(' answer ', { 'run folder': run, 'question id': id, 'words file': c.file('words.txt', words), 'session id': source }))
   return { ...c, run, record, answer, state: () => JSON.parse(readFileSync(join(run, STATUS_FILE), 'utf8')) }
 }
+// The lines of the first fence of section 1.
+const startLines = () => /```\n([\s\S]*?)\n```/.exec(start)[1].split('\n')
 const sample = () => JSON.parse(/```json\n([\s\S]*?)\n```/.exec(status)[1])
 
 test('zero-in-status: the start commands make the run folder in the main checkout and keep each checkout clean', t => {
@@ -58,11 +66,23 @@ test('zero-in-status: the start commands make the run folder in the main checkou
 })
 
 test('zero-in-status: the start comes before the parse, and the main checkout is found as in red-team', () => {
-  assert.ok(start.includes('ensure-exclude "$MAIN"'))
-  assert.ok(start.indexOf('ensure-exclude "$MAIN"') < start.indexOf(' init --skill zero-in'))
+  assert.ok(start.includes('ensure-exclude "<main>"'))
+  assert.ok(start.indexOf('ensure-exclude "<main>"') < start.indexOf(' init --skill zero-in'))
   assert.ok(start.indexOf(' init --skill zero-in') < start.indexOf('zero-in-args.mjs"'))
-  const main = /MAIN=\$\(dirname "\$\(git rev-parse [^)]*\)"\)/
-  assert.equal(main.exec(start)?.[0], main.exec(read('skills/red-team/SKILL.md'))[0])
+  const redTeam = /dirname "\$\(git rev-parse [^)]*\)"/.exec(read('skills/red-team/SKILL.md'))[0]
+  assert.equal(startLines()[0], redTeam, 'the whole line is the red-team expression')
+})
+
+test('zero-in-status: each start line is its own call, and only the dirname line names git', () => {
+  const lines = startLines()
+  assert.deepEqual(lines.map(l => l.split(' ')[0]), ['dirname', 'bash', 'echo'])
+  for (const line of lines) assert.doesNotMatch(line, /&&|;|\|/, line)
+  assert.deepEqual(lines.filter(l => /\bgit\b/.test(l)), [lines[0]])
+  const rule = 'as its own Bash call, never chained with another command'
+  assert.ok(start.includes(rule) && read('skills/red-team/SKILL.md').includes(rule), 'the rule reads as in red-team')
+  const stop = start.indexOf('If `<main>` holds a double quote, a backtick, a `$` or a backslash, stop')
+  assert.ok(stop > -1 && stop < start.indexOf('ensure-exclude "<main>"'), 'the check comes before a command holds the path')
+  assert.match(status, /Run the `dirname`, `ensure-exclude` and `echo` commands of section 1 once, each as its own Bash call/)
 })
 
 test('zero-in-status: an answer from another session keeps the stored round count', t => {
@@ -101,9 +121,26 @@ test('zero-in-status: the skill writes the record at each stop and names each st
 test('zero-in-status: a launch passes only the path of the brief file', () => {
   const line = command('claude --bg', { model: 'opus', effort: 'high', mode: 'auto', 'run id': 'zero-in-1', 'run folder': '/r/.claude/war/runs/zero-in-1' })
   assert.equal(line, 'claude --bg --model opus --effort high --permission-mode auto -n "zero-in-1" "/work-audit-refine:zero-in /r/.claude/war/runs/zero-in-1.txt"')
-  assert.match(status, /Write `<run folder>\.txt` with the Write tool/)
   assert.match(start, /If the whole argument is one absolute path that ends in `\/\.claude\/war\/runs\/zero-in-<time>-<number>\.txt`, a background launch started this run/)
   assert.match(start, /that file is the `<args file>`, and the path without `\.txt` is the `<run folder>`/)
+})
+
+test('zero-in-status: a launch writes the brief to a scratch file and copies it under the main checkout', t => {
+  const c = checkouts(t), { main, run } = folder(c), brief = c.file('brief.txt', 'fix #12\nOperator request: `fix 12`\n')
+  assert.equal(main, c.main)
+  assert.ok(!existsSync(join(main, '.claude', 'war', 'runs')), 'no init ran, so the launch makes the folder')
+  for (const line of [command('mkdir ', { main }), command('cp "', { 'brief file': brief, 'run folder': run })]) {
+    assert.doesNotMatch(line, /&&|;|\||\bgit\b/, line)
+    ok(sh(c.linked, line))
+  }
+  assert.equal(readFileSync(`${run}.txt`, 'utf8'), readFileSync(brief, 'utf8'))
+  assert.ok(!existsSync(run), 'the launch starts no status file')
+  for (const tree of [c.main, c.linked]) assert.equal(git(tree, 'status', '--porcelain'), '', tree)
+  assert.match(status, /Write the brief to a scratch file with the Write tool/)
+  assert.match(status, /A session in a linked worktree cannot Write under `<main>`/)
+  assert.ok(status.indexOf('Write the brief to a scratch file') < status.indexOf('mkdir -p'), 'the write comes before the folder')
+  assert.ok(status.indexOf('mkdir -p') < status.indexOf('cp "<brief file>"'), 'the folder comes before the copy')
+  assert.doesNotMatch(skill, /Write `<[^>]*>[^`]*` with the Write tool/, 'no step writes a placeholder path with the Write tool')
 })
 
 test('zero-in-status: the launch takes the model, the effort and the mode from the operator', () => {
@@ -129,7 +166,7 @@ test('zero-in-status: a launched brief writes an issue number with its number si
 
 test('zero-in-status: a session that launches starts no status file of its own', () => {
   const route = start.indexOf('If the operator asked for a background run, follow `Launch a background run` with this folder, and start no status file here')
-  assert.ok(route > start.indexOf('ensure-exclude "$MAIN"'), 'the route uses the printed folder')
+  assert.ok(route > start.indexOf('ensure-exclude "<main>"'), 'the route uses the printed folder')
   assert.ok(route < start.indexOf(' init --skill zero-in'), 'the route comes before the status file')
 })
 
