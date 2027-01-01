@@ -22,7 +22,7 @@ metadata:
     - test-fidelity
   created: 2026-12-31
   originSessionId: 47b94fac-63eb-48ca-9ec1-a7ed4c94c851
-  modified: 2027-01-01T06:26:11.078Z
+  modified: 2027-01-01T08:48:39.300Z
 ---
 
 The Lead can stage a phase End-state row with its list number, such as `5. A stop note keeps a task from starting`.
@@ -36,13 +36,17 @@ The gate-audit seat found it because the rows in its own prompt read `1. 5. A st
 **The fix.** Notes read `noteOrdinalByRow`, which strips `ROW_NUMBER` first.
 `intentOrdinalByRow` was left alone on purpose, because its phase-wide marks reach the prompts of a run with no note.
 
-**Still open at the landed tip.**
-- `onStoppedRow` and the handoff binding compare through `normRef`. A seat that cites a numbered row without its number binds nothing.
+**Closed in phase 4.** `onStoppedRow` compares through `unnumbered`, which drops every leading number on both sides.
+One strip is not enough: the gate-audit prompt shows a numbered row as `1. 2. beta holds`, and a seat can copy both numbers, one or none.
+
+**Still open at landed tip e22d770c.**
+- The handoff binding still compares through `normRef`. A seat that cites a numbered row without its number, or with both numbers, binds nothing there.
 - A numbered row is never marked phase-wide, so each per-task seat judges it.
 
 **How to apply.**
 - If you match End-state text, strip the list number on both sides, or state why not.
-- Give the fixture a row with a list number, and make that number differ from the intent ordinal. Each number in `NUMBERED_ROWS` equals its ordinal, so a match by number also passes.
+- Give the fixture a row with a list number, and make that number differ from the intent ordinal. Each number in `NUMBERED_ROWS` equals its ordinal, so a match by number also passes. `MISNUMBERED_ROWS` has the differing number.
+- Cite one row of each number form in the fixture, `2.` and `3)`. A test that cites only the dot form stays green if the `)` arm of the pattern goes away.
 
 Verify still present before acting. Found in `skills/war/assets/workflow-template.js` and `skills/war/assets/workflow-template.steering-2.test.mjs` at landed tip 53a92024.
 Related: [[claimed-end-state-ids-are-intent-ordinals-and-phase-row-indexes-are-a-different-numbering]], [[the-operator-notes-engine-landed-with-known-residuals]].
