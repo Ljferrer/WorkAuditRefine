@@ -45,7 +45,7 @@
 #   check under RESIDUAL: it admits a memory-shaped path under any root
 #   (another repo's, /tmp/x/.claude/projects/s/memory) and cannot see a
 #   symlink at that path. The residual is accepted for the same reason: the
-#   hook cannot know `$MAIN`, and the server only appends one query-log line
+#   hook cannot know `$MAIN`, and the server and this hook each append only one query-log line
 #   into an existing directory there.
 #
 # QUERY LOG (ADR 0055)

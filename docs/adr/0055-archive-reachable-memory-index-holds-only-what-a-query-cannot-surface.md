@@ -49,5 +49,5 @@ Evidence from that date:
 ## Decision log
 
 - 2026-10-31 · use, redundancy and merges · #2536 · retired: docs/adr/0055-archive-reachable-memory-index-holds-only-what-a-query-cannot-surface.md @ 918147db
-- 2026-12-31 · callers of `memory_query` · operator ruling
 - 2026-11-11 · adopted under the living-ADR law · #1850 (ADR 0063)
+- 2026-12-31 · callers of `memory_query` · operator ruling

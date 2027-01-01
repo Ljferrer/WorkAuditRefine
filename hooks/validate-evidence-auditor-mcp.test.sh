@@ -638,6 +638,13 @@ expect_allow "QL7: a failed log write still allows the worker query" "$(mk_ql wa
 expect_allow "QL7: a failed log write still allows the main-session query" "$(mk_ql '' '' "$QL_ROOT")"
 _ql_out="$(stdout_of "$(mk_ql war-worker a1 "$QL_ROOT")")$(stderr_of "$(mk_ql war-worker a1 "$QL_ROOT")")"
 if [ -z "$_ql_out" ]; then pass "QL8: a failed log write prints nothing"; else fail "QL8: a failed log write printed |$_ql_out|"; fi
+# The fence runs before the write: only memory_fence refuses a POSIX `\`.
+QL_BS="$QL_TMP/a\\b/.claude/projects/p/memory"; mkdir -p "$QL_BS"
+for _ql_seat in war-worker war-auditor war-evidence-auditor war-servitor; do
+  expect_deny "QL9: $_ql_seat query that memory_fence refuses is denied" "$(mk_ql "$_ql_seat" a1 "$QL_BS")" "backslash"
+  if [ ! -e "$QL_BS/war-memory-queries.jsonl" ]; then pass "QL9: $_ql_seat denied query is not logged"
+  else fail "QL9: $_ql_seat denied query is not logged"; rm -f "$QL_BS/war-memory-queries.jsonl"; fi
+done
 rm -rf "$QL_TMP"
 
 # ---------------------------------------------------------------------------
