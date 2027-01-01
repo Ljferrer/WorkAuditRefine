@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import {
   assert, src, readFileSync, join, here, auditorMd, schemasMd, runPhase, PROVISION_ARGS, buildSeqImpl, withReply, labelsOf, approveWith,
-  LATE_TASK, FLAME_ROSTER, flameImpl, sweepBase, terminalImpl, SWEEP_ARGS, hotSpot, HOT_ARGS,
+  LATE_TASK, LATE_FIX_ARGS, lateFixImpl, FLAME_ROSTER, flameImpl, sweepBase, terminalImpl, SWEEP_ARGS, hotSpot, HOT_ARGS,
   SOLO_STEER, steerImpl, rulingNote, noteReads, receiptOf,
 } from './workflow-template.test-harness.mjs'
 
@@ -220,6 +220,24 @@ test('flame-severity: a re-audit after a floor fix files a repeated hot spot and
   landed(out)
   assert.ok(labelsOf(calls).some(l => l.startsWith('add-test:')), 'presence guard')
   assert.deepEqual(filedOf(out).map(f => f.severity), ['Major'])
+})
+
+test('flame-severity: the audit of a late fix files a repeated hot spot under its origin task', async () => {
+  // The task panel raises the hot spot and then no longer sees it. The panel of the late fix raises it again.
+  const base = lateFixImpl(), seq = [perf(hotSpot()), perf()]
+  const lateAudits = []
+  const impl = (p, o) => {
+    const label = o.label || ''
+    if (/^audit:t1:performance/.test(label)) return structuredClone(seq.length > 1 ? seq.shift() : seq[0])
+    if (/^audit:p3-latefix-1:performance/.test(label)) { lateAudits.push(label); return perf(hotSpot()) }
+    return base(p, o)
+  }
+  const { out, logs } = await runPhase(LATE_FIX_ARGS({ tasks: [LATE_TASK({ roster: [{ lens: 'performance' }], worktree: '/wt/t1' })] }), impl, {}, src)
+  assert.ok(lateAudits.length > 0, 'presence guard: the performance seat audits the late fix')
+  const rows = filedOf(out).filter(f => f.task === 't1')
+  assert.deepEqual(rows.map(f => [f.severity, f.hotspot.frame]), [['Major', 'parse (src/a.js:10)']], 'the late fix reads the record of t1: ' + JSON.stringify(logs.filter(l => /hot spot/.test(l))))
+  assert.match(rows[0].demoteReason, /^demote:hotspot-limit — .*after the audit loop/)
+  assert.deepEqual(filedOf(out).filter(f => f.task !== 't1'), [], 'no row names the late-fix task')
 })
 
 test('flame-severity: only flame-graph.md states the numbers, and they equal the constants', () => {
