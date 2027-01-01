@@ -2557,7 +2557,7 @@ const remintBlock = f => {
   if (revertedKeys.has(k)) return 'a forward-reverted finding never re-enters (the oscillation bound, A1); its filed follow-up record stands, whether the engine demoted it or the seat filed it'
   if (filedKeys.has(k)) return 'already filed as a follow-up in an earlier round (content-key identity); the filed record stands — a re-mint never also aces (End state 6)'
   if (queuedKeys.has(k)) return 'already queued for the phase-close sweep / re-entry, held for the next ace batch, carried on carriedPhaseClose for the relaunch, queued for the late-fix pass, or carried on carriedTasks, this phase — the queued record stands'
-  // The second read (D25, #2683): a reworded title on the same task, file and line window.
+  // The second read (D25, #2683): a reworded title on the same task, file and line window. A hot spot has none.
   return remintNear(f)
 }
 // Near re-mint identity (D25, #2683): read only after the exact remintKey misses. A registry row on the
@@ -2568,6 +2568,9 @@ const remintBlock = f => {
 // merges onto that record and keeps the reworded title on its merged[] list — never a second record.
 const nearHitOf = new WeakMap()
 const remintNear = f => {
+  // The engine knows a hot spot by its frame (D20), never by its place. hotspotRoute gives a repeated
+  // frame the title, file and line of its first row, so the exact remintKey in remintBlock finds it.
+  if (f.hotspot) return null
   const file = typeof f.file === 'string' ? aceRelPath(f.file) : ''
   if (!file) return null
   const line = Number.isFinite(f.line) ? f.line : null
@@ -9513,6 +9516,9 @@ if ((landDecision === 'landed' || landDecision === 'held:escalation' || landDeci
   for (const m of minorsFiled) {
     const later = regressedRow(m) && Number.isInteger(m.acedAt) ? aced.slice(m.acedAt).find(a => {
       const g = a && a.finding
+      // A hot spot is known by its frame, never by its place (D20, as in remintNear): its fix covers no row
+      // beside it, and no fix beside it covers a reverted hot spot, which never re-enters.
+      if (g && (g.hotspot || m.hotspot)) return false
       return g && g.file && aceRelPath(g.file) === aceRelPath(m.file) && (Number.isFinite(g.line) && Number.isFinite(m.line)
         ? Math.abs(g.line - m.line) <= FOLLOWUP_LINE_WINDOW : normTitle(g.title) === normTitle(m.title))
     }) : null

@@ -6,7 +6,7 @@
 // sign in a name.
 import { test } from 'node:test'
 import {
-  assert, src, readFileSync, join, here, auditorMd, schemasMd, runPhase, PROVISION_ARGS, buildSeqImpl, withReply, labelsOf,
+  assert, src, readFileSync, join, here, auditorMd, schemasMd, runPhase, PROVISION_ARGS, buildSeqImpl, withReply, labelsOf, approveWith,
   LATE_TASK, FLAME_ROSTER, flameImpl, sweepBase, terminalImpl, SWEEP_ARGS, hotSpot, HOT_ARGS,
 } from './workflow-template.test-harness.mjs'
 
@@ -268,6 +268,60 @@ test('flame-gain: a Minor hot spot gets its own commit and the full panel judges
   const seat = calls.filter(c => c.opts.label === 'audit:t1:correctness').at(-1)
   assert.match(seat.prompt, /HOT SPOT FIX/)
   assert.deepEqual(out.aced.map(a => a.finding.title), ['tidy import', 'parse reads the file twice'])
+})
+
+// The engine knows a hot spot by its frame (D20). So a row of another seat on a near line of the same
+// file, or with the same title words when neither row has a line, is no earlier copy of it.
+const other = (...findings) => ({ 'audit:t1:correctness': [approveWith('audit:t1:correctness', findings)] })
+test('flame-gain: a Minor hot spot beside the fixed finding of another seat still gets its own commit', async () => {
+  const bare = { ...tidy, title: 'Parse reads the file twice', line: undefined }
+  for (const [plain, spot] of [[tidy, {}], [{ ...tidy, line: 10 }, {}], [bare, { line: undefined }]]) {
+    const { out, calls } = await play([perf(hotSpot(spot, { gain: MINOR })), perf()], { args: PAIR, replies: { ...other(plain), 'ace:polish:t1:a1': aceReply('abc10'), 'ace:reentry:t1:a2': aceReply('abc20', { gains: [PROOF] }) } })
+    landed(out, plain.title)
+    assert.deepEqual(labelsOf(calls).filter(l => /^ace:/.test(l)), ['ace:polish:t1:a1', 'ace:reentry:t1:a2'], plain.title)
+    assert.match(calls.find(c => c.opts.label === 'ace:reentry:t1:a2').prompt, /HOT SPOT/)
+    assert.deepEqual(out.aced.map(a => [a.finding.title, (a.finding.merged || []).length]), [[plain.title, 0], ['parse reads the file twice', 0]], 'each row has its own record')
+  }
+})
+
+test('flame-gain: a Minor hot spot beside the follow-up of another seat still gets its own commit', async () => {
+  const filed = { severity: 'Minor', title: 'the limit has no owner', file: 'src/a.js', line: 12, rationale: 'because', disposition: 'follow-up', barrier: 'barrier:underspecified' }
+  const { out, calls } = await play([perf(hotSpot({}, { gain: MINOR })), perf()], { args: PAIR, replies: { ...other(filed), 'ace:reentry:t1:a1': aceReply('abc10', { gains: [PROOF] }) } })
+  landed(out)
+  assert.deepEqual(labelsOf(calls).filter(l => /^ace:/.test(l)), ['ace:reentry:t1:a1'])
+  assert.deepEqual(out.aced.map(a => a.finding.title), ['parse reads the file twice'])
+  assert.deepEqual(out.minorsFiled.map(f => [f.title, (f.merged || []).length]), [['the limit has no owner', 0]], 'the follow-up does not take the hot spot')
+})
+
+test('flame-gain: a fixed Minor hot spot that a seat raises again in other words gets no second commit', async () => {
+  const again = hotSpot({ title: 'parse is slow', line: 40 }, { gain: MINOR })
+  const { out, calls } = await play([perf(hotSpot({}, { gain: MINOR })), perf(again), perf()], { args: PAIR, replies: { 'ace:reentry:t1:a1': aceReply('abc10', { gains: [PROOF] }), 'ace:reentry:t1:a2': aceReply('abc20', { gains: [PROOF] }) } })
+  landed(out)
+  assert.deepEqual(labelsOf(calls).filter(l => /^ace:/.test(l)), ['ace:reentry:t1:a1'], 'the frame names the repeat, although its title and its line differ')
+  assert.deepEqual(out.aced.map(a => a.finding.title), ['parse reads the file twice'])
+  assert.deepEqual([...filedOf(out), ...out.notes.filter(n => n.hotspot)], [])
+})
+
+test('flame-gain: the later fix of a hot spot does not count as the fix of a reverted finding beside it', async () => {
+  const live = { severity: 'Major', title: 'the import was live', file: 'src/a.js', line: 1, rationale: 'r', suggested_fix: 'keep it' }
+  const red = { ...approveWith('audit:t1:correctness', [live]), verdict: 'request_changes' }
+  const swept = second => play([perf(second), perf()], { base: withReply(flameImpl(), /^polish:/, { gains: [PROOF], ace_diff_files: ['src/a.js'] }), args: PAIR,
+    replies: { 'audit:t1:correctness': [approveWith('audit:t1:correctness', [tidy]), red], 'ace:polish:t1:a1': aceReply('abc10') } })
+  const { out } = await swept(hotSpot({}, { gain: MINOR }))
+  landed(out)
+  assert.deepEqual(out.aced.map(a => a.finding.title), ['parse reads the file twice'], 'the sweep fixes the hot spot')
+  assert.deepEqual(out.minorsFiled.map(f => [f.title, f.demoteReason.split(' ')[0]]), [['tidy import', 'demote:absorb-regressed']], 'the reverted finding stays a follow-up')
+  assert.deepEqual(out.notes.filter(n => n.title === 'tidy import'), [])
+  // Control: a plain fix at that place does count (D4).
+  const plain = await swept({ severity: 'Minor', title: 'parse reads the file twice', file: 'src/a.js', line: 10, rationale: 'r', disposition: 'absorb', suggested_fix: 'read it once', phaseClose: true })
+  assert.deepEqual([plain.out.minorsFiled.length, plain.out.notes.filter(n => n.title === 'tidy import').length], [0, 1])
+  // The other order: the commit of the hot spot is reverted, and the sweep then fixes a plain row beside it.
+  const late = { ...tidy, title: 'late tidy', line: 12, phaseClose: true }
+  const back = await play([perf(hotSpot({}, { gain: MINOR })), perf(live), perf()], { base: withReply(flameImpl(), /^polish:/, { ace_diff_files: ['src/a.js'] }), args: PAIR,
+    replies: { ...other(late), 'ace:reentry:t1:a1': aceReply('abc10', { gains: [PROOF] }) } })
+  landed(back.out)
+  assert.deepEqual(back.out.aced.map(a => a.finding.title), ['late tidy'])
+  assert.deepEqual(filedOf(back.out).map(f => f.demoteReason.split(' ')[0]), ['demote:absorb-regressed'], 'the reverted hot spot stays a follow-up')
 })
 
 test('flame-gain: a Minor hot spot gets its commit also when no other finding needs one', async () => {

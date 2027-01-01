@@ -143,9 +143,12 @@ test('steer-watch: both copies of the re-mint check agree on every pair of polis
   const shapes = [{ findingClass: 'behavior', suggested_fix: 'guard it' }, { findingClass: 'behavior' }, { findingClass: 'behavior', disposition: 'note' }, { findingClass: 'behavior', disposition: 'follow-up' }, { disposition: 'absorb', suggested_fix: 'f' },
     { disposition: 'follow-up' }, { disposition: 'note' }, { disposition: 'ask', ask: { question: 'q?', fork: [] } }]
   const places = [{}, { title: 'reworded', line: 13 }, { title: 'reworded', line: 14 }, { title: 'guard missing', line: undefined }, { file: './a.js' }, { file: undefined }, { file: undefined, title: '' }, { task: 't1' }, { seat: 's1', sha: 'abcdef1', title: 'other' }]
-  const hits = { sweep: 0, terminal: 0 }
-  for (const x of shapes) for (const y of shapes) for (const p of places) for (const lineless of [false, true]) for (const final of [false, true]) {
-    const a = { ...base, ...x, ...(lineless ? { line: undefined } : {}) }, b = { ...base, seat: 's2', ...y, ...p }, at = JSON.stringify([a, b, final])
+  // A hot spot is known by its frame, so row b as a hot spot repeats row a by its title only.
+  const spots = [{}, { hotspot: { frame: 'parse (a.js:3)', share: 50, ms: 9, gain: 40 } }]
+  const hits = { sweep: 0, terminal: 0, hot: 0 }
+  for (const x of shapes) for (const y of shapes) for (const p of places) for (const spot of spots) for (const lineless of [false, true]) for (const final of [false, true]) {
+    const a = { ...base, ...x, ...(lineless ? { line: undefined } : {}) }, cold = { ...base, seat: 's2', ...y, ...p }, b = { ...cold, ...spot }, at = JSON.stringify([a, b, final])
+    if (spot.hotspot && sweepParks([a, b]).includes(b) && !sweepParks([a, cold]).length) hits.hot++
     const copies = () => [{ ...a }, { ...b }], [c, d] = copies(), [e, f] = copies()
     const ids = rows => rows.map(r => r.seat + '|' + r.title).sort()
     assert.deepEqual(ids(sweepParks([a, b])), ids(engine.polish([c, d], [], final)[0]), `the sweep panel ${at}`)
@@ -155,6 +158,7 @@ test('steer-watch: both copies of the re-mint check agree on every pair of polis
     if (terminalParks([b]).length && !terminalParks([b], seen).length) hits.terminal++
   }
   assert.ok(hits.sweep > 0 && hits.terminal > 0, 'presence guard: the pairs reach the re-mint check at both sites')
+  assert.ok(hits.hot > 0, 'presence guard: a hot spot near a recorded row parks where a plain row repeats it')
 })
 
 test('steer-watch: a polish seat that repeats a recorded row raises no question', () => {
