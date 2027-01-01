@@ -22,7 +22,8 @@ with a stated reason.
   integrated tip, on the origin task's `fixRounds` under `run.roundLimit`. No new budget or knob exists
   (ADR 0005). Each late-fix commit carries `Late-Fix: <task id>:<n>`, so a relaunch rebuilds the charge.
 - **A spent defect carries or holds.** On a non-final phase it rides `carriedTasks[]`, and the Lead threads
-  it as the next launch's `args.seededTasks`, unless a named commit on the launch base already fixes it. On the final phase it holds the land as `held:escalation`
+  it as the next launch's `args.seededTasks`, unless the base check shows that
+  the launch base does not have the defect. On the final phase it holds the land as `held:escalation`
   with the hard reason `late-defect`, a member of `HARD_ESCALATION_REASONS` in `land-decision.mjs`.
 - **The Lead rules a behavior follow-up.** A `behavior` row in `handoff.followUps[]` halts the DAG advance
   until the Lead rules fix-now (a seeded task) or accept-with-a-written-reason. A non-null `issue` alone no
@@ -70,4 +71,4 @@ This ADR amends four ADRs by reference. Their text stays as written, and each re
 ## Decision log
 
 - 2026-11-11 · adopted under the living-ADR law · #1850 (ADR 0063)
-- 2026-12-31 · the Lead checks each new seed against the launch base before the launch, and leaves out one that a named ancestor commit already fixes; the worker of such a seed has nothing to commit, so the phase held · #2950 · retired: docs/adr/0058-late-defects-are-fixed-in-the-run.md @ 2e1a70b4
+- 2026-12-31 · the Lead checks each new seed against the launch base before the launch, and leaves out one whose defect is provably not on that base · #2950 · failed because: the worker of such a seed has nothing to commit, so the phase held · retired: docs/adr/0058-late-defects-are-fixed-in-the-run.md @ b49b9fab

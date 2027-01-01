@@ -55,5 +55,6 @@ Locate: the `LATE_FIX_AT_TIP` constant and the `atTipFixed` flag in `lateFixPass
 
 **Lead status (#2950).** The Lead now checks each new seed against the launch base before the launch, per `skills/war/references/late-defects.md` § The base check.
 That check is prose, so no code enforces it.
+The Lead never checks a held launch's own rows (operator ruling 2026-12-31), so the re-queue rule above does not cover them.
 
 Related: [[audit-log-finding-can-be-stale-by-land-time]], [[late-fix-pass-shipped-with-known-relaunch-residuals]].
