@@ -9,6 +9,14 @@ deictics reworded to read true from this file, and dated scope corrections appen
 whose shipped text stays as it was. The recovered window is bounded at 0.15.0 by design; earlier
 history (back to 0.5.0) is unrecovered. Relative links resolve from the repo root.
 
+## 0.21.50 — 2026-12-31
+
+**0.21.50** — this release fixes two sources of wasted work that WAR users reported: refused audit searches, and workers sent to a defect that was already fixed.
+
+- **Plain `git grep` in an audit (#2950, #2951).** The guard on an auditor's git commands refused `git grep -e <token>` unless it also had `-F` or `-E`. In local transcripts that one rule caused 78 of 130 distinct refused searches. The guard now admits the search with either flag or neither, and it admits `-o` and `-h`. It still refuses `-O`, `-f`, `-P`, `-G`, `--no-index`, `--recurse-submodules` and `--output` on `git grep`. The auditor card, the dispatched contract and ADR 0029 say the same.
+- **A carried seed that is already fixed (#2950).** A late defect that one phase passes to the next can already be fixed at that phase's base. Its worker then had nothing to commit, and the phase held. Before a launch, the Lead now checks each new seed at the base, per `skills/war/references/late-defects.md` § The base check. It leaves a seed out only when the base does not have the defect and a named commit explains why. The Lead closes an issue that holds several defects only when each one is fixed. This is an instruction to the Lead, so no engine code enforces it.
+- **Rare cases in prompts.** ADR 0042 now says that a case rarer than the rule gets one sentence that says who decides it, and a procedure only when the case recurs.
+
 ## 0.21.49 — 2026-12-30
 
 **0.21.49** — this release fixes five bugs that WAR users reported, and the faults that an audit of those fixes found.
