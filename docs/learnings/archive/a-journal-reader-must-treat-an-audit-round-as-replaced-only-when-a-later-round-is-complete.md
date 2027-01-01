@@ -48,3 +48,5 @@ Add a fixture with a seat that started and did not end.
 
 Verify still present before acting. Found in `parkedQuestions` (`roundOf`, `replaced`) in `skills/war/assets/steer.mjs` at landed tip 652005c8.
 Related: [[a-poll-of-a-weaker-source-must-stop-once-the-final-source-was-read]], [[a-mirror-parity-test-that-stubs-a-callee-cannot-see-the-rule-the-stub-replaced]].
+
+> archived 2027-01-01: resolved — moved to archive

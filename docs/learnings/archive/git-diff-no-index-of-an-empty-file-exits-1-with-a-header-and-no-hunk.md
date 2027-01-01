@@ -37,3 +37,5 @@ A git-only seat such as `war-helper` can read an untracked file with `git diff -
 The prompt is in `readNotes` in `skills/war/assets/workflow-template.js`. Since phase 3, it names a `new file mode` line with no `@@` line after it (read at landed tip 53a92024).
 
 Related: [[the-operator-notes-engine-landed-with-known-residuals]].
+
+> archived 2027-01-01: resolved — moved to archive

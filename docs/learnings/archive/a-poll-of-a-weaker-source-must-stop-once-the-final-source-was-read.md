@@ -39,3 +39,5 @@ When you add the check to one command, look for each other caller of the sync fu
 
 Verify still present before acting. Found as the `endedAt` return before `syncParked` in `cmdWatch`, and as `asksRead` in `cmdClose`, in `skills/war/assets/steer.mjs` at landed tip 652005c8.
 Related: [[a-journal-reader-must-treat-an-audit-round-as-replaced-only-when-a-later-round-is-complete]].
+
+> archived 2027-01-01: resolved — moved to archive

@@ -40,3 +40,5 @@ The first five were fixed in fix rounds before land. They are recorded as patter
 **Locate-cue for the good form (verify still present before acting).** In `skills/war/assets/workflow-template.steering-1.test.mjs`, the sweep-exit table and `terminalExits` carry one log pattern per case. In `workflow-template.test-harness.mjs`, `NOTES_FILE` is built with `notesPath`. Found at integration tip 87b4abdf, the second parent of landed tip 0b5140a1.
 
 > archived 2027-01-01: resolved — moved to archive
+
+> archived 2027-01-01: resolved — moved to archive
