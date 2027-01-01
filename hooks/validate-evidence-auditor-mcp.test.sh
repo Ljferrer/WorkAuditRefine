@@ -638,6 +638,7 @@ _ql_rc="$(cd "$QL_TMP" && rc_of "$(mk_ql '' '' 'x/.claude/projects/p/memory')")"
 if [ "$_ql_rc" = 0 ] && [ ! -e "$QL_TMP/x/.claude/projects/p/memory/war-memory-queries.jsonl" ]; then
   pass "QL10: a pass-through relative local is allowed and not logged"
 else fail "QL10: a pass-through relative local (exit $_ql_rc)"; fi
+ql_row "QL11: a pass-through call to another tool is not logged" "$(mk_ql '' '' "$QL_ROOT" | jq -c --arg tn "$MEMORY_TOOL_FOREIGN" '.tool_name=$tn')" ""
 # A log that cannot be written (here a directory) never changes the decision.
 rm -f "$QL_LOG"; mkdir "$QL_LOG"
 expect_allow "QL7: a failed log write still allows the worker query" "$(mk_ql war-worker a1 "$QL_ROOT")"

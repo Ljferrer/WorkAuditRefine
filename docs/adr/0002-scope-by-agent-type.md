@@ -117,7 +117,7 @@ name on its `MEMORY_TOOL=` line; every other surface points at that literal and 
   full-name match, never a prefix or suffix glob.
 - **No-seat-write rule.** The seat itself never writes. The server appends one query-log line only
   into an existing directory named by `local`, and never creates one. A query over `repo` only reads.
-  The server applies the same `local` anchor before it appends, so a caller the hook does not route
+  The server applies the same `local` anchor before it appends, so a caller the hook does not fence
   (the main session) also cannot log outside a path of the anchor's shape, and a refused append never
   fails the query (#2499). The hook appends its own caller row under the same anchor (ADR 0055).
 - **The `local` anchor.** When a call carries `local`, the hook denies it unless the value is an
