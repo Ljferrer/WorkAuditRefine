@@ -632,6 +632,12 @@ _ql_rc="$(rc_of "$(mk_ql '' '' "$QL_TMP/other")")"
 if [ "$_ql_rc" = 0 ] && [ ! -e "$QL_TMP/other/war-memory-queries.jsonl" ]; then
   pass "QL6: a pass-through local outside the memory-root shape is allowed and not logged"
 else fail "QL6: a pass-through local outside the memory-root shape (exit $_ql_rc)"; fi
+# A pass-through caller never meets memory_fence, so record_query alone refuses a relative root.
+mkdir -p "$QL_TMP/x/.claude/projects/p/memory"
+_ql_rc="$(cd "$QL_TMP" && rc_of "$(mk_ql '' '' 'x/.claude/projects/p/memory')")"
+if [ "$_ql_rc" = 0 ] && [ ! -e "$QL_TMP/x/.claude/projects/p/memory/war-memory-queries.jsonl" ]; then
+  pass "QL10: a pass-through relative local is allowed and not logged"
+else fail "QL10: a pass-through relative local (exit $_ql_rc)"; fi
 # A log that cannot be written (here a directory) never changes the decision.
 rm -f "$QL_LOG"; mkdir "$QL_LOG"
 expect_allow "QL7: a failed log write still allows the worker query" "$(mk_ql war-worker a1 "$QL_ROOT")"

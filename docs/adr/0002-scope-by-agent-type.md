@@ -170,4 +170,4 @@ levels, and names the refiner and worker Bash-write fail-open arms here as excep
 - 2026-10-27 · the memory query tool · plan `docs/plans/2026-10-27-memory-query-mcp-tool.md`, #2499 · retired: docs/adr/0002-scope-by-agent-type.md @ aed8f850
 - 2026-11-08 · Addendum: Windows path form and clearer worker denials · plan `docs/plans/2026-11-08-auditor-and-worker-guard-habits.md` Task 1.2 · retired: docs/adr/0002-scope-by-agent-type.md @ 8d125b81
 - 2026-11-11 · adopted under the living-ADR law; the server-side anchor is stated as a path-shape match (the `CHANGELOG.md` 0.21.20 entry) · #1850 (ADR 0063) · failed because: "outside a memory root" overclaimed a path-shape anchor · retired: docs/adr/0002-scope-by-agent-type.md @ cd91c74a
-- 2026-12-31 · the MCP hook appends a caller row for each memory query it lets through (ADR 0055) · operator ruling
+- 2026-12-31 · the MCP hook appends a caller row for a memory query it lets through (ADR 0055) · operator ruling
