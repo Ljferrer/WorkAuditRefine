@@ -121,6 +121,23 @@ test('zero-in-status: the brief of a launch counts only when the operator asked,
   assert.match(p.brief, /`run zero-in on #12 in the background, --rounds 2`/)
 })
 
+test('zero-in-status: a launched brief writes an issue number with its number sign', () => {
+  const issues = brief => parseZeroInArgs(`${brief}\nOperator request: \`run zero-in on that issue in the background\`\n`, 6).issues
+  assert.deepEqual([issues('1234'), issues('#1234')], [[], ['1234']], 'a bare number beside the quote names no issue')
+  assert.match(status, /Write an issue number as `#1234`, never as a bare number/)
+})
+
+test('zero-in-status: a session that launches starts no status file of its own', () => {
+  const route = start.indexOf('If the operator asked for a background run, follow `Launch a background run` with this folder, and start no status file here')
+  assert.ok(route > start.indexOf('ensure-exclude "$MAIN"'), 'the route uses the printed folder')
+  assert.ok(route < start.indexOf(' init --skill zero-in'), 'the route comes before the status file')
+})
+
+test('zero-in-status: the path check runs before the shell of the launch reads the path', () => {
+  const check = status.indexOf('If the path holds a double quote, a backtick, a `$` or a backslash, do not launch')
+  assert.ok(check > -1 && check < status.indexOf('claude --bg'))
+})
+
 test('zero-in-status: an answer needs the exact words and the question id, and has limits', () => {
   assert.match(status, /counts only if it holds the operator's exact words and the question id/)
   assert.match(status, /An answer never resets the round count/)
