@@ -5051,26 +5051,33 @@ test('late-defect: doctrine base check — the Lead reads each new seed at the l
   for (const [re, what] of [
     [/Before you thread a row that is new to this launch, check it against the launch base\./, 'the check before the launch'],
     [/A new row is a `carriedTasks` row, a follow-up you ruled fix-now, or a row you built for a `late-defect` hold you ruled fix-now\./, 'the rows it covers'],
-    [/`<base>` is the published working branch tip at the next phase's launch, and the integration branch tip at the relaunch of a held phase\. Run `git fetch origin` first\. Read the row's `file` with `git show <base>:<file>`/, 'the base and the read'],
+    [/`<base>` is the published working branch tip at the next phase's launch, and the integration branch tip at the relaunch of a held phase\. Run `git fetch origin` first\. Read the row's `file` with `git show <base>:<file>`, and find the construct that the row names\./, 'the base and the read'],
     [/Leave the row out only when you can show both: - The text at `<base>` no longer has the defect that the row's `title` and `rationale` describe\. - You can name the commit that fixed it, from `git log <base> -- <file>`\./, 'both proofs'],
     [/If you cannot show both, thread the row\./, 'the launch-on-doubt rule'],
     [/A row with no `file` is always threaded\./, 'the fileless arm'],
+    [/If the file or the construct is not at `<base>`, thread the row, unless the named commit removed the defect and did not move it\./, 'the moved-construct arm'],
     [/The same check applies under `--afk`\./, 'the --afk arm'],
-    [/A row you leave out is fixed, not dropped\. Write its `title`, its `file` and the fixing commit into the ledger's phase `handoff` record of the phase that returned it, and into your phase report\./, 'the record'],
-    [/comment there with the commit\. One issue can hold several rows, so close it only when every row filed to it is fixed\. Each of these is a gh-write, so run `gh-preflight\.sh` first\./, 'the issue rule'],
+    [/A row you leave out is fixed, not dropped\. Write its `title`, its `file` and the fixing commit into the ledger's phase `handoff` record of the phase that returned it, and into your phase report\. If that phase has no `handoff` record, write it into the ledger's phase record\./, 'the record'],
+    [/If the row has a filed issue, comment there with the commit\. One issue can hold several rows, and some can come from an earlier phase or run\. Read the issue body and its comments, and close it only when every row filed to it is fixed\. Each of these is a gh-write, so run `gh-preflight\.sh` first\./, 'the issue rule'],
     [/Never check the held launch's own rows, or a record's `seed` and `foldedSeeds` rows\./, 'the rows it never covers'],
+    [/it can hold the relaunch again \(operator ruling 2026-12-31\)\. Then use the escalation-completion land/, 'the exit for a held own seed'],
     [/If no row is left for a seed-only phase, do not launch that phase\./, 'the empty seed-only phase'],
   ]) assert.match(body, re, `late-defects.md § The base check must carry ${what}`)
   const ld = norm(lateDefectsRead())
   assert.match(ld, /The one exception to the verbatim thread is a new row that \[the base check\]\(#the-base-check\) leaves out\./, 'the carry thread names its one exception')
-  assert.match(ld, /close the issue when the seeded task merges and every other row filed to that issue is fixed\./, 'the fix-now ruling keeps a shared issue open')
+  assert.match(ld, /close the issue when the seeded task merges and every other row filed to that issue is fixed, per the issue rule in § The base check\./, 'the fix-now ruling keeps a shared issue open')
+  assert.match(ld, /the row becomes a seeded task\. Run \[the base check\]\(#the-base-check\) on the row first\./, 'the fix-now ruling runs the base check')
   assert.match(ld, /`planSlug`\. Run \[the base check\]\(#the-base-check\) on each row\./, 'the late-defect hold runs the base check')
   const launch = norm(skillMd.split('\n').find(l => l.includes('verbatim as `args.seededTasks`')) || '')
-  assert.match(launch, /less each new row already fixed at the launch base/, 'the SKILL.md launch line names the exception to the verbatim thread')
+  assert.match(launch, /plus each behavior follow-up you ruled fix-now \(`\[\]` when none\), less each new row already fixed at the launch base \(#2950\)/, 'the SKILL.md launch line names the exception to the verbatim thread')
   const carry = norm((resumeMd.match(/^- \*\*Task carry \(late-defects D9\/PIN-9\)\*\*[^\n]*/m) || [''])[0])
   assert.match(carry, /Before you thread a new row, check it against the launch base, per \[late-defects\.md\]\(late-defects\.md\) § The base check\./, 'the Task carry bullet points at the base check')
   const row = norm((schemasMd.match(/^Optional `seededTasks` [^\n]*/m) || [''])[0])
   assert.match(row, /less each new row the base check leaves out \(\[late-defects\.md\]\(late-defects\.md\) § The base check\)/, 'the schemas.md seededTasks row names the exception')
+  const ret = norm((schemasMd.match(/^ {2}carriedTasks: \[[^\n]*/m) || [''])[0])
+  assert.match(ret, /threads it as the next launch's `args\.seededTasks`, less each new row the base check leaves out \(late-defects\.md § The base check\)/, 'the schemas.md carriedTasks return row names the exception')
+  const pass = norm(readFileSync(join(HERE, '..', 'references', 'late-fix-pass.md'), 'utf8'))
+  assert.match(pass, /threads that row as the next launch's `args\.seededTasks`, unless the base check leaves it out \(\[late-defects\.md\]\(late-defects\.md\) § The base check\)/, 'late-fix-pass.md names the exception')
 })
 
 test('late-defect: doctrine floor — a behavior follow-up halts the DAG advance until the Lead rules fix-now or accept-with-a-written-reason, and the old non-null `issue` floor no longer covers a behavior row', () => {
