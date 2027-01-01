@@ -245,4 +245,4 @@ is a separate `war-followup` issue filed at the plan's land Checkpoint.
   #2302
 - 2026-11-02 · eleven rules on six builds · #2167, #2127 (limit ruled in PR #2577) · retired: docs/adr/0052-backward-chain-doctrine-and-corrective-round-disclosure.md @ 9b785b03
 - 2026-11-05 · the glossary moved to GLOSSARY.md · #2636 · retired: docs/adr/0052-backward-chain-doctrine-and-corrective-round-disclosure.md @ b31d2203
-- 2027-01-01 · the sweep makes an own commit for each hot spot, and one panel judges all its commits · #2974 (plan 2026-12-30-steer-a-running-phase, Task 5.1)
+- 2027-01-01 · the sweep makes an own commit for each hot spot, and one panel judges all its commits · #2974 (plan 2026-12-30-steer-a-running-phase, Task 5.1) · retired: docs/adr/0052-backward-chain-doctrine-and-corrective-round-disclosure.md @ 91c49e14
