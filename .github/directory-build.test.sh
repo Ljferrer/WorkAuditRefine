@@ -124,7 +124,9 @@ function runs() {
       cwd: proj, input, encoding: 'utf8', timeout: 60000,
       env: { PATH: process.env.PATH, HOME: home, TMPDIR: tmp, CLAUDE_PLUGIN_ROOT: root, CLAUDE_PROJECT_DIR: proj },
     })
+    // The plugin root, a process id and the clock differ between two good runs.
     const clean = s => s.replaceAll(root, '<root>').replace(/\(node:\d+\)/g, '(node)')
+      .replace(/\b\d{8}T\d{6}Z|\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z/g, '<time>')
     return { code: r.status ?? r.signal, text: clean(r.stdout) + clean(r.stderr) }
   }
   function same(name, command, input, token = '') {
@@ -170,7 +172,7 @@ function runs() {
     ['red-team/assets/assert-no-repo-escape.sh', '--snapshot', ''],
     ['snipe/assets/snipe-args.mjs', 'main..task', '{'],
     ['zero-in/assets/zero-in-args.mjs', '', 'roundCap', 'make it fast'],
-    ['war-campaign/assets/campaign-ledger.mjs', 'init plan.md', 'plan.md'],
+    ['war-campaign/assets/campaign-ledger.mjs', 'init plan.md', '"created"'],
     ['war-campaign/assets/snap-shared-docs.sh', '', 'usage'],
     ['war-strategy/assets/plan-literal-lint.mjs', 'plan.md', 'plan.md'],
     ['war/assets/war-config.mjs', '--preset balanced --fill-defaults', 'roundLimit'],
@@ -358,7 +360,7 @@ A zebra has stripes.
 EOF
 cp "$P/lessons/zebra-lesson.md" "$P/mem/"
 printf '# Memory\n' >"$P/mem/MEMORY.md"
-printf '# A plan\n\n### Task 1.1: x\n- Gate: run lines 10-20\n' >"$P/plan.md"
+printf '# A plan\n\n### Task 1.1: x\n- Files: `a.test.sh`\n- Gate: run lines 10-20\n' >"$P/plan.md"
 printf '# A note\n\nThis is very unique.\n' >"$P/note.md"
 printf 'true\n' >"$P/done.txt"
 git init -q "$P"
