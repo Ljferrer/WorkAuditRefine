@@ -478,6 +478,27 @@ test('steer-start: close reads the journal of a launch that returned nothing', t
   assert.match(p.close().out, /not shown q\w{8}: only in the journal\?/)
 })
 
+test('steer-start: close lists a question that waits for a seat or a probe that a killed launch never ended', t => {
+  const fix = ['late-fix:1.1:r1', { status: 'implemented' }], fileless = ['audit:p2-latefix-1:security', seat(behavior({ title: 'fileless', suggested_fix: 'guard it' }))]
+  const cases = {
+    'an earlier polish seat has no end row': [[['audit:p2-polish:correctness', null], ['audit:p2-polish:security', seat(behavior({}))]], 'wrong at run time'],
+    'the probe of a late fix did not start': [[fix, fileless], 'fileless'],
+    'the probe of a late fix was not asked again': [[fix, fileless, ['diff-probe:p2-latefix-1', { diff_files: [], detail: 'a.js' }]], 'fileless'],
+  }
+  for (const [name, [steps, question]] of Object.entries(cases)) {
+    const rows = journal(...steps), p = launched(t)
+    assert.deepEqual(parkedQuestions(rows, 'L'), [], name + ': the watcher waits')
+    assert.deepEqual(parkedQuestions(rows, 'L', true).map(q => q.question), [question], name)
+    // The watcher records where the journal is.
+    assert.equal(p.watch().code, EXIT.unreadable, name)
+    writeFileSync(p.journal, lines(rows))
+    ok(p.dir, 'receipts', ...p.at, '--ref', 'work', '--died')
+    assert.equal(p.close().code, 0, name)
+    const [report] = p.status().closeReports
+    assert.deepEqual([report.notShown, report.unanswered].map(l => l.map(q => q.question)), [[question], [question]], name)
+  }
+})
+
 test('steer-start: a question that was shown is not in that list', t => {
   const p = launched(t)
   writeFileSync(p.journal, lines(journal(['audit:1.1:correctness', seat(ask('one?'))])))

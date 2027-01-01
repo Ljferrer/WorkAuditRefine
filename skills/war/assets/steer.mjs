@@ -198,7 +198,8 @@ const auditTask = label => /^audit:(.+):[^:]+$/.exec(label.replace(/:rebut$/, ''
 // round only, so a question that a rebuttal or a re-audit after a fix does not repeat is never parked.
 // A later round replaces the earlier one only when it is complete. Until then the earlier questions
 // stay parked, so a ruling that arrives while the re-audit runs is accepted.
-export function parkedQuestions (rows, launch) {
+// `ended`: the launch is over, so no later row can end a wait and nothing is held back.
+export function parkedQuestions (rows, launch, ended = false) {
   const agents = new Map(), probes = new Map(), gated = new Map(), lateFixes = [], results = [], tasks = new Map()
   let phaseDiff = null, observed = new Map(), terminalAt = Infinity
   const taskOf = id => tasks.get(id) || tasks.set(id, { fixes: 0, rounds: [] }).get(id)
@@ -256,7 +257,8 @@ export function parkedQuestions (rows, launch) {
     const next = lateFixes.find(l => l.at > round.at)?.at ?? Infinity
     const mine = (probes.get(id) || []).filter(p => p.at > round.at && p.at < next)
     if (mine.some(p => p.at < startedAt)) return null
-    return !mine.length || (mine.length === 1 && mine[0].retry) ? PENDING : mine.at(-1).files
+    if (!ended && (!mine.length || (mine.length === 1 && mine[0].retry))) return PENDING
+    return mine.at(-1)?.files ?? null
   }
   // A fix alone replaces nothing: when its worker is blocked, the engine parks the round before it.
   // A round that still runs replaces nothing either, and neither does a round where no seat returned.
@@ -293,7 +295,7 @@ export function parkedQuestions (rows, launch) {
   }
   // The engine reads the polish seats in the order that they started, and a row of an earlier seat
   // decides a later one. So the rows of a seat wait here while an earlier polish seat runs.
-  const waits = [...agents.values()].filter(a => !a.ended && /^p.+-polish$/.test(auditTask(a.label) ?? '')).map(a => a.at)
+  const waits = ended ? [] : [...agents.values()].filter(a => !a.ended && /^p.+-polish$/.test(auditTask(a.label) ?? '')).map(a => a.at)
   const ready = polish.filter(p => !waits.some(at => at < p.startedAt)).sort((a, b) => a.startedAt - b.startedAt)
   for (const [parks, mine] of [[sweepParks, ready.filter(p => p.startedAt <= terminalAt)], [terminalParks, ready.filter(p => p.startedAt > terminalAt)]]) {
     const from = new Map(mine.flatMap(p => seatRows(p.result).map(f => [stamped(f, p.task, p.label, p.result), p.label])))
@@ -732,7 +734,7 @@ function cmdClose (o) {
     if (launch.transcript && !launch.asksRead) {
       try {
         const { rows } = readRows(readFileSync(join(launch.transcript, 'journal.jsonl'), 'utf8'))
-        if (!journalFault(rows)) syncParked(s, launch.id, parkedQuestions(rows, launch.id))
+        if (!journalFault(rows)) syncParked(s, launch.id, parkedQuestions(rows, launch.id, true))
       } catch { /* the watcher already warned about this journal */ }
     }
     mirrorNotes(s, book)

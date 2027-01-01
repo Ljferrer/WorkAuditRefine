@@ -52,6 +52,7 @@ test('steering-stop: a stop that cannot take effect is refused, and the phase la
   assert.deepEqual(rows.map((r, i) => receiptOf(out, i + 1).ending), Array(5).fill('refused'))
   assert.match(receiptOf(out, 1).reason, /t1 already started/)
   assert.match(receiptOf(out, 2).reason, /no task t9/)
+  for (const i of [3, 4, 5]) assert.match(receiptOf(out, i).reason, /does not name its End states by number/)
   assert.match(receiptOf(out, 6).reason, /t2 already started/, 'a stop after the last merge')
   const twice = await runPhase(ES_STEER(), steerImpl(), noteReads([stopNote(1, 't4', []), stopNote(2, 't4', [])]))
   assert.deepEqual([twice.out.escalated.length, receiptOf(twice.out, 2).ending], [1, 'refused'])
@@ -113,6 +114,11 @@ test('steering-stop: the rows of a stop do not hold the late-fix pass, the behav
   // lateFixPass: a gate-audit blocker on merged work is fixed, as in a phase that lands.
   const late = await runPhase(ES_STEER(), gateSeat(steerImpl(), [GA_MAJOR({ file: 'src/a.js' })]), note)
   assert.deepEqual([late.calls.some(isLateFixWorker), late.out.escalated.map(e => e.reason)], [true, ['escalate', 'dep-failed']])
+  // A dependent of a dependent: each of its failed deps ends at the stop.
+  const chain = ES_STEER()
+  chain.tasks.push(LATE_TASK({ id: 't5', issue: 105, title: 'T5', planSlice: 'slice 5', files: ['src/e.js'], deps: ['t3'] }))
+  const deep = await runPhase(chain, gateSeat(steerImpl(), [GA_MAJOR({ file: 'src/a.js' })]), note)
+  assert.deepEqual([deep.calls.some(isLateFixWorker), deep.out.escalated.map(e => e.reason)], [true, ['escalate', 'dep-failed', 'dep-failed']])
   // The behavior-row sort: a behavior row on a file that no task owns goes to the late-fix pass.
   const behavior = { severity: 'Minor', title: 'wrong at run time', file: 'src/free.js', line: 2, disposition: 'absorb', phaseClose: true, findingClass: 'behavior', rationale: 'r', suggested_fix: 'guard it' }
   const sort = await runPhase(ES_STEER(), steerImpl({ asks: [behavior] }), note)
@@ -254,6 +260,7 @@ test('steering-endstate: a relaunch takes its change lines from args.endStateCha
   assert.ok(!ruled.calls.some(c => /End state 2 changed/.test(c.prompt)), 'an adjudication makes no such line')
   // The shape is checked at the start, and so is the plan.
   const bad = [['x', /endStateChanges must be an array/], [[null], /endStateChanges\[0\]\.ordinal/], [[row, { ...row, ordinal: '2' }], /endStateChanges\[1\]\.ordinal/],
+    [[{ ...row, ordinal: 0 }], /endStateChanges\[0\]\.ordinal/],
     ...['oldText', 'newText', 'planCommit', 'planFile'].map(k => [[{ ...row, [k]: ' ' }], new RegExp('endStateChanges\\[0\\]\\.' + k)]),
     [[{ ...row, planFile: 'docs/plans/other.md' }], /args\.endStateChanges carries a planFile provenance stamp naming a foreign plan/]]
   for (const [endStateChanges, why] of bad) {
