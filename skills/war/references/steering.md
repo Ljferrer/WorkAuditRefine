@@ -55,9 +55,10 @@ and `noteKey`. The phase then takes no notes. This launch has no `<launch>`. Sta
 1. Start the watcher again first. An open question card then hides no later question.
 2. Mark the session as waiting, if the harness has a tool for that. *record* cannot do it, because it
    refuses a run that has a phase launch. The open question stands in the status file in each case.
-3. Ask with a question card. Show the question, its fork, its task and its place. Offer the rulings
+3. If a push notification tool exists, send a notification. Do it before the card, because an open card
+   blocks you until the operator answers.
+4. Ask with a question card. Show the question, its fork, its task and its place. Offer the rulings
    *fix*, *file* and *drop*.
-4. If a push notification tool exists, send a notification.
 
 Under `--afk` or in a campaign, never open a card. Print the question and send the notification. If no
 answer arrives, the `--afk` ask rule of the Checkpoint decides.
@@ -111,8 +112,8 @@ At the Checkpoint, after the receipts and before the next launch, if the launch 
    commit that.
 3. Never apply the commit of a refused or expired End-state note without the operator. It goes back to the
    operator (§ Late note).
-4. Add and commit the other plan changes of this Checkpoint (§ After a stop). If no commit sits above
-   `origin/<working>`, push nothing and go to step 5. Else push from that worktree:
+4. Add and commit the other plan changes of this Checkpoint (§ After a stop and § Late note). If no commit
+   sits above `origin/<working>`, push nothing and go to step 5. Else push from that worktree:
    `bash "${CLAUDE_PLUGIN_ROOT}/skills/war/assets/provision-worktrees.sh" land-advance <working> <sha of its HEAD>`.
    If the push is rejected, cut the worktree again from the new tip and repeat these steps once. Then stop
    and tell the operator.
@@ -126,7 +127,8 @@ At the Checkpoint, after the receipts and before the next launch, if the launch 
    move. If a command fails, stop and tell the operator.
 7. Read the plan in the launch checkout and confirm that it holds the new text.
 
-Do steps 1 and 4 to 7 also when only a stop changed the plan.
+Do steps 1 and 4 to 7 also when only a stop or a late note changed the plan, and for a stop answer that
+waits for *close* (§ After a stop).
 
 ## Checkpoint
 
@@ -154,8 +156,10 @@ no note list and no *close*.
    - If the operator rules a performance question *fix* at the Checkpoint, the question keeps its
      `hotspot` field. Copy `hotspot` from the `finding` of the parked ask (the top-level `asks[]`) into its
      `ruledAsks` record. `handoff.asks[]` does not carry it.
-6. **After a stop**, do § After a stop.
-7. **Apply the End-state changes** and move the launch checkout forward (§ End state).
+6. **After a stop**, do § After a stop. If the launch also has an applied End-state note, the plan edit of
+   the stop waits until *close* is green.
+7. **Apply the End-state changes**, add the plan edits of § Late note, and move the launch checkout forward
+   (§ End state).
 8. **Move each expired note on** (§ Late note).
 9. **Run *close*.** It is red while a note has no ending, while an expired note has no move, and while
    `origin/<working>` or the launch checkout lacks an applied End-state change. Correct each `PROBLEM` line
@@ -180,6 +184,10 @@ A phase with an applied stop returns `held:escalation`. The stopped task has an 
 4. The step *Apply the End-state changes* of § Checkpoint pushes the plan. Relaunch (§ Relaunch) only after
    *close* is green.
 
+If this launch also has an applied End-state note, do steps 2 and 3 only after *close* is green. Then push
+them with steps 1 and 4 to 7 of the Checkpoint list of § End state. The relaunch waits for that push too.
+*close* looks for the text of the note in the plan, so an earlier edit can keep it red.
+
 ## Late note
 
 An expired note moves on by itself. Write one row for each expired note into the moves file of *close*:
@@ -188,6 +196,9 @@ An expired note moves on by itself. Write one row for each expired note into the
 
 - **A next phase exists:** make the note a small task of that phase, with its own `Done when`. If a task of
   that phase already owns the file, add the note to that task. Give its id as `nextTask`.
+  Write the new task and its `- Done when:` bullet into the plan, in the throwaway worktree of the
+  Checkpoint list of § End state, after the cherry-picks and before the push. The launch check refuses a
+  `Done when` that the plan lacks. A note that joins a task needs no new bullet.
 - **The final phase:** run one small dispatch after the land, as for a ruled ask. Name it as `dispatch`.
 - **Back to the operator:** a late End-state change, a late stop, and on the final phase a note that is too
   large for one commit. Give the reason as `returned`. The phase report and the PR body list the note as
@@ -205,8 +216,10 @@ the strike-list gate. For *file* and *drop*, `returned` says what you did.
 - **Read the End states from the plan on `origin/<working>`**, never from the arguments of the held launch.
 - **Pass `endStateChanges`** with one row `{ ordinal, oldText, newText, planCommit, planFile }` for each
   applied End-state note, in the order of the notes, oldest first. Take the fields from the note. Then add
-  a row for an End state that the operator changed at the Checkpoint after a stop. Pass the rows at each relaunch until the integration branch holds
-  the new plan. A phase whose integration branch is cut after the push needs none.
+  a row for an End state that the operator changed at the Checkpoint after a stop. For that row, `oldText`
+  and `newText` are the whole End-state item before and after the change, `planCommit` is the commit that
+  you pushed, and `planFile` is the plan path. Pass the rows at each relaunch until the integration branch
+  holds the new plan. A phase whose integration branch is cut after the push needs none.
 - **After a stop**, leave out the stopped task and each of its dependents, and keep every other task of the
   phase. This is the one exception to "pass the full original phase DAG". Leave out each End state that the
   operator dropped or moved. The rest of the relaunch is the runbook for a partly held phase in

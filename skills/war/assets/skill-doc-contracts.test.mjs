@@ -5846,7 +5846,7 @@ test('steering-lead: every list of launch arguments names notesFile, noteKey and
 })
 
 test('steering-lead: a question goes to a card, or to a print and a notification in an unattended run', () => {
-  steeringOrder('Question', ['Start the watcher again first', 'Mark the session as waiting', 'Ask with a question card', 'If a push notification tool exists, send a notification'])
+  steeringOrder('Question', ['Start the watcher again first', 'Mark the session as waiting', 'If a push notification tool exists, send a notification', 'Ask with a question card'])
   steeringHas('Question', [
     [/Under `--afk` or in a campaign, never open a card\. Print the question and send the notification\. If no answer arrives, the `--afk` ask rule of the Checkpoint decides\./, 'the unattended arm'],
     [/A seat conflict needs a new audit, so no note can rule it\./, 'a seat conflict waits'],
@@ -5870,8 +5870,9 @@ test('steering-lead: an End-state change is committed first, kept by a local ref
     [/Never apply the commit of a refused or expired End-state note without the operator\./, 'no unapplied change'],
     [/If it prints a line, stop and tell the operator\./, 'a dirty launch checkout stops the Lead'],
     [/If § After a stop cut it, use that one\./, 'one worktree holds all plan changes'],
-    [/Add and commit the other plan changes of this Checkpoint \(§ After a stop\)\. If no commit sits above `origin\/<working>`, push nothing and go to step 5\. Else push from that worktree:/, 'no push without a new commit'],
+    [/Add and commit the other plan changes of this Checkpoint \(§ After a stop and § Late note\)\. If no commit sits above `origin\/<working>`, push nothing and go to step 5\. Else push from that worktree:/, 'no push without a new commit'],
     [/ 5\. Remove the worktree\./, 'the step after a skipped push'],
+    [/Do steps 1 and 4 to 7 also when only a stop or a late note changed the plan, and for a stop answer that waits for \*close\* \(§ After a stop\)\./, 'a plan change without an End-state note is pushed too'],
   ])
   steeringOrder('End state', ['Push nothing while the phase runs', 'git worktree add --detach', 'git update-ref refs/war/notes/', 'At the Checkpoint', 'Cherry-pick the plan commit of each applied End-state note', '" land-advance <working>',
     'git update-ref -d refs/war/notes/', 'status --porcelain', 'merge --ff-only origin/<working>', 'confirm that it holds the new text'])
@@ -5890,6 +5891,8 @@ test('steering-lead: the Checkpoint merges the receipts, lists each note, record
     [/Do not launch the next phase before it is green\./, 'close gates the next launch'],
     [/A launch without notes \(§ Launch\) has no \*receipts\*, no note list and no \*close\*\./, 'a launch without notes is exempt'],
     [/When no note expired, leave out `--moves`\./, 'close refuses a moves file that does not exist'],
+    [/\*\*After a stop\*\*, do § After a stop\. If the launch also has an applied End-state note, the plan edit of the stop waits until \*close\* is green\./, 'the stop answer waits for close'],
+    [/\*\*Apply the End-state changes\*\*, add the plan edits of § Late note, and move the launch checkout forward/, 'the task of a late note goes into the same push'],
   ])
   assert.match(floorBullet(), /A \*file\* ruling of an operator note is that written reason/)
   assert.match(norm(lateDefectsRead()), /A \*file\* ruling of an operator note on a `behavior` row is that written reason/)
@@ -5901,11 +5904,13 @@ test('steering-lead: after a stop the operator decides each End state that was n
     [/Write the answer into the plan, in the throwaway worktree of the Checkpoint list of § End state and never in the launch checkout\./, 'the place of the plan edit'],
     [/Mark the stopped task and each of its dependents in the plan/, 'the mark in the plan'],
     [/The step \*Apply the End-state changes\* of § Checkpoint pushes the plan\. Relaunch \(§ Relaunch\) only after \*close\* is green\./, 'the push and close come before the relaunch'],
+    [/If this launch also has an applied End-state note, do steps 2 and 3 only after \*close\* is green\. Then push them with steps 1 and 4 to 7 of the Checkpoint list of § End state\. The relaunch waits for that push too\./, 'a stop with an applied End-state note'],
   ])
   steeringHas('Relaunch', [
     [/Read the End states from the plan on `origin\/<working>`/, 'the End states come from the pushed plan'],
     [/leave out the stopped task and each of its dependents, and keep every other task of the phase\. This is the one exception to "pass the full original phase DAG"\./, 'the one exception'],
     [/for each applied End-state note, in the order of the notes, oldest first\. Take the fields from the note\. Then add a row for an End state that the operator changed/, 'the newest text of an End state is the last row'],
+    [/changed at the Checkpoint after a stop\. For that row, `oldText` and `newText` are the whole End-state item before and after the change, `planCommit` is the commit that you pushed, and `planFile` is the plan path\./, 'the fields of a row without a note'],
     [/for each applied End-state note,[^|]*until the integration branch holds the new plan/, 'endStateChanges until the branch holds the plan'],
   ])
   const runbook = resumeMd.slice(resumeMd.indexOf('### Held-partial-phase recovery runbook'))
@@ -5918,6 +5923,7 @@ test('steering-lead: after a stop the operator decides each End state that was n
 test('steering-lead: an expired note moves to a task, to one dispatch or back to the operator', () => {
   steeringHas('Late note', [
     [/make the note a small task of that phase, with its own `Done when`\. If a task of that phase already owns the file, add the note to that task\./, 'the next phase'],
+    [/Write the new task and its `- Done when:` bullet into the plan, in the throwaway worktree of the Checkpoint list of § End state, after the cherry-picks and before the push\. The launch check refuses a `Done when` that the plan lacks\. A note that joins a task needs no new bullet\./, 'the plan holds the Done when of the new task'],
     [/\*\*The final phase:\*\* run one small dispatch after the land/, 'the final phase'],
     [/a late End-state change, a late stop, and on the final phase a note that is too large for one commit\./, 'back to the operator'],
     [/Each row has exactly one of `nextTask`, `dispatch` and `returned`, as text\./, 'the move row of close'],
