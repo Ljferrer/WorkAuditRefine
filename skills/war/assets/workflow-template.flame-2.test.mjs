@@ -240,6 +240,26 @@ test('flame-severity: the audit of a late fix files a repeated hot spot under it
   assert.deepEqual(filedOf(out).filter(f => f.task !== 't1'), [], 'no row names the late-fix task')
 })
 
+test('flame-severity: the audit of a late fix that repeats an asked hot spot parks no second question', async () => {
+  // The task panel asks about the hot spot and then no longer sees it. The panel of the late fix raises
+  // the same frame again: as a plain hot spot, and as a question in other words.
+  for (const again of [hotSpot(), hotSpot({ disposition: 'ask', ask: { ...ASK, question: 'other words?' } })]) {
+    const base = lateFixImpl(), seq = [perf(hotSpot({ disposition: 'ask', ask: ASK })), perf()]
+    const lateAudits = []
+    const impl = (p, o) => {
+      const label = o.label || ''
+      if (/^audit:t1:performance/.test(label)) return structuredClone(seq.length > 1 ? seq.shift() : seq[0])
+      if (/^audit:p3-latefix-1:performance/.test(label)) { lateAudits.push(label); return perf(structuredClone(again)) }
+      return base(p, o)
+    }
+    const { out } = await runPhase(LATE_FIX_ARGS({ tasks: [LATE_TASK({ roster: [{ lens: 'performance' }], worktree: '/wt/t1' })] }), impl, {}, src)
+    const how = JSON.stringify(again.disposition)
+    assert.ok(lateAudits.length > 0, 'presence guard: the performance seat audits the late fix, ' + how)
+    assert.deepEqual(out.asks.map(a => [a.task, a.question]), [['t1', ASK.question]], 'the question stays under t1, ' + how)
+    assert.deepEqual(filedOf(out), [], 'an asked hot spot is not filed, ' + how)
+  }
+})
+
 test('flame-severity: only flame-graph.md states the numbers, and they equal the constants', () => {
   const ref = readFileSync(join(here, '../references/flame-graph.md'), 'utf8')
   for (const [name, text] of [['HOTSPOT_MAJOR_GAIN', `\`HOTSPOT_MAJOR_GAIN\` (${MAJOR} %)`], ['HOTSPOT_MINOR_GAIN', `\`HOTSPOT_MINOR_GAIN\` (${MINOR} %)`], ['HOTSPOT_FIX_ROUNDS', `\`HOTSPOT_FIX_ROUNDS\` (${ROUNDS})`]]) {
