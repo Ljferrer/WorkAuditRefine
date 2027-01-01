@@ -37,13 +37,16 @@ Phase 3 closed four other gaps that an earlier version of this lesson listed.
   - The phase 5 code comment accepted two residuals: a stop on a task whose dep failed still hides the question, and an End state worded differently in the plan and in the launch arguments hides nothing.
 - **`skills/war/references/gate-audit-checklist.md` does not name `STOPPED_MARK`.** A seat judged the result correct without it, because the intent clause tells each seat which End states are not judged.
 
-The Lead's page `skills/war/references/steering.md` landed in phase 6 with these gaps:
+Phase 7 closed four gaps of the Lead's page `skills/war/references/steering.md`, in 28763b8f (read by the Lead at 90137921):
 
-- **§ Question opens the card before it sends the push notification.** A seat said that the card blocks the Lead, so an operator who is away gets the notification too late. The `steering-lead: ` question test pins this order, so change both together.
-- **A launch with both an applied stop and an applied End-state note has no clear order.** § After a stop edits the plan in the throwaway worktree and names no commit. § End state then cherry-picks into that worktree at step 2 and commits the stop edits only at step 4. A seat expects git to refuse that pick. Nobody ran it. Commit the stop edits first, or write them after the picks.
-  - If the stop answer also rewords an End state that an applied note changed, a seat expects *close* to stay red, because `planProblems` looks for the note's text.
-- **§ Late note makes an expired note a task with its own `Done when` after the plan push.** A seat said that the launch preflight refuses a `Done when` that the plan lacks. It raised this as an `ask`, with no ruling in the phase input.
-- **The status file of a `/war` run never reads `waiting`.** *record* refuses a run with a phase launch. The page says so. The seat's `ask` had no ruling in the phase input.
+- § Question now sends the push notification before it opens the card.
+- A launch with an applied stop and an applied End-state note now has an order: the stop answer goes into the plan only after *close* is green. The Lead ran the old order, and git refused the cherry-pick over the uncommitted edit with exit 128.
+- § Late note now writes the new task and its `Done when` bullet into the plan before the push.
+- § Relaunch now names the source of each field of the `endStateChanges` row of a stop answer.
+
+These gaps of the page are still open:
+
+- **The status file of a `/war` run never reads `waiting`.** *record* refuses a run with a phase launch. The page says so. Issue #2989 holds the question for the operator.
 - ***close* lists a settled *file* or *drop* ruling as an open note.** Each `returned` move goes into `openNotes`. The reason text says what the Lead did.
 
 The release phase (phase 7) left these gaps:
