@@ -73,19 +73,28 @@ const engineRules = () => {
     slice('const STALE_TIP_PHRASE = ', '\n'), slice('const isSha = ', '\n'), slice('const pinMismatch = ', '\n}\n'), slice('const dispositionOf = ', '\n}\n'), 'const floorSkipLogged = new Set()',
     slice('const intakeFloor = ', '\n}\n'), slice('const parkFixless = ', '\n}\n'), slice('const routeGateAuditRows = ', '\n}\n'),
     'const sweep = rows => { let sweepMinors = rows\n' + slice('sweepMinors = sweepMinors.filter(f => {', '\n      })\n') + '\nreturn sweepMinors }',
+    // The real re-mint check and its registries (PIN-9 of the steering plan): a stub here hides the rule that it replaces.
+    slice('const contentTextOf = ', '\n'), slice('const FOLLOWUP_LINE_WINDOW = ', '\n'), slice('const normTitle = ', '\n'), slice('const TITLE_STOP_WORDS = ', '\n'), slice('const titleWords = ', '\n'),
+    slice('const remintKey = ', " + f.noteId : '')\n"), slice('const keyRegistry = ', '\n}\n'),
+    slice('const nearHitOf = ', '\n'), slice('const remintNear = ', '\n}\n'), slice('const remintBlock = ', '\n}\n'),
+    'const sweepRest = sweepMinors => {\n' + slice('      for (const f of sweepMinors) {\n', '\n      }\n') + '}',
     slice('const routeTerminalMinors = ', '\n      }\n')].join('\n')
   return new Function('BARRIER_TOKENS', `
-    let route = null, gateAuditRows = [], phaseDiffFiles = null
-    const log = () => {}, notes = { push: () => { route = 'note' } }, minorsFiled = { push: () => { route = 'follow-up' } }, finalPhase = false, ph = { id: 1 }, polishTask = { id: 'p1-polish' }
-    const parkAsk = () => { route = 'ask' }, fileFollowUp = () => { route = 'follow-up' }, routeToSweep = () => { route = 'absorb' }, demote = () => { route = 'absorb' }, carryLate = demote, carryPhaseClose = demote
-    const remintBlock = () => null, corroborateSurvivor = () => {}, aceEligible = () => true, demoteReleaseSlot = demote, minorsOf = x => x
+    let route = null, gateAuditRows = [], phaseDiffFiles = null, parked = [], acedKeys, revertedKeys, filedKeys, queuedKeys
+    const log = () => {}, notes = { push: () => { route = 'note' } }, minorsFiled = { push: () => { route = 'follow-up' } }, ph = { id: 1 }, polishTask = { id: 'p1-polish' }, terminalQueue = []
+    let finalPhase = false
+    // Each stub stamps the registry that the real function stamps.
+    const queued = f => { route = 'absorb'; queuedKeys.add(remintKey(f), f) }
+    const parkAsk = f => { route = 'ask'; parked.push(f) }, fileFollowUp = f => { route = 'follow-up'; filedKeys.add(remintKey(f), f) }, routeToSweep = queued, demote = (f, to) => { route = 'absorb'; if (to !== 'note') filedKeys.add(remintKey(f), f) }, carryLate = queued, carryPhaseClose = queued
+    const corroborateSurvivor = () => {}, aceEligible = () => true, demoteReleaseSlot = demote, minorsOf = x => x
     ${src}
-    const once = fn => { route = null; fn(); return route }
+    const fresh = () => { parked = []; acedKeys = keyRegistry(); revertedKeys = keyRegistry(); filedKeys = keyRegistry(); queuedKeys = keyRegistry() }
+    const once = fn => { route = null; fresh(); fn(); return route }
     return { noFixText, dispositionOf, intakeFloor, pinMismatch, STALE_TIP_PHRASE,
       parkFixless: f => parkFixless(f, 'x'),
       gate: (f, diff) => once(() => { phaseDiffFiles = diff; gateAuditRows = [f]; routeGateAuditRows() }),
-      sweep: f => once(() => { for (const x of sweep([f])) if (dispositionOf(x, null) === 'ask') parkAsk(x) }) === 'ask',
-      terminal: f => once(() => routeTerminalMinors([f], 'sha')) === 'ask' }`)(BARRIER_TOKENS)
+      // The sweep panel's rows, then the terminal seat's rows over the same registries: the rows that park.
+      polish: (rows, later, final) => { once(() => { finalPhase = final; sweepRest(sweep(rows)) }); const first = parked.splice(0); routeTerminalMinors(later, 'sha'); finalPhase = false; return [first, parked] } }`)(BARRIER_TOKENS)
 }
 function * everyRow () {
   const pick = (k, ...vs) => vs.map(v => v === undefined ? {} : { [k]: v })
@@ -109,9 +118,10 @@ test('steer-watch: both copies of each parking rule agree on every row shape', (
       seen.floor.add(mine); seen.gate.add(gateAuditRoute(row, diff))
     }
     assert.equal(parkFixless(row), engine.parkFixless({ ...row }), `parkFixless ${at}`)
-    assert.equal(sweepParks(row), engine.sweep({ ...row }), `the sweep filter ${at}`)
-    assert.equal(terminalParks(row), engine.terminal({ ...row }), `routeTerminalMinors ${at}`)
-    seen.fixless.add(parkFixless(row)); seen.sweep.add(sweepParks(row)); seen.terminal.add(terminalParks(row))
+    const sweep = sweepParks([row]).length, terminal = terminalParks([row]).length
+    assert.equal(sweep, engine.polish([{ ...row }], [], false)[0].length, `the sweep filter ${at}`)
+    assert.equal(terminal, engine.polish([], [{ ...row }], false)[1].length, `routeTerminalMinors ${at}`)
+    seen.fixless.add(parkFixless(row)); seen.sweep.add(sweep); seen.terminal.add(terminal)
     n++
   }
   assert.equal(n, 2 * 5 * 4 * 3 * 3 * 4 * 3 * 4)
@@ -120,6 +130,42 @@ test('steer-watch: both copies of each parking rule agree on every row shape', (
   for (const v of [undefined, '', ' ', 'N/A', 'none!', '—', '-', 'No fix needed.', 'none of it']) assert.equal(noFixText(v), engine.noFixText(v), String(v))
   assert.equal(STALE_TIP_PHRASE, engine.STALE_TIP_PHRASE)
   for (const [a, b] of [['abcdef1', 'abcdef12'], ['abcdef1', 'abcdef2'], ['x', 'abcdef1'], [undefined, 'abcdef1']]) assert.equal(pinMismatch(a, b), engine.pinMismatch(a, b))
+})
+
+test('steer-watch: both copies of the re-mint check agree on every pair of polish rows', () => {
+  const engine = engineRules()
+  // Row b can repeat row a: by title, by a near line, by title words when no line is there, or not at all.
+  const base = { severity: 'Minor', title: 'The guard is missing', file: 'a.js', line: 3, rationale: 'r', task: 'p1-polish', seat: 's1', sha: 'abcdef1' }
+  const shapes = [{ findingClass: 'behavior', suggested_fix: 'guard it' }, { findingClass: 'behavior' }, { findingClass: 'behavior', disposition: 'note' }, { findingClass: 'behavior', disposition: 'follow-up' }, { disposition: 'absorb', suggested_fix: 'f' },
+    { disposition: 'follow-up' }, { disposition: 'note' }, { disposition: 'ask', ask: { question: 'q?', fork: [] } }]
+  const places = [{}, { title: 'reworded', line: 13 }, { title: 'reworded', line: 14 }, { title: 'guard missing', line: undefined }, { file: './a.js' }, { file: undefined }, { file: undefined, title: '' }, { task: 't1' }, { seat: 's1', sha: 'abcdef1', title: 'other' }]
+  const hits = { sweep: 0, terminal: 0 }
+  for (const x of shapes) for (const y of shapes) for (const p of places) for (const lineless of [false, true]) for (const final of [false, true]) {
+    const a = { ...base, ...x, ...(lineless ? { line: undefined } : {}) }, b = { ...base, seat: 's2', ...y, ...p }, at = JSON.stringify([a, b, final])
+    const copies = () => [{ ...a }, { ...b }], [c, d] = copies(), [e, f] = copies()
+    const ids = rows => rows.map(r => r.seat + '|' + r.title).sort()
+    assert.deepEqual(ids(sweepParks([a, b])), ids(engine.polish([c, d], [], final)[0]), `the sweep panel ${at}`)
+    const seen = [], first = sweepParks([a], seen)
+    assert.deepEqual([ids(first), ids(terminalParks([b], seen))], engine.polish([e], [f], final).map(ids), `the terminal seat ${at}`)
+    if (sweepParks([b]).length && !sweepParks([a, b]).includes(b)) hits.sweep++
+    if (terminalParks([b]).length && !terminalParks([b], seen).length) hits.terminal++
+  }
+  assert.ok(hits.sweep > 0 && hits.terminal > 0, 'presence guard: the pairs reach the re-mint check at both sites')
+})
+
+test('steer-watch: a polish seat that repeats a recorded row raises no question', () => {
+  const fixed = seat(behavior({ severity: 'Minor', file: 'a.js', line: 3, suggested_fix: 'guard it' })), bare = { ...seat(behavior({ severity: 'Minor', file: 'a.js', line: 5 })), seat: 's2' }
+  const one = 'audit:p2-polish:correctness', two = 'audit:p2-polish:security'
+  assert.deepEqual(texts([[two, bare]]), ['p2-polish|wrong at run time'], 'control: alone it is a question')
+  assert.deepEqual(texts([[one, fixed], [two, bare]]), [])
+  assert.deepEqual(texts([[two, bare], [one, fixed]]), ['p2-polish|wrong at run time'], 'the engine reads the seats in the order that they started')
+  assert.deepEqual(texts([[one, null], [two, bare]]), [], 'while an earlier seat runs, the watcher does not guess')
+  assert.deepEqual(texts([[one, 'failed'], [two, bare]]), ['p2-polish|wrong at run time'])
+  assert.deepEqual(texts([[one, fixed], ['terminal:phase-2', { status: 'implemented' }], [two, bare]]), [], 'the terminal seat repeats a row of the sweep panel')
+  // A polish row can name the task of an earlier row. The roster seat of that task raised it first.
+  const own = { ...bare, findings: [{ ...bare.findings[0], task: '1.1' }] }
+  assert.deepEqual(texts([['diff-probe:1.1', { diff_files: ['a.js'] }], ['audit:1.1:correctness', fixed], [two, own]]), [])
+  assert.deepEqual(texts([['audit:1.1:correctness', seat()], [two, own]]), ['1.1|wrong at run time'], 'control')
 })
 
 test('steer-watch: a roster seat is judged with the diff probe of its task, and without one by the old default', () => {

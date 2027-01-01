@@ -98,12 +98,43 @@ export function gateAuditRoute (f, phaseDiff) {
 }
 // The sweep and the terminal pass share one label for their seats, but not one order of rules.
 export const parkFixless = f => !(named(f) && !noFixText(f.suggested_fix))
-export const sweepParks = f => f.findingClass === 'behavior' && f.disposition !== 'ask' && f.disposition !== 'follow-up'
-  ? parkFixless(f) : dispositionOf(f, null) === 'ask'
-export function terminalParks (f) {
-  const d = dispositionOf(f, null)
-  return d === 'ask' || (d !== 'follow-up' && f.findingClass === 'behavior' && parkFixless(f))
+// Both take the rows of all their seats in order and return the rows that park. `seen` holds the rows
+// that the engine already recorded, and each call adds its own. A row that repeats one parks nothing.
+export function sweepParks (rows, seen = []) {
+  const late = f => f.findingClass === 'behavior' && f.disposition !== 'ask' && f.disposition !== 'follow-up', parks = new Set()
+  for (const f of rows) if (late(f) && !reminted(f, seen)) parkFixless(f) ? parks.add(f) : seen.push(f)
+  for (const f of rows) {
+    if (late(f)) continue
+    const d = dispositionOf(f, null)
+    if (d === 'ask') parks.add(f)
+    else if (d !== 'note' && !reminted(f, seen)) seen.push(f)
+  }
+  return rows.filter(f => parks.has(f))
 }
+export function terminalParks (rows, seen = []) {
+  return rows.filter(f => {
+    const d = dispositionOf(f, null), late = f.findingClass === 'behavior'
+    if (d === 'ask') return true
+    // The engine files a follow-up of the terminal seat with no record of its key.
+    if (d === 'follow-up' || (d === 'note' && !late) || reminted(f, seen)) return false
+    if (late && parkFixless(f)) return true
+    seen.push(f)
+    return false
+  })
+}
+// The re-mint check (remintKey, remintNear and remintBlock): the same task, file and title, or the same
+// task and file with a near line, or with no line and the same title words. Two rows of one seat at one
+// commit are two findings.
+const LINE_WINDOW = 10
+const STOP_WORDS = new Set(['a', 'an', 'the', 'of', 'in', 'on', 'at', 'to', 'for', 'is', 'are', 'and', 'or', 'with', 'by', 'from', 'that', 'this', 'its', 'as', 'be'])
+const titleWords = t => String(t ?? '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w && !STOP_WORDS.has(w)).join(' ')
+const fileOf = f => named(f) ? relPath(f.file) : ''
+const rowKey = f => [f.task ?? '', fileOf(f), f.title ?? '', ...(blank(f.file) && blank(f.title)
+  ? [JSON.stringify([f.rationale ?? '', f.suggested_fix ?? '', (isObj(f.ask) && f.ask.question) ?? '', f.line ?? null, f.plan_ref ?? ''])] : [])].join('\0')
+const reminted = (f, seen) => seen.some(r => rowKey(r) === rowKey(f) || (fileOf(f) && String(r.task ?? '') === String(f.task ?? '') && fileOf(r) === fileOf(f)
+  && !(r.seat != null && r.seat === f.seat && r.sha != null && r.sha === f.sha)
+  && (Number.isFinite(f.line) ? Number.isFinite(r.line) && Math.abs(r.line - f.line) <= LINE_WINDOW
+    : !Number.isFinite(r.line) && titleWords(r.title) === titleWords(f.title) && titleWords(f.title) !== '')))
 export function pinMismatch (a, b) {
   const isSha = s => typeof s === 'string' && /^[0-9a-f]{7,40}$/.test(s)
   return isSha(a) && isSha(b) && !a.startsWith(b) && !b.startsWith(a)
@@ -202,6 +233,7 @@ export function parkedQuestions (rows, launch) {
     }
     const agent = agents.get(row.agentId)
     if (!agent || (row.type !== 'result' && row.type !== 'failed')) return
+    agent.ended = true
     const { label, round } = agent, result = row.type === 'result' && isObj(row.result) ? row.result : null
     if (round) { round.open--; if (result) round.returned = true }
     if (label.startsWith('diff-probe:')) {
@@ -232,27 +264,45 @@ export function parkedQuestions (rows, launch) {
   const replaced = round => round.task.rounds.slice(round.task.rounds.indexOf(round) + 1).some(r => r.complete && (r.fixes > round.fixes || (r.rebut && !round.rebut)))
   const out = new Map()
   const park = q => { if (!out.has(q.id)) out.set(q.id, q) }
+  // Each row that the engine fixes, queues or files: a polish seat that repeats one parks nothing. Two
+  // kinds of record are not in the journal, so their repeats still show as questions here: the rows that
+  // the launch arguments carried in, and the text that an operator note added.
+  const seen = [], polish = []
+  const record = (f, route, task, label, result) => { if (route === 'follow-up' || (route === 'absorb' && (named(f) || f.severity === 'Minor'))) seen.push(stamped(f, task, label, result)) }
   for (const { label, startedAt, result, round: seats } of results) {
     const gate = /^gate-audit:(.+):(execution-evidence|integrated-tip|end-state)$/.exec(label)
     if (gate) {
       const perTask = gate[2] === 'execution-evidence', task = perTask ? gate[1] : gate[1] + '-' + gate[2]
       if (perTask && pinMismatch(result.audit_sha, observed.get(task) || gated.get(task))) continue
-      for (const f of seatRows(result)) if (gateAuditRoute(f, phaseDiff) === 'ask') park(questionRow(launch, task, label, f))
+      for (const f of seatRows(result)) {
+        const route = gateAuditRoute(f, phaseDiff)
+        if (route === 'ask') park(questionRow(launch, task, label, f)); else record({ ...f, task }, route, task, label, result)
+      }
       continue
     }
-    let task = auditTask(label), parks
+    let task = auditTask(label)
     if (!task || replaced(seats)) continue
+    if (/^p.+-polish$/.test(task)) { polish.push({ task, label, startedAt, result }); continue }
     const round = /^p.+-latefix-\d+$/.test(task) ? lateFixes.findLast(l => l.at < startedAt) : null
-    if (/^p.+-polish$/.test(task)) parks = startedAt > terminalAt ? terminalParks : sweepParks
-    else {
-      const diff = round ? lateDiff(task, round, startedAt) : lastProbe(task)
-      if (round) task = round.origin
-      parks = f => diff === PENDING ? f.disposition === 'ask' : intakeFloor(f, dispositionOf(f, diff), diff) === 'ask'
+    const diff = round ? lateDiff(task, round, startedAt) : lastProbe(task)
+    if (round) task = round.origin
+    for (const f of seatRows(result)) {
+      const route = diff === PENDING ? (f.disposition === 'ask' ? 'ask' : null) : intakeFloor(f, dispositionOf(f, diff), diff)
+      if (route === 'ask') park(questionRow(launch, 'task' in f ? f.task : task, label.slice('audit:'.length), f)); else record(f, route, task, label, result)
     }
-    for (const f of seatRows(result)) if (parks(f)) park(questionRow(launch, 'task' in f ? f.task : task, label.slice('audit:'.length), f))
+  }
+  // The engine reads the polish seats in the order that they started, and a row of an earlier seat
+  // decides a later one. So the rows of a seat wait here while an earlier polish seat runs.
+  const waits = [...agents.values()].filter(a => !a.ended && /^p.+-polish$/.test(auditTask(a.label) ?? '')).map(a => a.at)
+  const ready = polish.filter(p => !waits.some(at => at < p.startedAt)).sort((a, b) => a.startedAt - b.startedAt)
+  for (const [parks, mine] of [[sweepParks, ready.filter(p => p.startedAt <= terminalAt)], [terminalParks, ready.filter(p => p.startedAt > terminalAt)]]) {
+    const from = new Map(mine.flatMap(p => seatRows(p.result).map(f => [stamped(f, p.task, p.label, p.result), p.label])))
+    for (const f of parks([...from.keys()], seen)) park(questionRow(launch, f.task, from.get(f).slice('audit:'.length), f))
   }
   return [...out.values()]
 }
+// A finding with the task, the seat and the commit that the engine stamps on it (minorsOf).
+const stamped = (f, task, label, result) => ({ task, seat: result.seat ?? label, sha: result.audit_sha ?? null, ...f })
 // The engine asks once more when a probe reply puts the list in `detail` (probeShapeOf).
 function probeOf (r) {
   const list = r && Array.isArray(r.diff_files) ? r.diff_files : null

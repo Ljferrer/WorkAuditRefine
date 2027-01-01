@@ -1,0 +1,298 @@
+// Operator notes in a running phase: a stop, a changed End state, and the fence around the seats
+// Part of the workflow-template test split: shared definitions live in workflow-template.test-harness.mjs.
+// Read that file's header before adding a test here.
+// Plan 2026-12-30-steer-a-running-phase, Task 3.1 (D4/D10/D16, PIN-4, PIN-6). The End-state checks grep
+// the name prefixes `steering-stop: `, `steering-endstate: ` and `steering-fence: `. Keep each test
+// flat, and put no number sign in a name.
+import { test } from 'node:test'
+import * as steer from './steer.mjs'
+import {
+  assert, src, schemasMd, runPhase, KNOWN_LAND_DECISIONS, GA_MAJOR, LATE_TASK, CITED_ADJ, isLateFixWorker, isEndstateCheck, STEER_ASK, STEER_ARGS, steerImpl,
+  noteRow, rulingNote, noteReads, receiptOf, labelsOf, withReply, esItem, ES_INTENT, ES_STEER, stopNote, endStateNote,
+} from './workflow-template.test-harness.mjs'
+
+const promptOf = (calls, label) => (calls.find(c => c.opts.label === label) || {}).prompt || ''
+const ran = (calls, id) => labelsOf(calls).some(l => l.startsWith('work:' + id))
+const rowOf = (out, condition) => out.handoff.endState.find(r => r.condition === condition)
+// A gate-audit seat that returns `findings` and attests `status` on each condition.
+const gateSeat = (impl, findings, attested = []) => withReply(impl, /^gate-audit:/, { verdict: findings.length ? 'request_changes' : 'approve', findings,
+  endStateAttestations: attested.map(([condition, status]) => ({ condition, status, evidence: 'e' })) })
+const claims = (impl, byTask) => (p, o) => {
+  const m = /^work:(.+)$/.exec(o.label || '')
+  return m && byTask[m[1]] ? { ...impl(p, o), acceptance_criteria_covered: byTask[m[1]] } : impl(p, o)
+}
+
+// ---- steering-stop ----
+test('steering-stop: a stopped task never starts, its dependents end dep-failed and the other tasks merge', async () => {
+  const { out, calls } = await runPhase(ES_STEER(), steerImpl(), noteReads([stopNote(1, 't2', [])]))
+  assert.deepEqual([ran(calls, 't2'), ran(calls, 't3'), ran(calls, 't4')], [false, false, true])
+  assert.deepEqual(out.landed, ['t1', 't4'])
+  assert.deepEqual(out.escalated, [{ task: 't2', reason: 'escalate', operatorStop: 'n00000001' }, { task: 't3', reason: 'dep-failed', failedDeps: ['t2'] }], 'no row has an escalate_reason')
+  assert.equal(out.landDecision, 'held:escalation')
+  assert.ok(KNOWN_LAND_DECISIONS.includes(out.landDecision))
+  assert.deepEqual([receiptOf(out, 1).ending, /task t2 does not start/.test(receiptOf(out, 1).reason)], ['applied', true])
+  // A dependent that stands before its dep in the list ends the same way, not as an unrunnable task.
+  const [t1, t2, t3] = ES_STEER().tasks, after = (n, dep) => LATE_TASK({ id: 't' + n, issue: 100 + n, title: 'T' + n, planSlice: 'slice ' + n, files: ['src/' + n + '.js'], deps: [dep] })
+  const reversed = await runPhase(ES_STEER({ tasks: [t1, after(6, 't5'), after(5, 't3'), t3, t2] }), steerImpl(), noteReads([stopNote(1, 't2', [])]))
+  assert.deepEqual(reversed.out.escalated.map(e => [e.task, e.reason]), [['t2', 'escalate'], ['t3', 'dep-failed'], ['t5', 'dep-failed'], ['t6', 'dep-failed']])
+})
+
+test('steering-stop: a stop of a task with no dependents leaves one escalated row, and each later prompt says it', async () => {
+  const { out, calls } = await runPhase(ES_STEER(), steerImpl(), noteReads([stopNote(1, 't4', [])]))
+  assert.deepEqual([out.landed, out.escalated, out.landDecision], [['t1', 't2', 't3'], [{ task: 't4', reason: 'escalate', operatorStop: 'n00000001' }], 'held:escalation'])
+  const line = 'The operator stopped task t4 before it started. Its work is not part of this phase, and no agent builds it.'
+  for (const l of ['work:t2', 'audit:t2:correctness', 'audit:t3:correctness', 'gate-audit:t1:execution-evidence']) assert.ok(promptOf(calls, l).includes(line), l)
+  assert.ok(!promptOf(calls, 'audit:t1:correctness').includes('The operator stopped'), 'control: a prompt before the note does not')
+})
+
+test('steering-stop: a stop that cannot take effect is refused, and the phase lands', async () => {
+  const rows = [stopNote(1, 't1', []), stopNote(2, 't9', []), stopNote(3, 't4', ['x']), stopNote(4, 't4', null), stopNote(5, 't4', [0])]
+  const { out } = await runPhase(ES_STEER(), steerImpl(), noteReads(rows, [stopNote(6, 't2', [])]))
+  assert.deepEqual([out.landDecision, out.escalated, out.landed.length], ['landed', [], 4])
+  assert.deepEqual(rows.map((r, i) => receiptOf(out, i + 1).ending), Array(5).fill('refused'))
+  assert.match(receiptOf(out, 1).reason, /t1 already started/)
+  assert.match(receiptOf(out, 2).reason, /no task t9/)
+  assert.match(receiptOf(out, 6).reason, /t2 already started/, 'a stop after the last merge')
+  const twice = await runPhase(ES_STEER(), steerImpl(), noteReads([stopNote(1, 't4', []), stopNote(2, 't4', [])]))
+  assert.deepEqual([twice.out.escalated.length, receiptOf(twice.out, 2).ending], [1, 'refused'])
+})
+
+test('steering-stop: an End state of a stopped task runs no check, takes no finding and reads as not judged', async () => {
+  // The check of beta is red, and each seat raises a blocker and a Nit on it and attests it unmet.
+  const red = [GA_MAJOR({ title: 'beta is absent', file: 'src/b.js', plan_ref: 'beta holds' }), { severity: 'Nit', title: 'beta has no file', file: 'src/b.js', rationale: 'r', disposition: 'absorb', suggested_fix: 'add it', plan_ref: 'beta holds [not judged: the operator stopped its task]' }]
+  const impl = withReply(gateSeat(steerImpl(), red, [['beta holds', 'unmet'], ['gamma holds across two lines', 'met']]), /^endstate-check:/, { artifacts: [{ n: 1, path: 'p', tip_sha: '2'.repeat(40), exit_code: 1 }] })
+  const { out, calls, logs } = await runPhase(ES_STEER(), impl, noteReads([stopNote(1, 't2', [2, 9])]))
+  assert.ok(!calls.some(isEndstateCheck), 'the one check of the phase belongs to the stopped task')
+  assert.ok(!calls.some(isLateFixWorker), 'no agent builds the stopped work')
+  assert.deepEqual(out.escalated.map(e => e.reason), ['escalate', 'dep-failed'], 'no gate-evidence and no late-defect row')
+  assert.deepEqual([out.carriedTasks, out.carriedPhaseClose, out.minorsFiled, out.asks], [[], [], [], []])
+  assert.deepEqual(rowOf(out, 'beta holds'), { condition: 'beta holds', status: 'unverified', note: 'not judged: the operator stopped task t2 (note n00000001)', attestedAt: null })
+  assert.equal(rowOf(out, 'gamma holds across two lines').status, 'met', 'another End state keeps its judge')
+  assert.match(receiptOf(out, 1).reason, /not judged in this phase: End state 2; this phase does not claim End state 9/)
+  const gate = promptOf(calls, 'gate-audit:t1:execution-evidence')
+  assert.ok(gate.includes('  1. beta holds [check:] [not judged: the operator stopped its task]\n') && gate.includes('This phase does not judge End state 2.'), 'the seat reads it, with no artifact path')
+  // The log keeps what the seat said.
+  assert.deepEqual(out.auditLog.find(e => e.gateEvidence).findings.map(f => [f.title, f.severity]), [['beta is absent', 'Major'], ['beta has no file', 'Nit']])
+  assert.ok(logs.some(l => /2 finding\(s\) of t1 name an End state of a stopped task/.test(l)))
+  // Control: with no stop the same seats send the blocker to the late-fix pass, and the row reads unverified after its fix.
+  const plain = await runPhase(ES_STEER(), impl)
+  assert.ok(plain.calls.some(isEndstateCheck) && plain.calls.some(isLateFixWorker))
+})
+
+test('steering-stop: a stop that covers every claimed End state spawns no End-state seat', async () => {
+  const args = ES_STEER({ phase: { ...ES_STEER().phase, endState: [{ condition: 'beta holds', tag: null, check: null }] } })
+  args.tasks = args.tasks.map(t => ({ ...t, requiresTest: false }))
+  const seat = calls => labelsOf(calls).includes('gate-audit:phase-3:end-state')
+  assert.ok(seat((await runPhase(args, steerImpl())).calls), 'control: a phase with no test task has an End-state seat')
+  const { out, calls } = await runPhase(args, steerImpl(), noteReads([stopNote(1, 't2', [2])]))
+  assert.deepEqual([seat(calls), rowOf(out, 'beta holds').status], [false, 'unverified'])
+})
+
+test('steering-stop: the rows of a stop do not hold the late-fix pass, the behavior sort or the seed cap', async () => {
+  const note = noteReads([stopNote(1, 't2', [])])
+  // lateFixPass: a gate-audit blocker on merged work is fixed, as in a phase that lands.
+  const late = await runPhase(ES_STEER(), gateSeat(steerImpl(), [GA_MAJOR({ file: 'src/a.js' })]), note)
+  assert.deepEqual([late.calls.some(isLateFixWorker), late.out.escalated.map(e => e.reason)], [true, ['escalate', 'dep-failed']])
+  // The behavior-row sort: a behavior row on a file that no task owns goes to the late-fix pass.
+  const behavior = { severity: 'Minor', title: 'wrong at run time', file: 'src/free.js', line: 2, disposition: 'absorb', phaseClose: true, findingClass: 'behavior', rationale: 'r', suggested_fix: 'guard it' }
+  const sort = await runPhase(ES_STEER(), steerImpl({ asks: [behavior] }), note)
+  assert.deepEqual([sort.calls.some(isLateFixWorker), sort.out.carriedPhaseClose], [true, []])
+  // The cap rule: a seeded task with no fix round left carries again on a phase that is not the last.
+  const seed = { ...GA_MAJOR(), file: 'src/seed.js', task: 't1', findingClass: 'behavior', fixRounds: 0, planSlug: 'wtprov-a', roster: [{ lens: 'correctness' }] }
+  // Each fix has a new sha and each audit a new blocker, or the loop holds the task before its cap.
+  const base = steerImpl()
+  let n = 0
+  const block = (p, o) => /^fix:seed-1:/.test(o.label) ? { ...base(p, o), head_sha: 'f1ced00' + (++n % 10) }
+    : /^audit:seed-1:/.test(o.label) ? { ...base(p, o), verdict: 'request_changes', findings: [{ severity: 'Major', title: 'still wrong ' + (++n), file: 'src/seed.js', rationale: 'r', suggested_fix: 'x' }] } : base(p, o)
+  const capped = (read, impl = block) => runPhase(ES_STEER({ seededTasks: [seed], run: { roundLimit: 1 }, finalPhase: false }), impl, read)
+  const cap = await capped(note)
+  assert.deepEqual([cap.out.carriedTasks.length, cap.out.escalated.map(e => e.reason)], [1, ['escalate', 'dep-failed']])
+  // Control: another hold in the same phase stops all three, also when a stop is there.
+  const blocked = (p, o) => o.label === 'work:t4' ? { task_id: 't4', status: 'blocked', blocked_reason: 'no' } : block(p, o)
+  const both = await capped(note, blocked)
+  assert.ok(both.out.escalated.some(e => e.reason === 'late-defect') && !both.out.carriedTasks.length)
+  // A dependent of a stopped task and of a task whose agent died holds, because one of its deps failed for
+  // another reason. The row of the dead agent alone does not hold.
+  const mixed = ES_STEER(), gate = gateSeat(steerImpl(), [GA_MAJOR({ file: 'src/a.js' })])
+  const died = (p, o) => { if (/^work:t4/.test(o.label)) throw new Error('session limit'); return gate(p, o) }
+  assert.ok((await runPhase(mixed, died, note)).calls.some(isLateFixWorker), 'control')
+  mixed.tasks.push(LATE_TASK({ id: 't5', issue: 105, title: 'T5', planSlice: 'slice 5', files: ['src/e.js'], deps: ['t2', 't4'] }))
+  const m = await runPhase(mixed, died, note)
+  assert.deepEqual([m.out.escalated.map(e => [e.task, e.reason]), m.calls.some(isLateFixWorker)],
+    [[['t2', 'escalate'], ['t3', 'dep-failed'], ['t4', 'env-died'], ['t5', 'dep-failed'], ['t1', 'late-defect']], false])
+})
+
+test('steering-stop: a stop also ends a task that waits for the third wave, and a note that joined its text expires', async () => {
+  const { out, calls } = await runPhase(ES_STEER(), steerImpl(), noteReads([noteRow(1, { task: 't3' })], [stopNote(2, 't3', [])]))
+  assert.deepEqual([ran(calls, 't2'), ran(calls, 't3'), out.landed], [true, false, ['t1', 't2', 't4']])
+  assert.deepEqual([receiptOf(out, 1).ending, receiptOf(out, 2).ending], ['expired', 'applied'])
+})
+
+// ---- steering-endstate ----
+const NEW_BETA = 'beta holds for two files · check: `test -f beta2 && echo "$\'"`'
+test('steering-endstate: each later prompt, the check and the handoff use the new text', async () => {
+  const impl = gateSeat(steerImpl(), [], [['beta holds for two files', 'met']])
+  const { out, calls } = await runPhase(ES_STEER(), impl, noteReads([endStateNote(1, 2, NEW_BETA)]))
+  assert.equal(out.landDecision, 'landed')
+  const line = 'End state 2 changed. The operator gave it a new text: ' + NEW_BETA + '\nThis text wins over the plan in the checked-out tree. The difference between the two is no finding.'
+  const later = ['work:t2', 'audit:t2:correctness', 'audit:t3:correctness', 'gate-audit:t1:execution-evidence']
+  for (const l of later) {
+    const p = promptOf(calls, l)
+    assert.ok(p.includes(line) && p.includes('  2. ' + NEW_BETA + '\n') && !p.includes(esItem(2)), l)
+    assert.ok(p.includes('  3. gamma holds across\n     two lines'), l + ': the other items keep their lines')
+  }
+  // Every prompt after the note that shows the intent shows the new one.
+  const first = labelsOf(calls).indexOf('notes-read:p3-1')
+  const shown = calls.slice(first).filter(c => c.prompt.includes("COMMANDER'S INTENT ("))
+  assert.ok(shown.length > later.length && shown.every(c => c.prompt.includes(line)))
+  assert.ok(calls.slice(0, first).every(c => !c.prompt.includes('End state 2 changed')), 'control: an earlier prompt keeps the old text')
+  const check = calls.find(isEndstateCheck).prompt
+  assert.ok(check.includes('\ntest -f beta2 && echo "$\'"\n') && !check.includes('test -f beta\n'))
+  assert.deepEqual(out.handoff.endState.map(r => [r.condition, r.status])[0], ['beta holds for two files', 'met'])
+  const { ending, reason } = receiptOf(out, 1)
+  assert.equal(ending, 'applied')
+  for (const part of ['Old text: ' + esItem(2), 'New text: ' + NEW_BETA, 'Old check: test -f beta ', 'New check: test -f beta2 && echo "$\'"']) assert.ok(reason.includes(part), part)
+})
+
+test('steering-endstate: a task that ended before the change no longer claims the End state', async () => {
+  const byTask = { t1: ['1', '4'], t2: [4], t4: ['4'] }
+  const claimLine = (calls, id) => (/acceptance_criteria_covered = \[([^\]]*)\]/.exec(promptOf(calls, 'gate-audit:' + id + ':execution-evidence')) || [])[1]
+  const note = noteReads([endStateNote(1, 4, 'delta holds twice · HARD at audit_sha')])
+  const { calls } = await runPhase(ES_STEER(), claims(steerImpl(), byTask), note)
+  assert.deepEqual(['t1', 't2', 't4'].map(id => claimLine(calls, id)), ['1', '4', '4'])
+  // t1 alone claimed it: now no merged task does, so the phase seat judges it.
+  const solo = async read => promptOf((await runPhase(ES_STEER(), claims(steerImpl(), { t1: ['4'] }), read)).calls, 'gate-audit:t1:execution-evidence')
+  assert.ok((await solo(note)).includes('  3. delta holds twice [HARD at audit_sha] [phase-wide'))
+  assert.ok((await solo(noteReads([]))).includes('  3. delta holds [HARD at audit_sha]\n'), 'control')
+})
+
+test('steering-endstate: a change that does not fit, or that drops the check or the tag, is refused and changes nothing', async () => {
+  const cases = [
+    [endStateNote(1, 2, 'beta holds for two files'), /drops the tag/],
+    [endStateNote(1, 2, 'beta holds for two files · gate: the suite'), /drops the check/],
+    [endStateNote(1, 2, 'beta holds for two files · check: a person looks'), /drops the check/],
+    [endStateNote(1, 4, 'delta holds twice'), /drops the tag/],
+    [endStateNote(1, 2, ' · check: `true`'), /no condition/],
+    [endStateNote(1, 1, 'alpha holds twice · check: `true`'), /does not claim End state 1/],
+    [endStateNote(1, 2, NEW_BETA, { oldText: 'beta held · check: `test -f beta`' }), /does not have the old text/],
+    [endStateNote(1, 2, NEW_BETA, { planFile: 'docs/plans/other.md' }), /is not the plan of this phase/],
+    [endStateNote(1, 2, NEW_BETA, { planCommit: '' }), /lacks/],
+  ]
+  const base = labelsOf((await runPhase(ES_STEER(), steerImpl())).calls)
+  for (const [note, why] of cases) {
+    const { out, calls } = await runPhase(ES_STEER(), steerImpl(), noteReads([note]))
+    assert.deepEqual([receiptOf(out, 1).ending, why.test(receiptOf(out, 1).reason)], ['refused', true], receiptOf(out, 1).reason)
+    assert.ok(!calls.some(c => /End state \d+ changed/.test(c.prompt)))
+    assert.deepEqual([labelsOf(calls), out.handoff.endState[0].condition], [base, 'beta holds'])
+  }
+  const bare = await runPhase(ES_STEER({ intent: null }), steerImpl(), noteReads([endStateNote(1, 2, NEW_BETA)]))
+  assert.equal(receiptOf(bare.out, 1).ending, 'refused', 'a phase with no intent claims no numbered End state')
+})
+
+test('steering-endstate: a second change starts from the text of the first, and a whole-item row keeps its form', async () => {
+  const phase = { ...ES_STEER().phase, endState: [esItem(2), 'delta holds'] }
+  const second = endStateNote(2, 2, 'beta holds for three files · check: `test -f beta3`', { oldText: NEW_BETA })
+  const { out, calls } = await runPhase(ES_STEER({ phase }), steerImpl(), noteReads([endStateNote(1, 2, NEW_BETA)], [second]))
+  assert.deepEqual([receiptOf(out, 1).ending, receiptOf(out, 2).ending], ['applied', 'applied'])
+  assert.equal(out.handoff.endState[0].condition, second.newText)
+  const p = promptOf(calls, 'gate-audit:t1:execution-evidence')
+  assert.equal(p.split('End state 2 changed.').length, 2, 'one line for one End state')
+  assert.ok(p.includes('a new text: ' + second.newText) && !p.includes('beta2'))
+})
+
+test('steering-endstate: a relaunch takes its change lines from args.endStateChanges alone', async () => {
+  const row = { ordinal: 2, oldText: esItem(2), newText: NEW_BETA, planCommit: 'c'.repeat(40), planFile: 'docs/plans/wtprov-A.md' }
+  const run = over => runPhase(ES_STEER({ notesFile: undefined, noteKey: undefined, ...over }), steerImpl())
+  const plain = await run({})
+  for (const empty of [null, []]) assert.deepEqual((await run({ endStateChanges: empty })).calls.map(c => c.prompt), plain.calls.map(c => c.prompt), 'no row, no new byte')
+  for (const intent of [ES_INTENT, null]) {
+    const { out, calls } = await run({ endStateChanges: [row], intent })
+    assert.equal(out.landDecision, 'landed')
+    for (const l of ['work:t1', 'audit:t1:correctness', 'gate-audit:t1:execution-evidence']) assert.ok(promptOf(calls, l).includes('End state 2 changed. The operator gave it a new text: ' + NEW_BETA), l)
+  }
+  const ruled = await run({ adjudications: ['End state 2 of the wtprov plan has a new text'] })
+  assert.ok(!ruled.calls.some(c => /End state 2 changed/.test(c.prompt)), 'an adjudication makes no such line')
+  // The shape is checked at the start, and so is the plan.
+  const bad = [['x', /endStateChanges must be an array/], [[null], /endStateChanges\[0\]\.ordinal/], [[row, { ...row, ordinal: '2' }], /endStateChanges\[1\]\.ordinal/],
+    ...['oldText', 'newText', 'planCommit', 'planFile'].map(k => [[{ ...row, [k]: ' ' }], new RegExp('endStateChanges\\[0\\]\\.' + k)]),
+    [[{ ...row, planFile: 'docs/plans/other.md' }], /args\.endStateChanges carries a planFile provenance stamp naming a foreign plan/]]
+  for (const [endStateChanges, why] of bad) {
+    const { out, calls } = await run({ endStateChanges })
+    assert.deepEqual([out.landDecision, calls.length], ['held:workflow-error', 0])
+    assert.match(out.workflowError.message, why)
+  }
+})
+
+// ---- steering-fence ----
+test('steering-fence: with each kind of note every scripted finding, severity and verdict stays the same', async () => {
+  // Each seat of a task that runs in both phases returns rows. Two of them name the End states that the notes touch.
+  const seatRows = [GA_MAJOR({ title: 'beta is absent', file: 'src/a.js', plan_ref: 'beta holds' }), { severity: 'Minor', title: 'delta is thin', file: 'src/a.js', rationale: 'r', disposition: 'note', plan_ref: 'delta holds' }]
+  const t1Ask = STEER_ASK(), t2Rows = [{ severity: 'Nit', title: 'spell it out', file: 'src/b.js', rationale: 'r', disposition: 'note' }]
+  const base = gateSeat(steerImpl({ asks: [t1Ask] }), seatRows)
+  const impl = withReply(base, /^audit:t[24]:/, { findings: t2Rows })
+  const seen = async (...notes) => {
+    const { out } = await runPhase(ES_STEER(), impl, noteReads(notes))
+    // A late-fix re-audit judges the fix of a queued finding. A stop queues none on its End state, so that seat has no work.
+    const log = out.auditLog.filter(e => ['t1', 't2', 't4'].includes(e.task) && !e.operatorStop && !/^late-fix:/.test(e.verdict))
+    return { out, rows: log.map(e => [e.task, e.verdict, (e.findings || []).map(f => [f.title, f.severity, f.rationale])]) }
+  }
+  const plain = await seen()
+  assert.ok(plain.rows.filter(r => r[1] === 'gate-audit:request_changes' && r[2].length === 2).length === 3 && plain.rows.some(r => r[2].some(f => f[0] === 'spell it out')), 'presence guard: the seats return their rows')
+  assert.equal(plain.out.asks.length, 1)
+  const kinds = {
+    ruling: [rulingNote(1, 'drop')],
+    change: [noteRow(1, { task: 't2' })],
+    stop: [stopNote(1, 't3', [2])],
+    'end-state': [endStateNote(1, 4, 'delta holds twice · HARD at audit_sha')],
+  }
+  assert.deepEqual(Object.keys(kinds), steer.NOTE_KINDS, 'every kind of note is here')
+  for (const [kind, notes] of Object.entries(kinds)) {
+    const { out, rows } = await seen(...notes)
+    assert.equal(receiptOf(out, 1).ending, 'applied', kind + ': presence guard, the note took effect')
+    assert.deepEqual(rows, plain.rows, kind)
+    assert.equal(out.asks.length, 1, kind + ': the parked ask stays on record')
+  }
+})
+
+test('steering-fence: no note changes the rules that a seat reads', async () => {
+  // The prompt of a seat with a stop or a changed End state, minus the lines and marks that the note adds, is the prompt without it.
+  const run = async (...notes) => (await runPhase(ES_STEER(), steerImpl(), noteReads(notes))).calls
+  const plain = await run(), at = l => promptOf(plain, l)
+  const stop = await run(stopNote(1, 't3', [2]))
+  const line = '\nThe operator stopped task t3 before it started. Its work is not part of this phase, and no agent builds it. This phase does not judge End state 2.\n'
+  assert.equal(promptOf(stop, 'audit:t2:correctness').replace(line, ''), at('audit:t2:correctness'))
+  const note = endStateNote(1, 4, 'delta holds twice · HARD at audit_sha')
+  const changed = '\nEnd state 4 changed. The operator gave it a new text: ' + note.newText + '\nThis text wins over the plan in the checked-out tree. The difference between the two is no finding.\n'
+  assert.equal(promptOf(await run(note), 'audit:t2:correctness').replace(changed, '').replace(note.newText, esItem(4)), at('audit:t2:correctness'))
+})
+
+test('steering-fence: the engine and the documents name the same kinds of note as steer.mjs', () => {
+  const body = (src.match(/^const NOTE_KINDS = \{([^}]*)\}/m) || ['', ''])[1]
+  assert.deepEqual([...body.matchAll(/'([^']+)':/g)].map(m => m[1]), steer.NOTE_KINDS)
+  const row = schemasMd.match(/^- \*\*`operatorNotes`\*\*[^\n]*/m)[0]
+  assert.deepEqual([...row.match(/The kinds of a note are ([^.]*)\./)[1].matchAll(/`([^`]+)`/g)].map(m => m[1]), steer.NOTE_KINDS)
+})
+
+// ---- steering-ruling: two carried defects of Task 2.1 ----
+test('steering-ruling: fix on a behavior ask about a release slot file joins the waiting task that owns the file', async () => {
+  const file = '.claude-plugin/plugin.json', args = STEER_ARGS()
+  args.tasks[1].files = [file]
+  const run = over => runPhase(args, steerImpl({ asks: [STEER_ASK({ file, ...over })] }), noteReads([rulingNote(1, 'fix')]))
+  const { out, calls } = await run({ findingClass: 'behavior' })
+  assert.ok(promptOf(calls, 'work:t2').includes('operator: keep the old name'))
+  assert.deepEqual([receiptOf(out, 1).ending, out.asks[0].ruling.ruling], ['applied', 'fix'])
+  // Mirror: a cosmetic fix goes to the sweep, which may not edit that file.
+  const cosmetic = await run({})
+  assert.deepEqual([receiptOf(cosmetic.out, 1).ending, /release slot/.test(receiptOf(cosmetic.out, 1).reason), 'ruling' in cosmetic.out.asks[0]], ['refused', true, false])
+})
+
+test('steering-ruling: a ruling removes the recommendation that an earlier citation match left', async () => {
+  const cite = { severity: 'Minor', title: 'spell the name one way', file: 'src/a.js', line: 9, disposition: 'absorb', findingClass: 'cosmetic', rationale: 'r', suggested_fix: 'f',
+    ask: STEER_ASK().ask, citation: { row: CITED_ADJ[0], rationale: 'the row covers the trade-off' } }
+  const run = (...notes) => runPhase(STEER_ARGS({ adjudications: CITED_ADJ, run: { ace: true } }), steerImpl({ asks: [STEER_ASK(), cite] }), noteReads(notes))
+  const plain = await run()
+  assert.ok(labelsOf(plain.calls).indexOf('notes-read:p3-1') > labelsOf(plain.calls).findIndex(l => l.startsWith('ace:t1')), 'presence guard: the ace commit comes before the read')
+  assert.ok(plain.out.handoff.asks[0].citationPrefill, 'control: with no note the recommendation stays')
+  const { out } = await run(rulingNote(1, 'drop'))
+  assert.deepEqual([out.handoff.asks[0].ruling.ruling, 'citationPrefill' in out.handoff.asks[0]], ['drop', false])
+})

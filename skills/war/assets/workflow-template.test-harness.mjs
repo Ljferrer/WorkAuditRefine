@@ -2386,7 +2386,7 @@ const BARE_INTERPOLATION_CENSUS = [
   // `pin` local (ev.sha, else the row's own sanitized sha for a gate-audit pseudo-task).
   'ensures', 'ev.round', 'f.file', 'f.severity', 'f.suggested_fix', 'gateHeadSha',
   'ghUser', 'guardEvidence', 'guardSpecificity', 'integratedTip.gate_output',
-  'intent', 'landDecision', 'landedTipAnchor', 'lens', 'm.file', 'm.line', 'm.taskId', 'memoryLocalRoot',
+  'landDecision', 'landedTipAnchor', 'lens', 'm.file', 'm.line', 'm.taskId', 'memoryLocalRoot',
   'nearMissDiag', 'owned', 'ph.epicIssue', 'ph.id', 'ph.integrationBranch',
   'ph.title', 'ph.workingBranch', 'pin', 'pinEvidence', 'pinStatus', 'pinStatusLine', 'plan.gate',
   'polishBranch', 'polishWorktree', 'provisionSource', 'r.check', 'r.condition',
@@ -2457,7 +2457,8 @@ const BARE_INTERPOLATION_CENSUS = [
   // Plan 2026-11-08-engine-findings T2.1: PHASE_WIDE_MARK and STALE_TIP_PHRASE are plain-string module
   // consts; expectedTip renders only behind its own truthy ternary; refused renders only behind a
   // typeof-string ternary in gateArtifactLine; id is a recoveredIds entry, a task id the preMerged arm pushed.
-  'PHASE_WIDE_MARK', 'STALE_TIP_PHRASE', 'expectedTip', 'refused', 'id',
+  // STOPPED_MARK is one more plain string, and liveIntent is read only when the intent is present (steering Task 3.1).
+  'PHASE_WIDE_MARK', 'STOPPED_MARK', 'liveIntent', 'STALE_TIP_PHRASE','expectedTip', 'refused', 'id',
   // FIX_GATE_RULE (#2617 part 2): a plain-string module const, construction-guaranteed.
   'FIX_GATE_RULE',
   // gateArtifactLine: kind is a literal at both callers; path is guarded by gateLogPathOf.
@@ -2953,6 +2954,19 @@ const steerImpl = ({ asks = [], ...late } = {}) => {
     return base(prompt, opts)
   }
 }
+// withReply: `impl`, with the fields of `over` added to each reply whose label matches `re`.
+const withReply = (impl, re, over) => (p, o) => re.test(o.label || '') ? { ...impl(p, o), ...over } : impl(p, o)
+// A phase with End states (steering Task 3.1). The intent has four of them, and the phase claims 2, 3
+// and 4 as its rows 1, 2 and 3, so an ordinal never equals its row number. t2 and t4 wait for t1, and
+// t3 waits for t2. `esItem(n)` is the whole text of item n, as steer.mjs writes it into a note.
+const ES_ITEMS = ['alpha holds · check: `true`', 'beta holds · check: `test -f beta`', 'gamma holds across two lines · gate: the suite', 'delta holds · HARD at audit_sha']
+const esItem = n => ES_ITEMS[n - 1]
+const ES_INTENT = 'Purpose: ship the wtprov contract.\nEnd state:\n' + ES_ITEMS.map((t, i) => '  ' + (i + 1) + '. ' + t.replace('across two', 'across\n     two')).join('\n') + '\nBinding guardrails: none.'
+const ES_STEER = (over = {}) => STEER_ARGS({ intent: ES_INTENT,
+  phase: { ...STEER_ARGS().phase, endState: [{ condition: 'beta holds', tag: 'check:', check: 'test -f beta' }, { condition: 'gamma holds across two lines', tag: 'gate:', check: null }, { condition: 'delta holds', tag: 'HARD at audit_sha', check: null }] },
+  tasks: [...STEER_ARGS().tasks, LATE_TASK({ id: 't3', issue: 103, title: 'T3', planSlice: 'slice 3', files: ['src/c.js'], deps: ['t2'] }), LATE_TASK({ id: 't4', issue: 104, title: 'T4', planSlice: 'slice 4', files: ['src/d.js'], deps: ['t1'] })], ...over })
+const stopNote = (n, task, endStates, over = {}) => noteRow(n, { kind: 'stop', task, endStates, text: 'we do not need this now', ...over })
+const endStateNote = (n, ordinal, newText, over = {}) => noteRow(n, { kind: 'end-state', ordinal, oldText: esItem(ordinal), newText, planCommit: 'c'.repeat(40), planFile: 'docs/plans/wtprov-A.md', text: 'the operator changed it', ...over })
 const receiptOf = (out, n) => out.operatorNotes.find(r => r.id === 'n0000000' + n)
 const labelsOf = calls => calls.map(c => c.opts.label || '')
 // The engine source at WAR_PROMPT_BASE, or null when the variable is not defined. An empty value or a
@@ -4303,6 +4317,12 @@ export {
   STEER_ARGS,
   SOLO_STEER,
   steerImpl,
+  withReply,
+  esItem,
+  ES_INTENT,
+  ES_STEER,
+  stopNote,
+  endStateNote,
   receiptOf,
   labelsOf,
   promptBaseSrc,
