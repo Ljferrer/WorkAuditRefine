@@ -5769,11 +5769,11 @@ test('memory_query: each planning and fix skill names its lookup moment, and /su
   const skill = p => norm(readFileSync(join(HERE, '..', '..', p), 'utf8'))
   for (const [p, re] of [
     ['war-strategy/references/plan-interview.md', /When a fork opens, here or in Stage 2, call the `memory_query` tool with the choice's words before you settle or ask it\./],
-    ['war-strategy/SKILL.md', /Call the `memory_query` tool once for each main design choice in the draft, with the choice's words and files\. Raise a lesson that contradicts the draft as a gap\. Then run the \*\*gap review\*\*/],
-    ['red-team/SKILL.md', /call the `memory_query` tool once for each risky claim in the plan, with the claim's words and files\. When a lesson bears on a claim, aim a bespoke probe at it\. The lesson is never the proof\. Now derive probes:/],
+    ['war-strategy/SKILL.md', /Call the `memory_query` tool once for each main design choice in the draft, at most five, with the choice's words and files\. Raise a lesson that contradicts the draft as a gap\. Then run the \*\*gap review\*\*/],
+    ['red-team/SKILL.md', /call the `memory_query` tool once for each of the riskiest claims in the plan, at most five, with the claim's words and files\. When a lesson bears on a claim, aim a bespoke probe at it\. The lesson is never the proof\. Now derive probes:/],
     ['zero-in/SKILL.md', /2\. Before you edit, call the `memory_query` tool with the bug's words and the files in `direction`\. Then make the change\./],
-    ['war-machine/SKILL.md', /before it drafts, calls the `memory_query` tool once for each main design choice in the spec, with the `local` and `repo` memory roots you put in its prompt;/],
-    ['survey-corps/SKILL.md', /Before it writes, the agent calls the `memory_query` tool with the group's theme and files, and with the `local` and `repo` memory roots you put in its prompt\. An archived lesson can shape the spec\. It is never mined into an issue \(Step 0\) and never a `\(verified: …\)` source\. A spec is committed, so it never carries a local-root lesson's path or text\./],
+    ['war-machine/SKILL.md', /before it drafts, calls the `memory_query` tool once for each main design choice in the spec, at most five, with the `local` and `repo` memory roots you put in its prompt;/],
+    ['survey-corps/SKILL.md', /Before it writes, the agent calls the `memory_query` tool with the group's theme and files, and with the `local` and `repo` memory roots you put in its prompt\. An archived lesson can shape the spec\. It is never mined into an issue \(Step 0\) and never a `\(verified: …\)` source\./],
     ['survey-corps/SKILL.md', /Exclude `archive\/` in \*\*both\*\* roots/],
   ]) assert.match(skill(p), re, p)
 })

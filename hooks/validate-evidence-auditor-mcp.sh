@@ -228,8 +228,9 @@ memory_fence() {
 record_query() {
   rq_root="$(printf '%s' "$input" | jq -r '.tool_input.local? | strings')"
   case "/$rq_root/" in *"/../"*) return 0 ;; esac
+  case "$rq_root" in /*) ;; *) return 0 ;; esac
   case "$rq_root" in
-    /*/.claude/projects/*/memory|/*/.claude/projects/*/memory/) ;;
+    */.claude/projects/*/memory|*/.claude/projects/*/memory/) ;;
     *) return 0 ;;
   esac
   [ -d "$rq_root" ] || return 0

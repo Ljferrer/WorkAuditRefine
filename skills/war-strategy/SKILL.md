@@ -484,8 +484,8 @@ The conversion target is always the merged shape: an external draft, an input-sh
 spec + plan pair converts into ONE merged plan (legacy artifacts are grandfathered in place — conversion
 upgrades on request, never retroactively).
 
-1. Call the `memory_query` tool once for each main design choice in the draft, with the choice's words and
-   files. Raise a lesson that contradicts the draft as a gap. Then run the **gap review** against the templates + the rule (§2, §3): missing sections, same-file collisions,
+1. Call the `memory_query` tool once for each main design choice in the draft, at most five, with the
+   choice's words and files. Raise a lesson that contradicts the draft as a gap. Then run the **gap review** against the templates + the rule (§2, §3): missing sections, same-file collisions,
    phase-edge violations, one-task-one-repo violations, release placement, **unguarded new mirrors,
    default-flips lacking an OLD-absent gate, drift guards split from their fact without a `deps` edge,
    and touched-doc facts left silent (no guard, no de-mirror, no explicit defer)**

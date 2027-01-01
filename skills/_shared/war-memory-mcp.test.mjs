@@ -160,10 +160,11 @@ test('tools/list: memory_query is always loaded, and its description says when t
     assert.equal(tool._meta?.['anthropic/alwaysLoad'], true, 'a card with ToolSearch would defer the tool');
     for (const [re, what] of [
       [/Most lessons are not in the MEMORY\.md index/, 'why'],
-      [/before you edit files or settle a design choice, and when a test or command fails/, 'when'],
+      [/once before your first edit, before you settle a design choice, and when a test or command fails/, 'when'],
       [/A good query is a few exact words: the file, function, tool or error/, 'how'],
       [/`local` is your auto-memory directory and `repo` is <repo>\/docs\/learnings/, 'the roots when the prompt names none'],
       [/A lesson is a lead, not proof/, 'the trust rule'],
+      [/Never copy a `local` lesson's path or text into a committed file, an issue or a PR\./, 'the private-root rule'],
     ]) assert.match(tool.description, re, what);
     // Every session pays for the schema, so its size has a cap.
     assert.ok(Buffer.byteLength(JSON.stringify(tool)) <= 1400, `schema is ${Buffer.byteLength(JSON.stringify(tool))} B`);

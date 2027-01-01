@@ -2441,7 +2441,7 @@ const BARE_INTERPOLATION_CENSUS = [
   'workerIntentClause', 'working',
   // MEMORY_TOOL / memoryQueryRepoArg (2026-10-27-memory-query-mcp-tool D1): the hook's tool-name literal
   // (a plain-string module const) and the `, repo: <root>` fragment (a ternary with an explicit '' arm) —
-  // both construction-guaranteed strings; the enclosing MEMORY_QUERY_TOOL_LINE renders only when
+  // both construction-guaranteed strings; the enclosing memoryQueryLine() renders only when
   // memoryLocalRoot is threaded (its own ternary), so memoryLocalRoot's existing row covers that span.
   // `when` is the moment phrase that each memoryQueryLine() caller passes as a fixed string.
   'MEMORY_TOOL', 'memoryQueryRepoArg', 'when',

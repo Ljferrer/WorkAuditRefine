@@ -85,7 +85,7 @@ file footprints of the plans already authored (honest contention).
    codebase, per the `/war-strategy` §2 merged plan template and code-boundary decomposition
    rule; when spawned, read [`backward-chain-plan.md`](../war-strategy/references/backward-chain-plan.md)
    before drafting a slice, so every task is chained backward from an End state; before it
-   drafts, calls the `memory_query` tool once for each main design choice in the spec, with the
+   drafts, calls the `memory_query` tool once for each main design choice in the spec, at most five, with the
    `local` and `repo` memory roots you put in its prompt; when the spec
    cites source issues, reads each cited issue's `## Evidence artifacts`
    section (read the issue whole with `gh issue view <n> --json title,body,comments`, fallback
