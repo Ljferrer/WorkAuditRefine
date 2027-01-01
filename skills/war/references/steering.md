@@ -118,8 +118,10 @@ At the Checkpoint, after the receipts and before the next launch, if the launch 
    keep it until each End-state note is pushed or the operator decided it.
 6. Move the launch checkout forward. The launch check reads the plan there and refuses the launch
    otherwise. Run `git -C "<launch checkout>" status --porcelain`. If it prints a line, stop and tell the
-   operator. Else run `git -C "<launch checkout>" merge --ff-only origin/<working>`. If that fails, stop
-   and tell the operator.
+   operator. Else run `git fetch origin <working>` and then
+   `git -C "<launch checkout>" merge --ff-only origin/<working>`. If the landing branch is checked out
+   there, first run `git -C "<launch checkout>" switch --detach`, so that the local landing branch does not
+   move. If a command fails, stop and tell the operator.
 7. Read the plan in the launch checkout and confirm that it holds the new text.
 
 Do steps 1 and 4 to 7 also when only a stop changed the plan.
