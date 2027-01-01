@@ -730,6 +730,15 @@ that seat gets the path ([flame-graph.md](skills/war/references/flame-graph.md))
 _Avoid_: reading it as proof of a finding, because it is the worker's claim about one run; expecting one
 for a seat that joined later.
 
+**Hot spot**:
+A finding of the `performance` seat on a slow place of the **Flame graph**, with a concrete fix and a
+`hotspot` field (`frame`, `share`, `ms`, `gain`). The engine sets its severity from `gain` through
+`HOTSPOT_MAJOR_GAIN` and `HOTSPOT_MINOR_GAIN`, and knows a repeated one by its `frame`. A fix that adds a
+cache, new state or a new order makes it an `ask` at each severity. It gets at most `HOTSPOT_FIX_ROUNDS` fix
+rounds, its fix needs a measured gain, and it never holds a phase
+([flame-graph.md](skills/war/references/flame-graph.md), ADR 0013 and ADR 0049).
+_Avoid_: using it for a slowdown that the task adds, which is a normal finding and can hold the phase.
+
 ### Worker tiers (dispatch)
 
 **Lite worker tier**:
@@ -902,7 +911,8 @@ _Avoid_: restating their values here.
 The fourth, Minor/Nit-only disposition member (#1550; ADR 0013 amendment 2026-08-25): a decision-shaped
 finding only the operator can rule, carrying a mandatory question + fork (the decision needed and its
 two branches). Minor/Nit-only holds by construction — `dispositionOf` sits behind the severity filter;
-Critical/Major findings route via `blockingOf` and never carry a disposition. A second producer
+Critical/Major findings route via `blockingOf` and never carry a disposition. One exception:
+a **Hot spot** can ask at each severity. A second producer
 is engine-made: the **Seat-conflict ask** (`conflictAsk`), whose source findings are a blocking
 Critical/Major paired with an approving seat's Minor/Nit, parks on the same channel.
 _Avoid_: treating an ask as an escalation (it never blocks); machinery defaulting a finding to ask.
@@ -910,7 +920,7 @@ _Avoid_: treating an ask as an escalation (it never blocks); machinery defaultin
 **asks[] channel**:
 The parked-ask artifact path: the top-level return's `asks[]` beside `minorsFiled` (full finding rows,
 exactly-once by finding identity) plus the lossy ninth `handoff.asks` key (question + fork +
-task/seat/sha). Its producers are a seat's `ask`-dispositioned Minor/Nit, and the
+task/seat/sha). Its producers are a seat's `ask`-dispositioned Minor/Nit, a **Hot spot** that asks, and the
 engine-made **Seat-conflict ask**, whose source findings are blocking (a Critical/Major paired with an
 approving seat's Minor/Nit). `demote()` refuses an ask loudly — log() + re-route onto `asks[]`, never
 `minorsFiled`/`notes`, never a throw.
@@ -1047,11 +1057,12 @@ lock-step bump of all four slots as a Minor.
 **Demote reason prefix** (`DEMOTE_REASONS`):
 The closed prefix enum every engine `follow-up` demotion cites, canonical in
 `skills/war/assets/land-decision.mjs`, hand-mirrored in `workflow-template.js` (mirror-registry row and `F07`
-registration). Thirteen members: `demote:absorb-regressed`, `demote:absorb-blocked`, `demote:fileless`,
+registration). The members: `demote:absorb-regressed`, `demote:absorb-blocked`, `demote:fileless`,
 `demote:task-unapproved`, `demote:sweep-skipped`, `demote:sweep-discarded`, `demote:terminal-pass`,
 `demote:exclusion-set`, `demote:release-slot`, `demote:floor-skipped`, `demote:ask-unruled-afk`,
-`demote:unclassified`, and `demote:land-gate` (a baseline red first found at the final phase's land
-gate, after the late-fix pass, #2630). `demote()` validates every `follow-up` reason at runtime; a miss prepends
+`demote:unclassified`, `demote:land-gate` (a baseline red first found at the final phase's land
+gate, after the late-fix pass, #2630), and `demote:hotspot-limit` (a **Hot spot** that the engine stops
+fixing, so that it never holds a phase). `demote()` validates every `follow-up` reason at runtime; a miss prepends
 `demote:unclassified` with a loud log, never a throw. Each engine-filed issue body carries the prefix on its
 `Demote-Reason:` line, and `/war-review` tallies `demote:unclassified` as a defect signal. A failed ATTEMPT
 (an untouched file, a non-moved tip after a polish, subset or re-entry dispatch, a red gate at the ace tip,

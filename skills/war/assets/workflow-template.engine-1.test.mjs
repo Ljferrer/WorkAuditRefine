@@ -12496,8 +12496,8 @@ test('barrier-list — AUDIT_VERDICT finding items carry the OPTIONAL `barrier` 
   assert.match(src, /barrier: \{ enum: BARRIER_TOKENS \}/, 'the schema field renders from the inline mirror, never a restated literal (source pin)')
   // default-deny census over the finding-item property list: a new key joins here or reds.
   assert.deepEqual(Object.keys(items.properties).sort(),
-    ['ask', 'autoFixable', 'barrier', 'citation', 'citationUnsound', 'disposition', 'file', 'findingClass', 'line', 'phaseClose', 'plan_ref', 'rationale', 'severity', 'suggested_fix', 'title'],
-    'the AUDIT_VERDICT finding-item property census admits exactly the known keys plus barrier and findingClass (late-defects D7)')
+    ['ask', 'autoFixable', 'barrier', 'citation', 'citationUnsound', 'disposition', 'file', 'findingClass', 'hotspot', 'line', 'phaseClose', 'plan_ref', 'rationale', 'severity', 'suggested_fix', 'title'],
+    'the AUDIT_VERDICT finding-item property census admits exactly the known keys plus barrier, findingClass (late-defects D7) and hotspot (steering D7)')
 })
 
 test('barrier-list — the dispatched DISPOSITION RULE renders the four BARRIER_TOKENS from the inline mirror, carries the in-diff absorb default, the out-of-diff absorb + phaseClose:true seat rule, and the `barrier` field clause, and byte-mirrors the card', async () => {
@@ -15030,7 +15030,8 @@ test('demote-census — every demote() site whose disposition can be follow-up l
   // whose own task did not merge, e.g. a wave-side pre-ace probe row).
   // 30 → 31 (#2630): land-gate ×1 (a baseline red first found at the final phase's land gate, after
   // the late-fix pass; it filed through fileFollowUp as seat-filed before).
-  assert.equal(sites.length, 31, `the census domain is exactly THIRTY-ONE follow-up-capable demote() sites (found ${sites.length}) — a new site joins this census with its DEMOTE_REASONS prefix`)
+  // 31 → 32 (steering Task 5.1): hotspot-limit ×1 (fileHotspot, the one place that files a hot spot).
+  assert.equal(sites.length, 32, `the census domain is exactly THIRTY-TWO follow-up-capable demote() sites (found ${sites.length}) — a new site joins this census with its DEMOTE_REASONS prefix`)
   for (const s of sites) {
     const p = reasonPrefixOf(s.reason)
     assert.ok(p, `demote site @${s.index}: the reason leads with a literal prefix (got: ${s.reason.slice(0, 60)})`)
