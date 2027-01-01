@@ -180,6 +180,16 @@ test('steering-endstate: each later prompt, the check and the handoff use the ne
   for (const part of ['Old text: ' + esItem(2), 'New text: ' + NEW_BETA, 'Old check: test -f beta ', 'New check: test -f beta2 && echo "$\'"']) assert.ok(reason.includes(part), part)
 })
 
+test('steering-endstate: a change of an End state that wraps in the intent replaces each of its lines and no other', async () => {
+  const wrapped = '  3. gamma holds across\n     two lines · gate: the suite\n', text = 'gamma holds across three lines · gate: the suite'
+  assert.ok(ES_INTENT.includes(wrapped), 'presence guard: the item wraps')
+  const { out, calls } = await runPhase(ES_STEER(), steerImpl(), noteReads([endStateNote(1, 3, text)]))
+  assert.equal(receiptOf(out, 1).ending, 'applied')
+  const p = promptOf(calls, 'work:t2')
+  assert.ok(p.includes('\n' + ES_INTENT.replace(wrapped, '  3. ' + text + '\n') + '\n'))
+  assert.ok(!p.includes('     two lines'))
+})
+
 test('steering-endstate: a task that ended before the change no longer claims the End state', async () => {
   const byTask = { t1: ['1', '4'], t2: [4], t4: ['4'] }
   const claimLine = (calls, id) => (/acceptance_criteria_covered = \[([^\]]*)\]/.exec(promptOf(calls, 'gate-audit:' + id + ':execution-evidence')) || [])[1]
@@ -273,7 +283,8 @@ test('steering-endstate: a relaunch takes its change lines from args.endStateCha
 // ---- steering-fence ----
 test('steering-fence: with each kind of note every scripted finding, severity and verdict stays the same', async () => {
   // Each seat of a task that runs in both phases returns rows. Two of them name the End states that the notes touch.
-  const seatRows = [GA_MAJOR({ title: 'beta is absent', file: 'src/a.js', plan_ref: 'beta holds' }), { severity: 'Minor', title: 'delta is thin', file: 'src/a.js', rationale: 'r', disposition: 'note', plan_ref: 'delta holds' }]
+  const seatRows = [GA_MAJOR({ title: 'beta is absent', file: 'src/a.js', plan_ref: 'beta holds' }), { severity: 'Minor', title: 'delta is thin', file: 'src/a.js', rationale: 'r', disposition: 'note', plan_ref: 'delta holds' },
+    { severity: 'Minor', title: 'the limit has no owner', file: 'src/a.js', rationale: 'r', disposition: 'follow-up', barrier: 'barrier:underspecified' }]
   const t1Ask = STEER_ASK(), t2Rows = [{ severity: 'Nit', title: 'spell it out', file: 'src/b.js', rationale: 'r', disposition: 'note' }]
   const base = gateSeat(steerImpl({ asks: [t1Ask] }), seatRows)
   const impl = withReply(base, /^audit:t[24]:/, { findings: t2Rows })
@@ -285,10 +296,12 @@ test('steering-fence: with each kind of note every scripted finding, severity an
   // A stop also holds the phase, so the record of the land is absent. That record comes from no seat.
   const kept = (kind, rows) => kind === 'stop' ? rows.filter(r => r[0] !== 't3' && !/-latefix-\d+$/.test(r[0]) && !/^late-fix:|^git-confirmed:landed$/.test(r[1])) : rows
   const plain = await seen()
-  const full = kept('stop', plain.rows).filter(r => r[1] === 'gate-audit:request_changes' && r[2].length === 2).map(r => r[0]).sort()
+  const full = kept('stop', plain.rows).filter(r => r[1] === 'gate-audit:request_changes' && r[2].length === seatRows.length).map(r => r[0]).sort()
   assert.ok(plain.rows.some(r => r[2].some(f => f[0] === 'spell it out')), 'presence guard: the roster seats return their rows')
   assert.deepEqual(full, ['phase-3-integrated-tip', 't1', 't2', 't4'], 'presence guard: each gate-audit seat returns its rows')
-  assert.equal(plain.out.asks.length, 1)
+  // The audit log holds the rows as the seats returned them. These lists hold them as the engine routed them.
+  const routed = out => ({ asks: out.asks.map(r => [r.finding.title, r.finding.severity]), filed: out.minorsFiled.map(r => [r.title, r.severity]) })
+  assert.deepEqual(routed(plain.out), { asks: [[t1Ask.title, 'Minor']], filed: [['the limit has no owner', 'Minor']] }, 'presence guard: the ask is parked and the follow-up is filed')
   const kinds = {
     ruling: [rulingNote(1, 'drop')],
     change: [noteRow(1, { task: 't2' })],
@@ -300,7 +313,7 @@ test('steering-fence: with each kind of note every scripted finding, severity an
     const { out, rows } = await seen(...notes)
     assert.equal(receiptOf(out, 1).ending, 'applied', kind + ': presence guard, the note took effect')
     assert.deepEqual(kept(kind, rows), kept(kind, plain.rows), kind)
-    assert.equal(out.asks.length, 1, kind + ': the parked ask stays on record')
+    assert.deepEqual(routed(out), routed(plain.out), kind + ': each routed row stays, with its severity')
   }
 })
 
