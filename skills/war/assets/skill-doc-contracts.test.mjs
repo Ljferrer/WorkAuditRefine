@@ -5867,6 +5867,9 @@ test('steering-lead: an End-state change is committed first, kept by a local ref
     [/`git update-ref refs\/war\/notes\/<runId>\/<phase> <to>`/, 'the ref'],
     [/Never apply the commit of a refused or expired End-state note without the operator\./, 'no unapplied change'],
     [/If it prints a line, stop and tell the operator\./, 'a dirty launch checkout stops the Lead'],
+    [/If § After a stop cut it, use that one\./, 'one worktree holds all plan changes'],
+    [/Add and commit the other plan changes of this Checkpoint \(§ After a stop\)\. If no commit sits above `origin\/<working>`, push nothing and go to step 5\. Else push from that worktree:/, 'no push without a new commit'],
+    [/ 5\. Remove the worktree\./, 'the step after a skipped push'],
   ])
   steeringOrder('End state', ['Push nothing while the phase runs', 'git worktree add --detach', 'git update-ref refs/war/notes/', 'At the Checkpoint', 'Cherry-pick the plan commit of each applied End-state note', '" land-advance <working>',
     'git update-ref -d refs/war/notes/', 'status --porcelain', 'merge --ff-only origin/<working>', 'confirm that it holds the new text'])
@@ -5891,7 +5894,9 @@ test('steering-lead: the Checkpoint merges the receipts, lists each note, record
 test('steering-lead: after a stop the operator decides each End state that was not judged, and the relaunch leaves the task out', () => {
   steeringHas('After a stop', [
     [/Ask the operator about each End state that was not judged: drop it, change it, or move it to a later phase\. Never choose for the operator, also under `--afk`\./, 'the three answers'],
+    [/Write the answer into the plan, in the throwaway worktree of the Checkpoint list of § End state and never in the launch checkout\./, 'the place of the plan edit'],
     [/Mark the stopped task and each of its dependents in the plan/, 'the mark in the plan'],
+    [/The step \*Apply the End-state changes\* of § Checkpoint pushes the plan\. Relaunch \(§ Relaunch\) only after \*close\* is green\./, 'the push and close come before the relaunch'],
   ])
   steeringHas('Relaunch', [
     [/Read the End states from the plan on `origin\/<working>`/, 'the End states come from the pushed plan'],

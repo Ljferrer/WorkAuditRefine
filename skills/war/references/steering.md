@@ -104,13 +104,14 @@ push during the land makes the land fail.
 
 At the Checkpoint, after the receipts and before the next launch, if the launch had an End-state note:
 
-1. Cut a detached throwaway worktree from a fresh `origin/<working>`.
+1. Cut a detached throwaway worktree from a fresh `origin/<working>`. If § After a stop cut it, use that one.
 2. Cherry-pick the plan commit of each applied End-state note, oldest first. If a pick conflicts, abort it.
    Then, and also if this clone lacks the commit, write the `newText` of that note over its End state and
    commit that.
 3. Never apply the commit of a refused or expired End-state note without the operator. It goes back to the
    operator (§ Late note).
-4. Add the other plan changes of this Checkpoint (§ After a stop). Then push from that worktree:
+4. Add and commit the other plan changes of this Checkpoint (§ After a stop). If no commit sits above
+   `origin/<working>`, push nothing and go to step 5. Else push from that worktree:
    `bash "${CLAUDE_PLUGIN_ROOT}/skills/war/assets/provision-worktrees.sh" land-advance <working> <sha of its HEAD>`.
    If the push is rejected, cut the worktree again from the new tip and repeat these steps once. Then stop
    and tell the operator.
@@ -170,9 +171,11 @@ A phase with an applied stop returns `held:escalation`. The stopped task has an 
 
 1. Ask the operator about each End state that was not judged: drop it, change it, or move it to a later
    phase. Never choose for the operator, also under `--afk`.
-2. Write the answer into the plan. Keep the numbers of the other End states.
+2. Write the answer into the plan, in the throwaway worktree of the Checkpoint list of § End state and never
+   in the launch checkout. Keep the numbers of the other End states.
 3. Mark the stopped task and each of its dependents in the plan, with the note id.
-4. Push the plan (§ End state), and then relaunch (§ Relaunch).
+4. The step *Apply the End-state changes* of § Checkpoint pushes the plan. Relaunch (§ Relaunch) only after
+   *close* is green.
 
 ## Late note
 
