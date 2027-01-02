@@ -6,6 +6,10 @@
   "license": "MIT",
   "homepage": "https://github.com/Ljferrer/WorkAuditRefine",
   "repository": "https://github.com/Ljferrer/WorkAuditRefine",
+  "icon": "./.claude-plugin/icon.png",
+  "privacyPolicyUrl": "https://github.com/Ljferrer/WorkAuditRefine/blob/master/PRIVACY.md",
+  "supportUrl": "https://github.com/Ljferrer/WorkAuditRefine/issues",
+  "documentationUrl": "https://github.com/Ljferrer/WorkAuditRefine#readme",
   "keywords": ["claude-code","agent-teams","workflows","orchestration","code-review","merge-queue","multi-agent","gastown"],
   "skills": ["./skills/war", "./skills/war-room", "./skills/red-team", "./skills/lessons-learned", "./skills/war-help", "./skills/war-strategy", "./skills/war-campaign", "./skills/survey-corps", "./skills/war-machine", "./skills/aftermath", "./skills/war-review", "./skills/snipe", "./skills/zero-in"],
   "agents": [
