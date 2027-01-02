@@ -40,9 +40,11 @@ public issue, with no question first.
 - The scan reads text. A store that is built only from variables, in a file that already writes, can escape
   it. The count of write calls in each file catches most of these. A new file also escapes it if an existing
   write helper saves it under a folder that has a row, and the scan does not know its name.
-- `meter.log` keeps older rows and a session id that no code uses. `PRIVACY.md` says so. The operator decides
-  whether to remove them, because the imported scripts do not change in this plan.
+- `meter.log` holds one row, the last one, without a session id. The imported `meter.py` still adds a full row,
+  and `gate.py` cuts the file after each reply, because no code uses the older rows or the session id.
 
 ## Decision log
 
 - 2027-01-01 · ADR authored in the living form · #3002 (plan 2026-12-31-directory-build, Task 3.1)
+- 2027-01-01 · the older rows and the session id of `meter.log` go: the operator ruled "Remove them" (PIN-22) ·
+  #3006, #3011 (plan 2026-12-31-directory-build, Task 5.1)

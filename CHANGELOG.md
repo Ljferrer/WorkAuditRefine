@@ -15,16 +15,17 @@ history (back to 0.5.0) is unrecovered. Relative links resolve from the repo roo
 
 - **The usage comment asks first (#2997).** After each plan, `/war-strategy` told Claude to post a public comment on issue #2436 of WAR's own repository, and nobody asked you. The comment named the path of your plan. It is now off by default. If you set `interview.postUsageComment` to `true`, Claude shows you the exact text and posts it only after your yes. The text has no plan path. Under `--afk`, Claude does not post the comment. These are instructions to Claude, and no code enforces them.
 - **No prompt text from the hooks (#2998).** After each prompt, WAR now deletes `card.log`. The script `card.py` writes the first 80 characters of your prompt to that file, and nothing reads it.
+- **One row of reply scores (#3006).** `meter.log` got a row of style scores and a session id for each reply of Claude in the main conversation, and it kept them all. After each reply, WAR now keeps only the last row, without the session id. The next prompt needs that row to name the style faults of the last reply.
 - **A `/war-review` issue does not name your project (#3000).** The draft leaves out the names of your plan, project, branches and files, and text quoted from them. If you review a run of WAR's own repository, the names stay. Claude still shows you the draft and files it only after your yes. The report on your computer keeps all names.
 - **The seat log is opt-in (#2997, #2998).** WAR wrote a row of style scores to `subagent-meter.log` for each finished reply of a WAR agent. It now does so only if you set `hooks.seatMeter` to `true`. The file stays on your computer.
 - **A privacy page (#3002).** [PRIVACY.md](PRIVACY.md) lists what WAR stores and sends. For each stored item, it gives the reason and the way to delete it. The README now says what the hooks do. The rule is in [ADR 0065](docs/adr/0065-no-stored-data-without-a-reason.md).
 - **A smaller copy for Anthropic's plugin directory (#3001).** A new script builds a copy of WAR without tests and build tools. After a release reaches `master`, a GitHub Action checks the copy and adds it to the `directory` branch. WAR is not in Anthropic's directory yet. Your install from this repository works as before.
 - **Labels on the lesson search (#2999).** The `memory_query` tool now tells Claude Code that it deletes nothing and stays on your computer. It also says that a call can add a line to the search log.
 
-**Delete the old `card.log` files.** Older versions of WAR kept `card.log` in their own install folders, and WAR does not delete those files. This command deletes them:
+**Delete the old `card.log` and `meter.log` files.** Older versions of WAR kept `card.log` and all rows of `meter.log` in their own install folders, and WAR does not delete those files. This command deletes them, and also the one row of the version that you use now:
 
 ```bash
-find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache" -path '*/work-audit-refine/*/hooks/reply-standard/card.log' -delete
+find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache" -path '*/work-audit-refine/*/hooks/reply-standard/*' \( -name card.log -o -name meter.log \) -delete
 ```
 
 ## 0.22.0 — 2027-01-01

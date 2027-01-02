@@ -34,15 +34,17 @@ Each version of WAR has its own folder, and all your projects share it.
 
 | What | Where | Why | How long, and who deletes it | How to delete it |
 |---|---|---|---|---|
-| `meter.log`: one row for each reply of Claude in the main conversation. It holds word counts, sentence lengths, counts of style faults and a session id. It holds no text of the reply | The install folder of WAR | The last row tells Claude which style rules its last reply broke. WAR has no use for the older rows and the session id | It grows with each reply. WAR never deletes it. After an update, Claude Code can remove the folder of the old version later | Delete the file. To stop it, set `hooks.replyStandard` to `false` |
+| `meter.log`: one row about the last reply of Claude in the main conversation. It holds word counts, sentence lengths and counts of style faults. It holds no text of the reply. An imported script also writes a session id, and WAR removes it at once | The install folder of WAR, and for a moment `meter.log.<number>` beside it | The row tells Claude which style rules its last reply broke | After each reply, WAR keeps only the last row. That row stays until the next reply replaces it. After an update, Claude Code can remove the folder of the old version later | Delete the file. To stop it, set `hooks.replyStandard` to `false`. The last row then stays until you delete the file |
 | `subagent-meter.log`: the same counts for each reply of a WAR agent, with the agent id, the agent type and the session id. It holds no text of the reply | The install folder of WAR | After plans complete, a person can look at the scores of the seats in many plans together, to improve WAR. WAR never sends it | WAR writes it only if you set `hooks.seatMeter` to `true`. Then it grows with each reply of an agent. WAR never deletes it. After an update, Claude Code can remove the folder of the old version later | Delete the file. To stop it, remove `hooks.seatMeter` |
 | `card.log`: the time, the form of the style card and the first 80 characters of your prompt | The install folder of WAR | WAR does not need it. An imported script still writes it, so WAR deletes it | This version deletes it at once, after each prompt | Older versions kept it in their own folders. See below |
 
 Older versions of WAR kept `card.log`, and WAR does not delete the folders of older versions. Claude Code can
-remove them some time after an update. This command deletes each `card.log` that an older version left:
+remove them some time after an update. Until then, a `meter.log` in those folders can still hold a row with a
+session id for each old reply. This command deletes each `card.log` and `meter.log` that an older version
+left. It also deletes the one row of the version that you use now:
 
 ```bash
-find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache" -path '*/work-audit-refine/*/hooks/reply-standard/card.log' -delete
+find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache" -path '*/work-audit-refine/*/hooks/reply-standard/*' \( -name card.log -o -name meter.log \) -delete
 ```
 
 ### Settings and run files
