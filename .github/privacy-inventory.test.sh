@@ -219,7 +219,8 @@ function pv2() {
 // ---- PV3: the README link, and card.log ------------------------------------------------------------
 // Each text that names card.log must say that it is deleted, and not that it is kept, or that an older
 // version wrote it. The unit is a sentence or a table row in Markdown, and a paragraph in a script.
-// "Older version" takes only its own sentence or cell out of the unit, so the rest must still be true.
+// "Older version" takes only its own sentence or cell out of the unit. PV3 judges the rest only if it
+// still names card.log.
 // card.py is out: it writes the file, this repository does not change it, and gate.py deletes the file.
 // CHANGELOG.md is out: it is history.
 function pv3() {
@@ -411,6 +412,8 @@ say README.md 'WAR never deletes `card.log`.'
 red 'PV3: a README that says WAR never deletes it is refused' pv3 'README.md says that this version keeps card.log'
 say README.md "WAR doesn't delete \`card.log\`."
 red "PV3: a README that says WAR doesn't delete it is refused" pv3 'README.md says that this version keeps card.log'
+say README.md 'WAR does not delete `card.log`.'
+red 'PV3: a README that says WAR does not delete it is refused' pv3 'README.md says that this version keeps card.log'
 say README.md 'WAR keeps `card.log` and deletes only its old rows.'
 red 'PV3: a README that says WAR keeps it is refused' pv3 'README.md says that this version keeps card.log'
 say README.md '`card.log` is kept when WAR deletes the other logs.'
