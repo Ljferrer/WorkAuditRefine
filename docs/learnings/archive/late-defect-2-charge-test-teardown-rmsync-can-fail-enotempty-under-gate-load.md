@@ -1,6 +1,6 @@
 ---
 name: late-defect-2-charge-test-teardown-rmsync-can-fail-enotempty-under-gate-load
-description: "The late-defect-2 charge test teardown can throw ENOTEMPTY and red the gate"
+description: "MITIGATED (e6bdb5a5): the late-defect-2 charge test teardown now retries the rmSync that threw ENOTEMPTY"
 metadata:
   promoted: dev/2026-11-08-engine-findings-ace-and-late-fix@phase-3
   node_type: memory
@@ -50,6 +50,6 @@ Locate-cue: verify still present before acting. `skills/war/assets/workflow-temp
 
 merged into [[repo-gate-termination-test-can-red-once-on-a-killgroup-eperm-under-full-gate-load]] (memory tighten, 2026-11-14).
 
-Commit `e6bdb5a5` added `maxRetries: 10, retryDelay: 50` to the three calls, so the locate-cue above no longer holds.
+Commit `e6bdb5a5` added `maxRetries: 10, retryDelay: 50` to the three calls, so the locate-cue above no longer holds and the "fix all three" step is done.
 
 > archived 2026-11-14: resolved — moved to archive

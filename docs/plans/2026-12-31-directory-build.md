@@ -97,6 +97,7 @@ budget-check: not asked (no usage reading)
 | D19 | `card.log` files of older versions | WAR deletes nothing outside its own version folder. `PRIVACY.md` and the release notes say where the old files are and give one delete command | PIN-19 · (user) 2026-12-31 | slice (T3.1, T4.1) |
 | D20 | The seed-candidate search | the search for `Seed-candidate: <slug>` on GitHub stays before the yes. `PRIVACY.md` states it. The promise reads: WAR posts nothing to its author without the user's yes | PIN-20 · (user) 2026-12-31 | slice (T3.1) |
 | D21 | Proof of full features | a test compares the build with the source file by file, and runs the hooks, the main commands and the MCP server from the build | PIN-21 · (user) 2026-12-31 | end-state |
+| D22 | The older rows and the session id of `meter.log` | "Remove them": after each `meter.py` call, `gate.py` keeps only the last row, without the session id. The imported scripts do not change | PIN-22 · (user) 2027-01-01, issue #3006 | slice (T5.1) |
 
 ## Assumptions ledger
 
@@ -155,7 +156,7 @@ budget-check: not asked (no usage reading)
 
 ## Build order (for /war)
 
-Phase 1 (send and store less) → Phase 2 (the build) → Phase 3 (the privacy text) → Phase 4 (release).
+Phase 1 (send and store less) → Phase 2 (the build) → Phase 3 (the privacy text) → Phase 4 (release) → Phase 5 (one row in `meter.log`, added after the operator's ruling).
 
 ## Phase 1 — Send and store less
 
@@ -247,6 +248,20 @@ Before the launch of this phase, the Lead changes two comments and one command i
 - Plan slice: move the four version slots to the next patch above the live base (PIN-16). The live base is the version on `origin/dev/2026-12-31-2026-12-30-steer-a-running-phase` (0.22.0), because this branch is stacked on it: run `git fetch origin` before the bump. The notes say first that WAR no longer posts a usage comment without a yes and no longer keeps prompt text. They also say that a `/war-review` issue no longer names the user's project, that the seat log is now opt-in, and how to delete the `card.log` files of older versions (PIN-19).
 - Done when: `node --test skills/war/assets/version-slots.test.mjs`
 - requiresTest: false
+- requiresPackaging: false
+- deps: []
+- target repo: superproject
+
+## Phase 5 — The last row of meter.log
+
+Added on 2027-01-01, after Phase 4. Task 3.1 asked what WAR does with the older rows and the session id of `meter.log` (issue #3006). The operator ruled "Remove them" (PIN-22). Release 0.22.1 is not merged, so this task keeps the version and adds its change to the release text.
+
+### Task 5.1: WAR keeps one row of meter.log
+
+- Files: `hooks/reply-standard/gate.py`, `hooks/reply-standard/gate.test.sh`, `PRIVACY.md`, `README.md`, `docs/adr/0065-no-stored-data-without-a-reason.md`, `.github/privacy-inventory.test.sh`, `CHANGELOG.md`
+- Plan slice: on each `meter.py` call, before `gate.py` exits, it replaces `meter.log` beside it with the last valid row of that file, without `session_id` (PIN-22). It does so when `meter.py` ran, raised or exited, and when the hooks are off, so the rows of an earlier session go too. `card.py` must still read the row: keep the JSON Lines form, one row and one line end. Write a new file beside the log and rename it over the log, so a prompt in another session never reads half a file. If the log does not exist, create nothing. If no row is valid, delete the log. Each fault stays silent, and the exit code stays 0. Do not change `card.py`, `meter.py` or `card.md`. Do not touch `subagent-meter.log`, because PIN-18 gives a reason for its rows. Correct each text that says the older rows or the session id stay: the docstring of `gate.py`, the `meter.log` row of `PRIVACY.md`, the `meter.py` and "Log location" paragraphs of the README, the last bullet of § Consequences in ADR 0065, with a line in its decision log. Say in `PRIVACY.md` that the folders of older versions can still hold the old rows, and extend the delete command there to `meter.log` too. Delete the temporary file if the rename fails. Set the write-call count of `gate.py` in `.github/privacy-inventory.test.sh`. Add one bullet to the 0.22.1 entry of `CHANGELOG.md` and the same bullet to `## Status` of `README.md`, and extend the delete command in both: `version-slots.test.mjs` compares the two blocks. Move no version slot. Test rows in `gate.test.sh`: two replies leave one row, and it is the last one. The row has no `session_id`. Three old rows become one while the hooks are off. A malformed last line does not remove the valid row before it. `card.py` still names the faults of the last reply after the cut. The seat log keeps all its rows.
+- Done when: `bash hooks/reply-standard/gate.test.sh && bash .github/privacy-inventory.test.sh && node --test skills/war/assets/version-slots.test.mjs && git diff --quiet e11ebe00 -- hooks/reply-standard/card.py hooks/reply-standard/meter.py hooks/reply-standard/card.md`
+- requiresTest: true
 - requiresPackaging: false
 - deps: []
 - target repo: superproject
