@@ -137,7 +137,7 @@ rm -f "$PROJ/.claude/war/config.json" "$TMP/meter.log"
 run_meter 'One; two; three; four.'
 if one_row '"semicolon": 3'; then pass 'meter.log: the first reply leaves one row with no session_id'; else fail "meter.log: the first reply leaves one row with no session_id ($(cat "$TMP/meter.log"))"; fi
 run_meter 'This should be scored.'
-if one_row '"banned_modal": 1' && one_row '"semicolon": 0'; then pass 'meter.log: two replies leave one row, the last one'; else fail "meter.log: two replies leave one row, the last one ($(cat "$TMP/meter.log"))"; fi
+if one_row '"banned_modal": 1' && one_row '"semicolon": 0' && one_row '"words": 4'; then pass 'meter.log: two replies leave one row, the last one'; else fail "meter.log: two replies leave one row, the last one ($(cat "$TMP/meter.log"))"; fi
 out="$(run_card)"
 case "$out" in 'Your previous reply broke the standard: banned modal x1. Not this time.'*) pass 'meter.log: card.py names the faults of the last reply after the cut' ;; *) fail "meter.log: card.py names the faults of the last reply after the cut (out=$out)" ;; esac
 
@@ -146,6 +146,9 @@ printf '{"hooks":{"replyStandard":false}}' > "$PROJ/.claude/war/config.json"
 old_rows
 out="$(run_meter 'This should be scored.' 2>&1)"; rc=$?
 if [ "$rc" -eq 0 ] && [ -z "$out" ] && one_row '"semicolon": 3'; then pass 'meter.log: three old rows become one with replyStandard false'; else fail "meter.log: three old rows become one with replyStandard false (rc=$rc out=$out)"; fi
+# The row has no session id now, and each Stop cuts the log again.
+out="$(run_meter 'x' 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && [ -z "$out" ] && one_row '"semicolon": 3'; then pass 'meter.log: a second cut stays silent'; else fail "meter.log: a second cut stays silent (rc=$rc out=$out)"; fi
 for tail in 'not json' '{"violations":{"semi' '[1]' '{"words":1}' '{"violations":null}' '\377\376' '\200'; do
   old_rows
   printf "$tail" >> "$TMP/meter.log"
