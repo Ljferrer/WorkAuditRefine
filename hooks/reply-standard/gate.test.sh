@@ -144,17 +144,22 @@ printf '{"hooks":{"replyStandard":false}}' > "$PROJ/.claude/war/config.json"
 old_rows
 out="$(run_meter 'This should be scored.' 2>&1)"; rc=$?
 if [ "$rc" -eq 0 ] && [ -z "$out" ] && one_row '"semicolon": 3'; then pass 'meter.log: three old rows become one with replyStandard false'; else fail "meter.log: three old rows become one with replyStandard false (rc=$rc out=$out)"; fi
-for tail in 'not json' '{"violations":{"semi' '[1]' '{"words":1}' '{"violations":null}' '\377\376'; do
+for tail in 'not json' '{"violations":{"semi' '[1]' '{"words":1}' '{"violations":null}' '\377\376' '\200'; do
   old_rows
   printf "$tail" >> "$TMP/meter.log"
-  run_meter 'x'
-  if one_row '"semicolon": 3'; then pass "meter.log: the valid row before a malformed last line stays: $tail"; else fail "meter.log: the valid row before a malformed last line stays: $tail"; fi
+  out="$(run_meter 'x' 2>&1)"; rc=$?
+  if [ "$rc" -eq 0 ] && [ -z "$out" ] && one_row '"semicolon": 3'; then pass "meter.log: the valid row before a malformed last line stays: $tail"; else fail "meter.log: the valid row before a malformed last line stays: $tail (rc=$rc out=$out)"; fi
 done
+# The JSON parser raises RecursionError on this line, and that is not a ValueError.
+old_rows
+python3 -c 'print("[" * 200000)' >> "$TMP/meter.log"
+out="$(run_meter 'x' 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && [ -z "$out" ] && one_row '"semicolon": 3'; then pass 'meter.log: the valid row before a deeply nested last line stays'; else fail "meter.log: the valid row before a deeply nested last line stays (rc=$rc out=$out)"; fi
 printf 'not json\n[]\n' > "$TMP/meter.log"
-run_meter 'x'
-if [ ! -e "$TMP/meter.log" ]; then pass 'meter.log: deleted when no row is valid'; else fail 'meter.log: deleted when no row is valid'; fi
-run_meter 'x'
-if [ "$(echo "$TMP"/meter.log*)" = "$TMP/meter.log*" ]; then pass 'meter.log: an absent log stays absent'; else fail 'meter.log: an absent log stays absent'; fi
+out="$(run_meter 'x' 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && [ -z "$out" ] && [ ! -e "$TMP/meter.log" ]; then pass 'meter.log: deleted when no row is valid'; else fail "meter.log: deleted when no row is valid (rc=$rc out=$out)"; fi
+out="$(run_meter 'x' 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && [ -z "$out" ] && [ "$(echo "$TMP"/meter.log*)" = "$TMP/meter.log*" ]; then pass 'meter.log: an absent log stays absent'; else fail "meter.log: an absent log stays absent (rc=$rc out=$out)"; fi
 mkdir "$TMP/meter.log"
 out="$(run_meter 'x' 2>&1)"; rc=$?
 if [ "$rc" -eq 0 ] && [ -z "$out" ] && [ -d "$TMP/meter.log" ]; then pass 'meter.log: a failed read is silent, exit 0'; else fail "meter.log: a failed read is silent, exit 0 (rc=$rc out=$out)"; fi
@@ -167,17 +172,19 @@ for stub in 'raise RuntimeError("boom")' 'raise SystemExit(3)'; do
   out="$(run_meter 'x' 2>&1)"; rc=$?
   if [ "$out" = 'stub ran' ] && [ "$rc" -eq 0 ] && one_row '"semicolon": 3'; then pass "meter.log: cut to one row after meter.py: $stub"; else fail "meter.log: cut to one row after meter.py: $stub (rc=$rc out=$out)"; fi
 done
-# The stub runs in the process of gate.py, so it can make the rename fail. It prints the size of the new file.
+# The stub runs in the process of gate.py, so it can make the rename fail. It prints if
+# the new file has content, is beside the log and has the process id in its name.
 old_rows
 cat > "$TMP/meter.py" <<'PY'
+import os
 import pathlib
 def refuse(self, to):
-    print("rename refused", self.stat().st_size > 0, self.parent == to.parent, flush=True)
+    print("rename refused", self.stat().st_size > 0, self.parent == to.parent, self.name == "meter.log.%d" % os.getpid(), flush=True)
     raise OSError("no rename")
 pathlib.Path.replace = refuse
 PY
 out="$(run_meter 'x' 2>&1)"; rc=$?
-if [ "$rc" -eq 0 ] && [ "$out" = 'rename refused True True' ] && [ "$(echo "$TMP"/meter.log*)" = "$TMP/meter.log" ] && [ "$(wc -l < "$TMP/meter.log" | tr -d ' ')" = 3 ]; then pass 'meter.log: a failed rename is silent and leaves no temporary file'; else fail "meter.log: a failed rename is silent and leaves no temporary file (rc=$rc out=$out)"; fi
+if [ "$rc" -eq 0 ] && [ "$out" = 'rename refused True True True' ] && [ "$(echo "$TMP"/meter.log*)" = "$TMP/meter.log" ] && [ "$(wc -l < "$TMP/meter.log" | tr -d ' ')" = 3 ]; then pass 'meter.log: a failed rename is silent and leaves no temporary file'; else fail "meter.log: a failed rename is silent and leaves no temporary file (rc=$rc out=$out)"; fi
 cp "$HERE/meter.py" "$TMP/meter.py"
 
 # Cases 16-20: the subagent pair — SubagentStart card injection and SubagentStop metering.

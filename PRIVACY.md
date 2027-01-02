@@ -41,8 +41,7 @@ Each version of WAR has its own folder, and all your projects share it.
 Older versions of WAR kept `card.log`, and WAR does not delete the folders of older versions. Claude Code can
 remove them some time after an update. Until then, a `meter.log` in those folders can still hold a row with a
 session id for each old reply. This command deletes each `card.log` and `meter.log` that an older version
-left. It also deletes the one row of the version that you use now, and the next reply of Claude writes a new
-one:
+left. It also deletes the one row of the version that you use now:
 
 ```bash
 find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache" -path '*/work-audit-refine/*/hooks/reply-standard/*' \( -name card.log -o -name meter.log \) -delete
