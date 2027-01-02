@@ -260,6 +260,12 @@ test('difficulty: deps in each live form count, and dependents come from them', 
   // Two other phases have a task 1, so the bare id names neither. It still counts as a dep.
   const unclear = `## Phase 1\n${task('1')}## Phase 2\n${task('1')}## Phase 3\n${task('2', { deps: '[1]' })}`
   assert.deepEqual(factsOf(unclear), { '1/1': [0, 0], '2/1': [0, 0], '3/2': [1, 0] })
+  // Each phase restarts its numbers, so the bare id names the task of its own phase.
+  const restart = `## Phase 1\n${task('1')}## Phase 2\n${task('1')}${task('2', { deps: '[1]' })}`
+  assert.deepEqual(factsOf(restart), { '1/1': [0, 0], '2/1': [0, 1], '2/2': [1, 0] })
+  // A dep that names its phase never falls back to a task of another phase.
+  const absent = `## Phase 1\n${task('1')}## Phase 2\n${task('2', { deps: '[Phase 3 Task 1]' })}`
+  assert.deepEqual(factsOf(absent), { '1/1': [0, 0], '2/2': [1, 0] })
 })
 
 test('difficulty: the template examples parse, pass the check and keep their Files list', () => {
