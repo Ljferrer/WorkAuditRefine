@@ -52,6 +52,6 @@ If your change uses one of these forms, check `PRIVACY.md` by hand.
 A text scan that exempts a whole unit for one phrase also exempts each false claim in that unit.
 Apply the exemption to the sentence or the cell, not to the row.
 
-Verify still present before acting. Read at landed tip `a80e6033` in the run's `_refinery` worktree: `pv1` to `pv4`, `PY`, `SH`, `GH`, `WRITERS` and `AUTHOR_FILES` in the suite.
+Verify still present before acting. Read at commit `87ad6090`: `pv1` to `pv4`, `PY`, `SH`, `GH`, `WRITERS` and `AUTHOR_FILES` in the suite.
 
 Related: [[the-directory-build-suite-reads-head-and-makes-the-gate-red-for-changes-far-from-it]], [[weak-test-assertion-passes-without-feature-being-exercised]].
