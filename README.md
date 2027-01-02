@@ -91,6 +91,14 @@ Other plugins run happily alongside WAR — no part of the pipeline depends on t
 
 The command set, in the order you'll run it: **`/war-help`** orients you → **`/war-room`** configures a run → **`/war-strategy`** interviews you to a merged plan (and converts existing drafts) → **`/red-team`** hardens the plan → **`/war`** executes it → **`/war-review`** tallies what the run cost and flags any friction. Scaling up: **`/survey-corps`** turns open issues and hot memories into specs → **`/war-machine`** turns specs into merged plans + a roadmap → **`/war-campaign`** runs the plans back-to-back unattended → **`/aftermath`** cleans up the debris → **`/lessons-learned`** keeps the accumulated memory honest. Standing apart from the pipeline: **`/snipe`**, the one-shot quick audit you can fire at any moment, no plan required, and **`/zero-in`**, the brief-to-PR loop built on it.
 
+### Example prompts
+
+Three prompts to start with. Each one works in a Git repository, and the third one also needs a GitHub remote and a `gh` login:
+
+1. `/snipe 2 correctness,security` checks your current branch with two auditors and changes no code.
+2. `/war-strategy Add a dark mode to the settings page` asks you questions and then writes a plan.
+3. `/zero-in The login page shows an error when the password has a space` fixes one bug and opens a pull request.
+
 ### Get oriented (`/war-help`)
 
 New to WAR, or just want a refresher? Run the orientation card:
@@ -383,20 +391,40 @@ WAR runs on the generally-available `Workflow` + `Agent` tools — **not** Claud
 
 Rule of thumb: **scripted, reproducible coordination → Workflow; emergent or interactive coordination → Teams.** Full rationale: [design.md §2](skills/war/references/design.md#why-a-workflow-not-the-agent-teams-feature).
 
+## What the hooks do
+
+WAR's hooks are local scripts. No hook sends data over the network. [`PRIVACY.md`](PRIVACY.md) lists each thing that WAR stores or sends, why, and how to delete it.
+
+| When | What runs |
+|---|---|
+| You send a prompt | A script adds the Reply Standard card to your prompt, and a note if Claude's last reply broke its rules |
+| Claude ends a reply | A script counts words and style faults, and writes the counts to `meter.log` |
+| A session restarts after a compact, a clear or a resume | A script shows the state of an active campaign to Claude |
+| Claude calls Write, Edit, NotebookEdit or Bash | Guards check where a WAR agent writes and which commands it runs. They let your own session pass, with one exception: a Write or Edit to a path with a `..` part is refused in each session. After an edit of a Markdown file, [Vale](https://vale.sh) checks its style if you installed it |
+| Claude calls Read, Glob, Grep or Bash, or an agent returns its result | For an auditor, a guard checks that no worktree changed. For a worker or an auditor, a script logs which lessons it used |
+| Claude calls an MCP tool | A guard limits the tools of WAR's agents. It logs who searched the lessons. It lets your own session pass |
+| A WAR agent starts or stops | At the start it gets its style card, and an auditor gets a state file for its guard. At the stop, a guard records whether a worktree changed during an audit, and a script can count the agent's style faults: the count is off by default |
+
 ## Reply Standard hooks
 
-The plugin ships a family of output-discipline hooks (`hooks/reply-standard/`). The core pair — `card.py`, `meter.py`, and `card.md` — was created by [@kem_glitch](https://www.instagram.com/kem_glitch) on Instagram ([original Claude artifact](https://claude.ai/code/artifact/7e14d97c-7d12-421e-ad68-1f1f4c22b954)) and those three files are included byte-for-byte per their instructions; the seat pair and the gate wrappers are WAR-authored:
+The plugin ships a family of output-discipline hooks (`hooks/reply-standard/`). The core pair — `card.py`, `meter.py`, and `card.md` — was created by [@kem_glitch](https://www.instagram.com/kem_glitch) on Instagram ([original Claude artifact](https://claude.ai/code/artifact/7e14d97c-7d12-421e-ad68-1f1f4c22b954)) and WAR changed one thing in those three files: the spelling rule is now American instead of British, and `meter.py` counts British spellings. The seat pair and the gate wrappers are WAR-authored:
 
 - `card.py` (`UserPromptSubmit`) prints the Reply Standard card (`card.md`) beside each prompt you submit — the whole card, the Shape half, or one line, routed deterministically by the prompt's shape — and opens by naming the previous reply's violations when the meter recorded any.
 - `meter.py` (`Stop`) scores each finished main-loop reply with SimpleEnglish's STE counters ([AminBlg/SimpleEnglish](https://github.com/AminBlg/SimpleEnglish), MIT) plus two house counts, appending one JSON row per turn to `meter.log` beside the script. It never blocks.
 
-The card and meter above fire in the main conversation only — `UserPromptSubmit` does not fire for a subagent's spawn prompt, and a subagent's turn-end is `SubagentStop`, not `Stop`. WAR's phase seats get their own pair instead: a `SubagentStart` hook hands each spawning `work-audit-refine:war-*` agent the **seat edition** of the card (`subagent-card.md` — the Prose half plus an exactness-overrides-style clause; the main-loop Shape rules are dropped because they fight WAR contracts) via the documented `additionalContext` JSON output. Each seat also receives a role addendum when `subagent-card.war-<role>.md` exists — worker, auditor, refiner, and servitor ship one — and a `SubagentStop` hook scores the seat's final reply into `subagent-meter.log` with `agent_type` attribution, reusing `meter.py`'s counters byte-for-byte. Separate log, so the main-loop feedback prefix never quotes a seat row. The WAR **Lead** does run in the main conversation, so the gate also skips the card for any prompt whose first token is a WAR command (`/war`, the `/war-*` family, `/red-team`, `/survey-corps`, `/aftermath`, `/lessons-learned`) — orchestration turns are never style-pressured; the meter still scores them.
+The card and meter above fire in the main conversation only — `UserPromptSubmit` does not fire for a subagent's spawn prompt, and a subagent's turn-end is `SubagentStop`, not `Stop`. WAR's phase seats get their own pair instead: a `SubagentStart` hook hands each spawning `work-audit-refine:war-*` agent the **seat edition** of the card (`subagent-card.md` — the Prose half plus an exactness-overrides-style clause; the main-loop Shape rules are dropped because they fight WAR contracts) via the documented `additionalContext` JSON output. Each seat also receives a role addendum when `subagent-card.war-<role>.md` exists — worker, auditor, refiner, and servitor ship one — and a `SubagentStop` hook can score the seat's final reply into `subagent-meter.log` with `agent_type` attribution. That seat log is off by default: it runs only with `{"hooks": {"seatMeter": true}}`, and it reuses `meter.py`'s counters. Separate log, so the main-loop feedback prefix never quotes a seat row. The WAR **Lead** does run in the main conversation, so the gate also skips the card for any prompt whose first token is a WAR command (`/war`, the `/war-*` family, `/red-team`, `/survey-corps`, `/aftermath`, `/lessons-learned`) — orchestration turns are never style-pressured; the meter still scores them.
 
-**Toggle:** on by default; a thin gate wrapper (`gate.py`) in front of the byte-for-byte scripts reads the WAR run config of the project the session runs in, so `{"hooks": {"replyStandard": false}}` in `.claude/war/config.json` turns the whole family off. The read is fail-open (no config, or an unreadable one, means on), and `/war-room` can write the key like any other override.
+**Toggle:** on by default; a thin gate wrapper (`gate.py`) in front of the scripts reads the WAR run config of the project the session runs in, so `{"hooks": {"replyStandard": false}}` in `.claude/war/config.json` turns the whole family off. The read is fail-open (no config, or an unreadable one, means on), and `/war-room` can write the key like any other override.
 
 **Requires `python3` on `PATH`** — Python is used only by these plugin hooks (this family and the Vale hook below). Without it, a shell shim (`gate.sh`) makes both hooks silent no-ops instead of a hook error on every prompt and stop, mirroring how the memory features no-op on older Node.
 
-**Log location (know before you rely on the loop):** the scripts write `card.log`/`meter.log` (and the seat meter `subagent-meter.log`) beside themselves — in the plugin install directory. Three consequences: the logs are shared across every project and concurrent session (the "previous reply broke the standard" prefix can be sourced from a different session), they grow unbounded and `card.py` re-reads `meter.log` whole on every prompt, and the path is version-scoped so each plugin update starts them fresh. Changing this needs an upstream log-dir override, not an edit here.
+**Log location (know before you rely on the loop):** `meter.log`, and the seat log if you turn it on, are beside the scripts in the plugin install directory. They hold counts and ids, and no reply text. This has three effects:
+
+- All your projects and sessions share the logs. So the note about your previous reply can come from another session.
+- The logs grow without a limit, and `card.py` reads all of `meter.log` on each prompt.
+- Each version of WAR has its own folder, so an update starts new logs. WAR does not delete the old ones. Claude Code can remove an old version's folder later.
+
+WAR deletes `card.log`, which holds the start of your prompt, after each prompt. Older versions kept it: [`PRIVACY.md`](PRIVACY.md#counts-of-reply-style) has the command that deletes those files.
 
 ### Vale Markdown lint (`hooks/vale-md/`)
 
@@ -407,7 +435,7 @@ The same simplification aim, carried onto Markdown surfaces — and unlike the c
 
 **Toggle:** on by default; `{"hooks": {"valeMarkdown": false}}` in `.claude/war/config.json` turns it off, read fail-open by the script itself (`null` = unset, the default applies). **Requires the `vale` binary** (`brew install vale`) — without it, or without `python3`, the hook is a silent no-op.
 
-**Styles (`hooks.valeStyle`):** nine profiles ship vendored — `workAuditRefine` (the default: this repo's own fork, the four house rules plus a tuned cut of the Google style — sixteen Google rules disabled: thirteen that judged entrenched repo voice in the prototype sweep, plus `Google.Spelling` since the card mandates British, `Google.Latin` as a house twin, and `Google.WordList`, a substitution list that fires on ratified vocabulary like "CLI"), `google` (raw upstream Google, untouched), `microsoftFork` (house rules plus a Microsoft Writing Style Guide cut tuned on the same rationale — including `Microsoft.Contractions`, which recommends the contractions the card bans), `house` (the four house rules alone), and `writeGood`, `proselint`, `alex`, `readability`, `redhat` (house rules plus that package, near-stock). Each vendored-standard profile header pins its upstream source, version, and license (`styles/<Name>/LICENSE`). A tenth value, `custom`, reads the project's own `.claude/war/vale/.vale.ini` (written by the `/war-room` interview) and fail-opens to `workAuditRefine` when absent. Unknown values also mean the default; subordinate to `valeMarkdown` — when that is `false`, nothing runs.
+**Styles (`hooks.valeStyle`):** nine profiles ship vendored — `workAuditRefine` (the default: this repo's own fork, the four house rules plus a tuned cut of the Google style — sixteen Google rules disabled: thirteen that judged entrenched repo voice in the prototype sweep, plus `Google.Spelling`, `Google.Latin` as a house twin, and `Google.WordList`, a substitution list that fires on ratified vocabulary like "CLI"), `google` (raw upstream Google, untouched), `microsoftFork` (house rules plus a Microsoft Writing Style Guide cut tuned on the same rationale — including `Microsoft.Contractions`, which recommends the contractions the card bans), `house` (the four house rules alone), and `writeGood`, `proselint`, `alex`, `readability`, `redhat` (house rules plus that package, near-stock). Each vendored-standard profile header pins its upstream source, version, and license (`styles/<Name>/LICENSE`). A tenth value, `custom`, reads the project's own `.claude/war/vale/.vale.ini` (written by the `/war-room` interview) and fail-opens to `workAuditRefine` when absent. Unknown values also mean the default; subordinate to `valeMarkdown` — when that is `false`, nothing runs.
 
 ## Repository tests
 

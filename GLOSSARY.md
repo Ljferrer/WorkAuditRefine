@@ -1612,6 +1612,12 @@ when recording a relaunch attempt in the run manifest, read skills/war/reference
 
 ### GitHub side-effects
 
+**Directory build**:
+The copy of WAR for Anthropic's plugin directory. `.github/directory-build.mjs` makes it from a commit,
+and it holds only the files that a user needs. A GitHub job puts it on the `directory` branch.
+_Avoid_: an edit on the `directory` branch (the next build replaces it), "release" (a release is a version
+on `master`)
+
 **gh preflight**, **issue-lifecycle floor**, **acknowledged-stranded**:
 when a `gh` write batch starts, a checkpoint checks issue filing, or `/aftermath` buckets a stranded
 branch, read skills/war/references/glossary-cold.md
