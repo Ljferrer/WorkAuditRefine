@@ -50,4 +50,6 @@ Locate-cue: verify still present before acting. `skills/war/assets/workflow-temp
 
 merged into [[repo-gate-termination-test-can-red-once-on-a-killgroup-eperm-under-full-gate-load]] (memory tighten, 2026-11-14).
 
+Commit `e6bdb5a5` added `maxRetries: 10, retryDelay: 50` to the three calls, so the locate-cue above no longer holds.
+
 > archived 2026-11-14: resolved — moved to archive
