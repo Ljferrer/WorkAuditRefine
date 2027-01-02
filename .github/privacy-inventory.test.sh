@@ -145,6 +145,7 @@ const WRITERS = {
   'hooks/audit-tree-fingerprint.sh': [24, 'row: .claude/war/audit-fingerprints + .claude/war/audit-tamper + .claude/war/audit-no-agent-id + TMPDIR'],
   'hooks/record-lesson-use.sh': [1, 'row: war-memory-queries.jsonl'],
   'hooks/reply-standard/card.py': [1, 'row: card.log'],
+  'hooks/reply-standard/gate.py': [1, 'row: meter.log + meter.log.<number>'],
   'hooks/reply-standard/meter.py': [1, 'row: meter.log'],
   'hooks/reply-standard/subagent-stop.py': [1, 'row: subagent-meter.log'],
   'hooks/validate-evidence-auditor-mcp.sh': [1, 'row: war-memory-queries.jsonl'],
@@ -347,17 +348,17 @@ red 'PV1: a new folder that is built from parts is refused' pv1 'folder: .claude
 say agents/war-worker.md 'Put each prompt in `prompts.log`.'
 red 'PV1: a new store file in agent text is refused' pv1 'store name: prompts.log'
 say hooks/reply-standard/gate.py '(HERE / "x").open("a", encoding="utf-8")'
-red 'PV1: a new write call in Python is refused' pv1 'write call in hooks/reply-standard/gate.py'
+red 'PV1: a new write call in Python is refused' pv1 'hooks/reply-standard/gate.py has 2 write calls'
 say hooks/reply-standard/gate.py 'os.makedirs(folder)'
-red 'PV1: a new folder call in Python is refused' pv1 'write call in hooks/reply-standard/gate.py'
+red 'PV1: a new folder call in Python is refused' pv1 'hooks/reply-standard/gate.py has 2 write calls'
 say hooks/reply-standard/gate.py 'f = open(os.path.join(home, name), "a")'
-red 'PV1: a Python open with a call in its path is refused' pv1 'write call in hooks/reply-standard/gate.py'
+red 'PV1: a Python open with a call in its path is refused' pv1 'hooks/reply-standard/gate.py has 2 write calls'
 say hooks/reply-standard/gate.py 'f = open(os.path.join(home, str(name)), "a")'
-red 'PV1: a Python open with two call levels in its path is refused' pv1 'write call in hooks/reply-standard/gate.py'
+red 'PV1: a Python open with two call levels in its path is refused' pv1 'hooks/reply-standard/gate.py has 2 write calls'
 say hooks/reply-standard/gate.py 'f = open(name, mode="w")'
-red 'PV1: a Python open with a named mode is refused' pv1 'write call in hooks/reply-standard/gate.py'
+red 'PV1: a Python open with a named mode is refused' pv1 'hooks/reply-standard/gate.py has 2 write calls'
 say hooks/reply-standard/gate.py 'f = (HERE / "x").open(mode="w")'
-red 'PV1: a pathlib open with a named mode is refused' pv1 'write call in hooks/reply-standard/gate.py'
+red 'PV1: a pathlib open with a named mode is refused' pv1 'hooks/reply-standard/gate.py has 2 write calls'
 say hooks/vale-md/vale-md.sh 'printf "%s\n" "$input" >> "$HOME/typed"'
 red 'PV1: a new write call in a shell script is refused' pv1 'write call in hooks/vale-md/vale-md.sh'
 say skills/war/assets/land-decision.mjs "fs.appendFileSync(path.join(home, 'x'), row)"

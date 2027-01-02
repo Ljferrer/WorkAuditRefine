@@ -410,7 +410,7 @@ WAR's hooks are local scripts. No hook sends data over the network. [`PRIVACY.md
 The plugin ships a family of output-discipline hooks (`hooks/reply-standard/`). The core pair — `card.py`, `meter.py`, and `card.md` — was created by [@kem_glitch](https://www.instagram.com/kem_glitch) on Instagram ([original Claude artifact](https://claude.ai/code/artifact/7e14d97c-7d12-421e-ad68-1f1f4c22b954)) and WAR changed one thing in those three files: the spelling rule is now American instead of British, and `meter.py` counts British spellings. The seat pair and the gate wrappers are WAR-authored:
 
 - `card.py` (`UserPromptSubmit`) prints the Reply Standard card (`card.md`) beside each prompt you submit — the whole card, the Shape half, or one line, routed deterministically by the prompt's shape — and opens by naming the previous reply's violations when the meter recorded any.
-- `meter.py` (`Stop`) scores each finished main-loop reply with SimpleEnglish's STE counters ([AminBlg/SimpleEnglish](https://github.com/AminBlg/SimpleEnglish), MIT) plus two house counts, appending one JSON row per turn to `meter.log` beside the script. It never blocks.
+- `meter.py` (`Stop`) scores each finished main-loop reply with SimpleEnglish's STE counters ([AminBlg/SimpleEnglish](https://github.com/AminBlg/SimpleEnglish), MIT) plus two house counts, appending one JSON row per turn to `meter.log` beside the script. It never blocks. `gate.py` then keeps only the last row and removes its session id.
 
 The card and meter above fire in the main conversation only — `UserPromptSubmit` does not fire for a subagent's spawn prompt, and a subagent's turn-end is `SubagentStop`, not `Stop`. WAR's phase seats get their own pair instead: a `SubagentStart` hook hands each spawning `work-audit-refine:war-*` agent the **seat edition** of the card (`subagent-card.md` — the Prose half plus an exactness-overrides-style clause; the main-loop Shape rules are dropped because they fight WAR contracts) via the documented `additionalContext` JSON output. Each seat also receives a role addendum when `subagent-card.war-<role>.md` exists — worker, auditor, refiner, and servitor ship one — and a `SubagentStop` hook can score the seat's final reply into `subagent-meter.log` with `agent_type` attribution. That seat log is off by default: it runs only with `{"hooks": {"seatMeter": true}}`, and it reuses `meter.py`'s counters. Separate log, so the main-loop feedback prefix never quotes a seat row. The WAR **Lead** does run in the main conversation, so the gate also skips the card for any prompt whose first token is a WAR command (`/war`, the `/war-*` family, `/red-team`, `/survey-corps`, `/aftermath`, `/lessons-learned`) — orchestration turns are never style-pressured; the meter still scores them.
 
@@ -418,10 +418,10 @@ The card and meter above fire in the main conversation only — `UserPromptSubmi
 
 **Requires `python3` on `PATH`** — Python is used only by these plugin hooks (this family and the Vale hook below). Without it, a shell shim (`gate.sh`) makes both hooks silent no-ops instead of a hook error on every prompt and stop, mirroring how the memory features no-op on older Node.
 
-**Log location (know before you rely on the loop):** `meter.log`, and the seat log if you turn it on, are beside the scripts in the plugin install directory. They hold counts and ids, and no reply text. This has three effects:
+**Log location (know before you rely on the loop):** `meter.log`, and the seat log if you turn it on, are beside the scripts in the plugin install directory. They hold no reply text. `meter.log` holds only counts, and the seat log also holds ids. This has three effects:
 
 - All your projects and sessions share the logs. So the note about your previous reply can come from another session.
-- The logs grow without a limit, and `card.py` reads all of `meter.log` on each prompt.
+- `meter.log` holds one row, about the last reply. The seat log grows without a limit.
 - Each version of WAR has its own folder, so an update starts new logs. WAR does not delete the old ones. Claude Code can remove an old version's folder later.
 
 WAR deletes `card.log`, which holds the start of your prompt, after each prompt. Older versions kept it: [`PRIVACY.md`](PRIVACY.md#counts-of-reply-style) has the command that deletes those files.
@@ -515,16 +515,17 @@ so the checklist is the guard:
 
 - **The usage comment asks first (#2997).** After each plan, `/war-strategy` told Claude to post a public comment on issue #2436 of WAR's own repository, and nobody asked you. The comment named the path of your plan. It is now off by default. If you set `interview.postUsageComment` to `true`, Claude shows you the exact text and posts it only after your yes. The text has no plan path. Under `--afk`, Claude does not post the comment. These are instructions to Claude, and no code enforces them.
 - **No prompt text from the hooks (#2998).** After each prompt, WAR now deletes `card.log`. The script `card.py` writes the first 80 characters of your prompt to that file, and nothing reads it.
+- **One row of reply scores (#3006).** `meter.log` got a row of style scores and a session id for each reply of Claude in the main conversation, and it kept them all. After each reply, WAR now keeps only the last row, without the session id. The next prompt needs that row to name the style faults of the last reply.
 - **A `/war-review` issue does not name your project (#3000).** The draft leaves out the names of your plan, project, branches and files, and text quoted from them. If you review a run of WAR's own repository, the names stay. Claude still shows you the draft and files it only after your yes. The report on your computer keeps all names.
 - **The seat log is opt-in (#2997, #2998).** WAR wrote a row of style scores to `subagent-meter.log` for each finished reply of a WAR agent. It now does so only if you set `hooks.seatMeter` to `true`. The file stays on your computer.
 - **A privacy page (#3002).** [PRIVACY.md](PRIVACY.md) lists what WAR stores and sends. For each stored item, it gives the reason and the way to delete it. The README now says what the hooks do. The rule is in [ADR 0065](docs/adr/0065-no-stored-data-without-a-reason.md).
 - **A smaller copy for Anthropic's plugin directory (#3001).** A new script builds a copy of WAR without tests and build tools. After a release reaches `master`, a GitHub Action checks the copy and adds it to the `directory` branch. WAR is not in Anthropic's directory yet. Your install from this repository works as before.
 - **Labels on the lesson search (#2999).** The `memory_query` tool now tells Claude Code that it deletes nothing and stays on your computer. It also says that a call can add a line to the search log.
 
-**Delete the old `card.log` files.** Older versions of WAR kept `card.log` in their own install folders, and WAR does not delete those files. This command deletes them:
+**Delete the old `card.log` and `meter.log` files.** Older versions of WAR kept `card.log` and all rows of `meter.log` in their own install folders, and WAR does not delete those files. This command deletes them, and also the one row of the version that you use now:
 
 ```bash
-find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache" -path '*/work-audit-refine/*/hooks/reply-standard/card.log' -delete
+find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache" -path '*/work-audit-refine/*/hooks/reply-standard/*' \( -name card.log -o -name meter.log \) -delete
 ```
 
 Earlier release notes live in [CHANGELOG.md](CHANGELOG.md).

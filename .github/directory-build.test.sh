@@ -366,6 +366,12 @@ one ` tick
 []: gone.md
 
 [sc](a1+b.c-d:x)
+
+[an](docs//x:y/../plans/p.md)
+[rs](/docs/plans/p.md)
+[d](1:y/../docs/plans/p.md)
+[o](c:x)
+[rn](${CLAUDE_PLUGIN_ROOT}/hooks/./b.sh)
 EOF
 # printf keeps the tabs and the trailing blanks that an editor can change.
 printf '\n[k]:\t docs/plans/p.md\n' >>"$F/README.md"
@@ -382,6 +388,9 @@ sed -e "s|(docs/plans/p.md#part)|(https://example.com/r/blob/$FSHA/docs/plans/p.
     -e "s|^\[u\](docs/plans/p.md)|[u](https://example.com/r/blob/$FSHA/docs/plans/p.md)|" \
     -e "s|^\(\[k\]:[[:blank:]]*\)docs/plans/p.md|\1https://example.com/r/blob/$FSHA/docs/plans/p.md|" \
     -e "s|^   \[i\]: docs/plans/p.md|   [i]: https://example.com/r/blob/$FSHA/docs/plans/p.md|" \
+    -e "s|^\[an\](docs//x:y/\.\./plans/p.md)|[an](https://example.com/r/blob/$FSHA/docs/plans/p.md)|" \
+    -e "s|^\[rs\](/docs/plans/p.md)|[rs](https://example.com/r/blob/$FSHA/docs/plans/p.md)|" \
+    -e "s|^\[d\](1:y/\.\./docs/plans/p.md)|[d](https://example.com/r/blob/$FSHA/docs/plans/p.md)|" \
     -e "s|=\"docs/plans/p.md\"|=\"https://example.com/r/blob/$FSHA/docs/plans/p.md\"|g" "$F/README.md" >"$T/want.md"
 row 'DB2: a build with no PRIVACY.md completes' build
 row 'DB2: only the links to files outside the build change' diff "$T/want.md" "$T/out/README.md"

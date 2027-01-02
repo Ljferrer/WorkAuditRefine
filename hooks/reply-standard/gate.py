@@ -16,6 +16,11 @@ skipped; scoring stays on.
 
 card.py writes the start of each prompt to card.log, and nothing reads that file. So each card.py
 call ends with the delete of card.log, also when the card did not run. A failed delete is silent.
+
+meter.py adds a row with a session id to meter.log, and card.py reads only the last row. So each
+meter.py call ends with a cut of meter.log to its last valid row, without the session id, also when
+the meter did not run. A log with no valid row is deleted. The new file replaces the log with a
+rename, so card.py in another session never reads half a file. A failed cut is silent.
 """
 import io
 import json
@@ -59,6 +64,37 @@ if enabled:
 if script == "card.py":
     try:
         target.with_name("card.log").unlink()
+    except OSError:
+        pass
+
+
+def last_row(log):
+    """The last row of the log that card.py can read: an object with an object of violations."""
+    for line in reversed(log.read_bytes().splitlines()):
+        try:
+            row = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(row, dict) and isinstance(row.get("violations"), dict):
+            return row
+    return None
+
+
+if script == "meter.py":
+    log = target.with_name("meter.log")
+    # The process id keeps the files of two sessions apart.
+    tmp = target.with_name(f"meter.log.{os.getpid()}")
+    try:
+        row = last_row(log)
+        if row is None:
+            log.unlink()
+        else:
+            row.pop("session_id", None)
+            try:
+                tmp.write_text(json.dumps(row) + "\n", encoding="utf-8")
+                tmp.replace(log)
+            except OSError:
+                tmp.unlink()
     except OSError:
         pass
 sys.exit(0)
