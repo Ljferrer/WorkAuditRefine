@@ -51,8 +51,9 @@ Git ignores the files under `.claude/` after the first run of `/war`, `/red-team
 run adds `.claude/` to the local exclude list of your repository. Before that, for example after only
 `/war-room`, Git can show them as new files, so do not commit them.
 
-If you start a run in a linked worktree, its `runs`, `teams` and `worktrees` folders are in the `.claude/`
-folder of that worktree. The state of audits, evidence, campaigns and surveys is always in your main checkout.
+If you start `/war` in a linked worktree, its `runs`, `teams` and `worktrees` folders are in the `.claude/`
+folder of that worktree. The run folder and the brief file of `/zero-in`, and the state of audits, evidence,
+campaigns and surveys, are always in your main checkout.
 
 | What | Where | Why | How long, and who deletes it | How to delete it |
 |---|---|---|---|---|
@@ -96,6 +97,7 @@ A file in Git also stays in the Git history after you delete it.
 |---|---|---|---|---|
 | Plans with your decisions, often in your own words, and lists of evidence with digests | `docs/plans/` and `docs/plans/evidence/` | `/war` runs the plan, and people can read why you decided something | Nothing deletes it | Delete the file in a commit |
 | Reports of `/red-team`, roadmaps and design specs | `docs/red-team/`, `docs/roadmaps/` and `docs/specs/` | They show what was proved about a plan, the order of plans, and the input of a plan | Nothing deletes it | Delete the file in a commit |
+| Decision records: a change of the plan during a run, or a choice that is hard to reverse, with its reason | `docs/adr/` | People can read why the project works as it does | Nothing deletes it | Delete the file in a commit |
 | Lessons about the project, and one line in `CLAUDE.md` that points to them | `docs/learnings/` | Your team gets the same lessons | WAR commits them only if you set `memory.commitLearnings` or choose the folder in `/lessons-learned`. Nothing deletes them by itself | Delete the files in a commit, or use the `evict` mode of `/lessons-learned` |
 | A list of landed branches that `/aftermath` leaves alone, with your reason | `docs/aftermath/known-stranded.tsv` | `/aftermath` then does not ask about them again | You write it. Nothing deletes it | Delete the row in a commit |
 | Commit trailers: `WAR-Task`, `Ace-Charge`, `Ace-Subset`, `Late-Fix`, `Budget-Raise` and `Operator-Note` | The commit messages of a run | A restart finds from them which task a commit belongs to, and why it was made | They are part of the Git history. Nothing deletes them | Rewrite the history |

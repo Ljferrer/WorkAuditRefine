@@ -14,6 +14,7 @@ cd "$HERE/.." || exit 1
 T="$(mktemp -d)" && [ -n "$T" ] && [ -d "$T" ] || { echo 'privacy-inventory.test: mktemp failed' >&2; exit 1; }
 T="$(cd "$T" && pwd -P)" && [ -n "$T" ] || exit 1
 trap 'rm -rf "$T"' EXIT
+JUDGE="$T/judge.mjs"
 
 fails=0
 n=0
@@ -21,10 +22,10 @@ pass() { n=$((n + 1)); printf 'ok %d - %s\n' "$n" "$1"; }
 fail() { n=$((n + 1)); fails=$((fails + 1)); printf 'FAIL %d - %s\n' "$n" "$1"; sed 's/^/  /' "$T/log"; }
 # row <text> <check>: the check must accept the repository.
 row() { if node "$T/judge.mjs" "$2" "$T/src" >"$T/log" 2>&1; then pass "$1"; else fail "$1"; fi; }
-# red <text> <check> <reason>: the check must refuse <T>/mutant with that reason.
+# red <text> <check> <reason>: the check must refuse <T>/mutant with that reason. JUDGE can name a changed judge.
 red() {
   local rc
-  node "$T/judge.mjs" "$2" "$T/mutant" >"$T/log" 2>&1; rc=$?
+  node "$JUDGE" "$2" "$T/mutant" >"$T/log" 2>&1; rc=$?
   if [ "$rc" -eq 1 ] && grep -qF -- "$3" "$T/log"; then pass "$1"; else fail "$1"; fi
 }
 # mutant: a new copy of the scanned files
@@ -103,7 +104,7 @@ const FOLDER_EXCEPTIONS = {
 }
 // A file name that looks like a store: a data suffix, or a name that WAR gives to a store.
 const SUFFIX = /[\w<>${}*.-]*[\w>}*]\.(?:log|jsonl|notes|tgz|patch|cpuprofile)\b/g
-const NAMES = /\b(?:MEMORY\.md|CAMPAIGN-STATE\.md|ledger\.json|ledger\.md|owned-refs|status\.json|war-gate-times\.json|provision_tree|commit-msg\.txt|stacks\.folded|ranked\.txt|known-stranded\.tsv)\b|<launch>\.key\b|\.war-task\b|\.war\/profile\b|\brefs\/war\/notes\b|\binfo\/exclude\b/g
+const NAMES = /\b(?:MEMORY\.md|CAMPAIGN-STATE\.md|ledger\.json|ledger\.md|owned-refs|status\.json|war-gate-times\.json|provision_tree|commit-msg\.txt|stacks\.folded|ranked\.txt|known-stranded\.tsv)\b|<launch>\.key\b|\.war-task\b|\.war\/profile\b|\brefs\/war\/notes\b|\binfo\/exclude\b|\bdocs\/(?:plans|red-team|roadmaps|specs|learnings|aftermath|adr)\b|\b(?:WAR-Task|Ace-Charge|Ace-Subset|Late-Fix|Budget-Raise|Operator-Note)\b/g
 const nameKeys = text => [...text.matchAll(SUFFIX), ...text.matchAll(NAMES)]
   .map(m => m[0].replace(/\$\{[^}]*\}|<[^>]*>|^[^<{]*[>}]|\$\w+/g, '*').replace(/^[-.]+(?=[*a-z]+\.)/, '').replace(/\*+/g, '*'))
 const NAME_EXCEPTIONS = {
@@ -356,6 +357,20 @@ mutant; edit PRIVACY.md '`<memory>.staging`' 'a copy'
 red 'PV1: a writer with no row is refused' pv1 'which skills/lessons-learned/assets/safe-swap.sh writes'
 mutant; edit PRIVACY.md '`war-gate-times.json`' 'a file'
 red 'PV1: a row that goes away is refused' pv1 'store name: war-gate-times.json'
+for d in plans red-team roadmaps specs learnings aftermath adr; do
+  mutant; edit PRIVACY.md "\`docs/$d/" '`a/'
+  red "PV1: docs/$d with no row is refused" pv1 "store name: docs/$d "
+done
+for t in WAR-Task Ace-Charge Ace-Subset Late-Fix Budget-Raise Operator-Note; do
+  mutant; edit PRIVACY.md "\`$t\`" 'a trailer'
+  red "PV1: the commit trailer $t with no row is refused" pv1 "store name: $t "
+done
+mutant; edit skills/war/assets/repo-gate.mjs "'.claude', 'node_modules'" "'node_modules'"
+red 'PV1: an exception that matches nothing is refused' pv1 'the exception .claude/node_modules matches nothing'
+# The exceptions are in the judge, so this copy changes the judge.
+mutant; cp "$T/judge.mjs" "$T/mutant/judge.mjs"
+edit judge.mjs "'not a path. repo-gate.mjs lists folder names that its search skips'" "' '"
+JUDGE="$T/mutant/judge.mjs" red 'PV1: an exception with no reason is refused' pv1 'the exception .claude/node_modules has no reason'
 mutant; rm -f "$T/mutant/PRIVACY.md"
 red 'PV1: no PRIVACY.md is refused' pv1 'there is no PRIVACY.md'
 

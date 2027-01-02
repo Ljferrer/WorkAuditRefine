@@ -93,7 +93,7 @@ The command set, in the order you'll run it: **`/war-help`** orients you → **`
 
 ### Example prompts
 
-Three prompts to start with. Each one works in a Git repository:
+Three prompts to start with. Each one works in a Git repository, and the third one also needs a GitHub remote and a `gh` login:
 
 1. `/snipe 2 correctness,security` checks your current branch with two auditors and changes no code.
 2. `/war-strategy Add a dark mode to the settings page` asks you questions and then writes a plan.
@@ -403,7 +403,7 @@ WAR's hooks are local scripts. No hook sends data over the network. [`PRIVACY.md
 | Claude calls Write, Edit, NotebookEdit or Bash | Guards check where a WAR agent writes and which commands it runs. They let your own session pass, with one exception: a Write or Edit to a path with a `..` part is refused in each session. After an edit of a Markdown file, [Vale](https://vale.sh) checks its style if you installed it |
 | Claude calls Read, Glob, Grep or Bash, or an agent returns its result | For an auditor, a guard checks that no worktree changed. For a worker or an auditor, a script logs which lessons it used |
 | Claude calls an MCP tool | A guard limits the tools of WAR's agents. It logs who searched the lessons. It lets your own session pass |
-| A WAR agent starts or stops | At the start it gets its style card, and an auditor gets a state file for its guard. At the stop, a script can count its style faults: this is off by default |
+| A WAR agent starts or stops | At the start it gets its style card, and an auditor gets a state file for its guard. At the stop, a guard records whether a worktree changed during an audit, and a script can count the agent's style faults: the count is off by default |
 
 ## Reply Standard hooks
 
