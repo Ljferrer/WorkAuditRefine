@@ -202,9 +202,11 @@ function pv1() {
   console.log(`write calls: ${calls}`)
 }
 
-// ---- PV2: no empty cell --------------------------------------------------------------------------
+// ---- PV2: no empty cell, and no lost row ---------------------------------------------------------
+// Each floor is the row count of its table today. PV1 and PV4 do not need a row with no scan key, so
+// only the floor refuses its loss. A change that removes a row on purpose lowers the floor with it.
 function pv2() {
-  for (const [rows, head, least] of [[stores(), STORE_HEAD, 25], [sends(), SEND_HEAD, 12]]) {
+  for (const [rows, head, least] of [[stores(), STORE_HEAD, 43], [sends(), SEND_HEAD, 18]]) {
     const width = head.split(' | ').length
     for (const r of rows) {
       if (r.length !== width) bad(`${r.length} cells and not ${width}: ${r[0]}`)
@@ -378,6 +380,10 @@ mutant; edit PRIVACY.md '| A restart finds from them which task a commit belongs
 red 'PV2: an empty reason is refused' pv2 'an empty cell in column 3'
 mutant; edit PRIVACY.md '| You can read the output of a failed test |' '|'
 red 'PV2: a row with a missing cell is refused' pv2 '4 cells and not 5'
+mutant; edit PRIVACY.md '| Branches of a run |' 'Branches of a run |'
+red 'PV2: a lost row is refused' pv2 'only 42 rows under: What | Where | Why'
+mutant; edit PRIVACY.md '| Package installs |' 'Package installs |'
+red 'PV2: a lost row of the second table is refused' pv2 'only 17 rows under: What | Where it goes'
 
 mutant; edit README.md '](PRIVACY.md' '](OTHER.md'
 red 'PV3: a README without the link is refused' pv3 'no link to PRIVACY.md'
