@@ -309,12 +309,46 @@ cat >"$F/README.md" <<'EOF'
 ```
 [fence](gone.md)
 ````
+
+one ` tick
+
+[p](docs/plans/p.md) and one ` tick
+[^n]: gone.md
+~~~
+[fence](gone.md)
+~~~
+
+> ~~~
+> [fence](gone.md)
+> ~~~
+
+~~~
+~~~ x
+[fence](gone.md)
+~~~
+
+[pr](//example.com/x)
+
+\` [q](docs/plans/p.md) \`
+
+``x` [b](gone.md) `
+
+`x`` [b](gone.md) `
+
+```x```
+[s](docs/plans/p.md)
+
+   [i]: docs/plans/p.md
 EOF
 commit
 FSHA="$(git -C "$F" rev-parse HEAD)"
 sed -e "s|(docs/plans/p.md#part)|(https://example.com/r/blob/$FSHA/docs/plans/p.md#part)|" \
     -e "s|(docs/plans/)|(https://example.com/r/tree/$FSHA/docs/plans)|" \
     -e "s|^\[r\]: docs/plans/p.md|[r]: https://example.com/r/blob/$FSHA/docs/plans/p.md|" \
+    -e "s|^\[p\](docs/plans/p.md)|[p](https://example.com/r/blob/$FSHA/docs/plans/p.md)|" \
+    -e "s|\[q\](docs/plans/p.md)|[q](https://example.com/r/blob/$FSHA/docs/plans/p.md)|" \
+    -e "s|^\[s\](docs/plans/p.md)|[s](https://example.com/r/blob/$FSHA/docs/plans/p.md)|" \
+    -e "s|^   \[i\]: docs/plans/p.md|   [i]: https://example.com/r/blob/$FSHA/docs/plans/p.md|" \
     -e "s|=\"docs/plans/p.md\"|=\"https://example.com/r/blob/$FSHA/docs/plans/p.md\"|g" "$F/README.md" >"$T/want.md"
 row 'DB2: a build with no PRIVACY.md completes' build
 row 'DB2: only the links to files outside the build change' diff "$T/want.md" "$T/out/README.md"
