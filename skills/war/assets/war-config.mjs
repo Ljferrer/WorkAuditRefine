@@ -167,6 +167,12 @@ export const DEFAULTS = {
   // never reads it, so no workflow-template.js mirror. The retry rule (one retry, on infra-failed
   // only) is doctrine in fork-trials.md, never a key here.
   interview: { trialWallSeconds: 600, commandTimeoutSeconds: 120, excerptLines: 20, alwaysAskAdvancedPlanning: false, postUsageComment: false },
+  // leaderboard.post: opt-in for the leaderboard question after a run (PIN-10 of plan
+  // 2026-12-31-usage-leaderboard). Default OFF. true never posts by itself: WAR shows the exact text and
+  // the account, and asks before each post. Only an explicit `true` enables; an absent or unreadable
+  // config means off. null is refused, as for memory.*. No preset sets it, and the phase engine never
+  // reads it, so no workflow-template.js mirror.
+  leaderboard: { post: false },
   // overrides.testPattern: the run's declared test-floor glob set (space-separated glob tokens) | null.
   // null ⇒ today's hardcoded gate-mirror floor defaults, byte-identical. Floor ⊆ gate is ONE Setup
   // decision (ADR 0006): testPattern is pinned TOGETHER with the gate — though that confirmation is not
@@ -535,6 +541,16 @@ export function validate(input) {
     }
     for (const k of Object.keys(iv)) {
       if (!INTERVIEW_KEYS.includes(k)) errors.push(`interview.${k} is not a known key (${INTERVIEW_KEYS.join('|')}) — run /war-room to regenerate the config`)
+    }
+  }
+
+  // leaderboard.post — a consent, so strictly a boolean (the memory.* shape: null is refused).
+  const lb = c.leaderboard
+  if (!isObj(lb)) { errors.push('leaderboard must be an object') }
+  else {
+    if (typeof lb.post !== 'boolean') errors.push(`leaderboard.post must be a boolean (got ${JSON.stringify(lb.post)})`)
+    for (const k of Object.keys(lb)) {
+      if (k !== 'post') errors.push(`leaderboard.${k} is not a known key (post) — run /war-room to regenerate the config`)
     }
   }
 
