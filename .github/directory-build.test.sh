@@ -357,6 +357,15 @@ one ` tick
 ~~x
 ``x
 [u](docs/plans/p.md)
+
+  ```
+
+  [fence](gone.md)
+  ```
+
+[]: gone.md
+
+[sc](a1+b.c-d:x)
 EOF
 # printf keeps the tabs and the trailing blanks that an editor can change.
 printf '\n[k]:\t docs/plans/p.md\n' >>"$F/README.md"
