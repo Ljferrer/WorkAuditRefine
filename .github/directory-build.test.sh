@@ -52,6 +52,7 @@ if [ "$(id -u)" -ne 0 ]; then
   row 'T: a folder that cd cannot enter stops the suite' stops "echo '$G/locked'"
 fi
 chmod 700 "$G/locked"
+red 'T: the stop names its cause' 'directory-build.test: mktemp failed' head_with 'exit 1'
 
 # ---------------------------------------------------------------------------
 # The judge. It has its own rules and shares no code with the build script.
@@ -301,6 +302,8 @@ cat >"$F/README.md" <<'EOF'
 [out](docs/plans/p.md#part) and [`code`](docs/plans/) and [in](docs/adr/a.md) and [dir](docs/adr)
 [root](${CLAUDE_PLUGIN_ROOT}/hooks/b.sh) [web](https://example.com/x) [here](#part) [e1](docs/….md) [e2](docs/<file>.md)
 `[span](docs/plans/p.md)` ``a ` [b](gone.md)``
+[r]: docs/plans/p.md
+<a href="docs/plans/p.md">h</a> <img src="docs/plans/p.md">
 ````text
 [fence](docs/plans/p.md)
 ```
@@ -310,12 +313,16 @@ EOF
 commit
 FSHA="$(git -C "$F" rev-parse HEAD)"
 sed -e "s|(docs/plans/p.md#part)|(https://example.com/r/blob/$FSHA/docs/plans/p.md#part)|" \
-    -e "s|(docs/plans/)|(https://example.com/r/tree/$FSHA/docs/plans)|" "$F/README.md" >"$T/want.md"
+    -e "s|(docs/plans/)|(https://example.com/r/tree/$FSHA/docs/plans)|" \
+    -e "s|^\[r\]: docs/plans/p.md|[r]: https://example.com/r/blob/$FSHA/docs/plans/p.md|" \
+    -e "s|=\"docs/plans/p.md\"|=\"https://example.com/r/blob/$FSHA/docs/plans/p.md\"|g" "$F/README.md" >"$T/want.md"
 row 'DB2: a build with no PRIVACY.md completes' build
 row 'DB2: only the links to files outside the build change' diff "$T/want.md" "$T/out/README.md"
 
 dead() { printf '%s\n' "$1" >"$F/docs/adr/a.md"; commit; build; }
 red 'DB2: a link to a file that exists nowhere fails the build' 'docs/adr/a.md -> gone.md' dead '[x](gone.md)'
+red 'DB2: a dead reference link fails the build' 'docs/adr/a.md -> gone.md' dead '[x]: gone.md'
+red 'DB2: a dead HTML link fails the build' 'docs/adr/a.md -> gone.md' dead '<a href="gone.md">x</a>'
 red 'DB2: a dead plugin-root link fails the build' '/hooks/gone.sh' dead '[x](${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh)'
 red 'DB2: a plugin-root link to a file outside the build fails the build' '/docs/plans/p.md' dead '[x](${CLAUDE_PLUGIN_ROOT}/docs/plans/p.md)'
 printf 'a\n' >"$F/docs/adr/a.md"; commit; build >/dev/null
@@ -327,6 +334,12 @@ row 'DB2: 512 files build' build
 : >"$F/skills/513"; commit
 red 'DB2: 513 files fail the build' 'the build has 513 files' build
 rm -r "$F/skills"; commit
+ln -s a.md "$F/docs/adr/link.md"; commit
+red 'DB1: a symlink under an included folder fails the build' 'not a regular file' build
+rm "$F/docs/adr/link.md"; commit
+rm "$F/.claude-plugin/plugin.json"; commit
+red 'DB1: a HEAD with no manifest fails the build' 'HEAD has no' build
+version 0.9.0; commit
 
 # --- DB3 to DB5: publish to a local bare remote, with a stub for claude ---
 R="$T/remote.git"
@@ -355,6 +368,10 @@ row 'DB3: it makes the absent branch with one root commit' is "$(commits)" 1
 row 'DB3: the branch holds the build' same_tree
 row 'DB3: the strict directory check runs on the build' is "$(cat "$T/claude.args")" "plugin validate $T/out --profile directory --strict"
 first="$(tip)"
+# A runner has a fresh checkout without the old tip, so the next publish must fetch it.
+git -C "$F" prune --expire=now
+gone() { ! git -C "$F" cat-file -e "$first" 2>/dev/null; }
+row 'DB3: the checkout does not hold the old tip' gone
 row 'DB3: 0.10.0 is above 0.9.0' release 0.10.0
 row 'DB3: it adds one commit on the old tip' is "$(commits) $(tip directory^)" "2 $first"
 row 'DB3: the branch holds the new build' same_tree
@@ -371,6 +388,21 @@ row 'DB5: a failed check pushes nothing' is "$(refs)" "$before"
 echo 0 >"$T/claude.rc"
 red 'DB5: a version that is not x.y.z fails the publish' 'no x.y.z version' release 0.11.0-rc.1
 row 'DB5: a version that is not x.y.z pushes nothing' is "$(refs)" "$before"
+red 'DB5: a publish with no remote prints the usage' 'usage: directory-build.mjs' node "$TOOL" publish "$T/out"
+# This git adds a commit to the branch just before the push. A forced push would drop that commit.
+real="$(command -v git)"; mkdir "$T/race"
+cat >"$T/race/git" <<EOF
+#!/bin/sh
+if [ "\$1" = push ]; then
+  c=\$("$real" -C "$R" -c user.name=o -c user.email=o@example.com commit-tree 'directory^{tree}' -p directory -m race) && "$real" -C "$R" update-ref refs/heads/directory "\$c"
+fi
+exec "$real" "\$@"
+EOF
+chmod +x "$T/race/git"
+version 0.12.0; commit; build >/dev/null
+raced() { (cd "$F" && PATH="$T/race:$PATH" HOME="$T/home" node "$TOOL" publish "$T/out" "$R"); }
+red 'DB5: a branch that moved refuses the push' 'git push' raced
+row 'DB5: the other commit stays at the tip' is "$(git -C "$R" log -1 --format=%s directory)" race
 
 # --- DB6: the build works like the source ---
 P="$T/proj"
@@ -403,8 +435,11 @@ git -C "$P" checkout -q main
 
 mutant
 row 'DB6: hooks, tools and the MCP server give the results of the source' judge runs "$T/mutant"
-mutant; rm "$T/mutant/skills/_shared/war-memory.mjs"
+mutant; rm "$T/mutant/skills/_shared/war-memory.mjs" "$T/mutant/skills/war/references/finding-class.md"
 red 'DB6: a build without one runtime module fails' 'the MCP server: source exit' judge runs "$T/mutant"
+cp "$T/log" "$T/db6.log"
+row 'DB6: the missing module is a dead import' grep -qF 'dead import in' "$T/db6.log"
+row 'DB6: the missing reference is a dead plugin path' grep -qF 'dead plugin path in' "$T/db6.log"
 
 if [ "$fails" -gt 0 ]; then printf '%d of %d rows failed\n' "$fails" "$n"; exit 1; fi
 printf '%d rows passed\n' "$n"
