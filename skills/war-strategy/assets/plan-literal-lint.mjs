@@ -45,8 +45,8 @@
 // name no `skills/**/*.test.mjs` or `**/*.test.sh` file. `hardcoded-version` skips fenced lines
 // and `**Trials run**` blocks (PIN-8); no other rule gains that skip.
 //
-// FAIL-OPEN BY DECISION (ADR 0030): report-and-exit-0. This is NEVER a CI gate — the only CI job is
-// war-memory's redaction lint. `--strict` is opt-in (exit non-zero on any hit) for local authoring.
+// FAIL-OPEN BY DECISION (ADR 0030): report-and-exit-0. This is NEVER a CI gate — no CI job runs
+// the plan literal lint. `--strict` is opt-in (exit non-zero on any hit) for local authoring.
 // The version pattern is advisory precisely because a legitimately-cited baseline version can
 // false-positive inside a release task; the whole tool is advice, not enforcement.
 
