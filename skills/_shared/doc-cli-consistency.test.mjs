@@ -316,6 +316,9 @@ const VERB_SCAN_EXCLUSIONS = [
   // Task 4.2, #2534); it names war-config.mjs only beside its EXPORTS (`validate()`, `MODEL_RANK`)
   // and phrases no CLI command — no scanned-module verb.
   'skills/war/references/model-routing.md',
+  // difficulty.md holds the rule for the Difficulty line of a task (2026-12-31-usage-leaderboard Task 1.1).
+  // Its one command is plan-difficulty.mjs, which takes a path and flags and has no verb.
+  'skills/war-strategy/references/difficulty.md',
 ]
 
 function skillDocs() {
