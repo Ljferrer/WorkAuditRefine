@@ -3,7 +3,8 @@
 WAR stores data to improve your own runs, and WAR posts nothing to its author without your yes. One log,
 which is off by default, helps to improve WAR itself, and it stays on your computer.
 
-WAR has no server, no account and no analytics. Its hooks are local scripts, and no hook sends data.
+WAR has no web service, no account and no analytics. Its hooks and its lesson search are local programs, and
+they send nothing.
 Claude Code sends your work to the model, as in each session without WAR. WAR uses GitHub through your own
 `git` and `gh` login.
 

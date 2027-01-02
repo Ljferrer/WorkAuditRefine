@@ -41,3 +41,7 @@ public issue, with no question first.
   it. The count of write calls in each file catches most of these.
 - `meter.log` keeps older rows and a session id that no code uses. `PRIVACY.md` says so. The operator decides
   whether to remove them, because the imported scripts do not change in this plan.
+
+## Decision log
+
+- 2027-01-01 · ADR authored in the living form · #3002 (plan 2026-12-31-directory-build, Task 3.1)
