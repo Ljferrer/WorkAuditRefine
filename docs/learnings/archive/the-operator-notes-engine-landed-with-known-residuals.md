@@ -59,3 +59,5 @@ The release phase (phase 7) left these gaps:
 
 The phase 7 items were read at landed tip b580113a in the run's `_refinery` worktree. The phase 6 items, the `STOPPED_MARK` item and the presence of the two recovered-task texts were read at landed tip f5a7addc in the run's `_refinery` worktree. The phase 4 closure was read at e22d770c. The effect traces come from audit seats and were not run.
 Verify still present before acting.
+
+> archived 2027-01-02: resolved — moved to archive

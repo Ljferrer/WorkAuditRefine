@@ -119,3 +119,5 @@ Items 1 and 2 are absorb findings that fell out of the phase-7 and phase-8 fix l
 **How to apply:** Before you call the hook fail-closed, grep the named constructs in item 2: `hfnew` and `blob_lines` hold the `/dev/null` fallback. Then read the rest of the Still open list.
 
 Related: [[submodule-task-worktrees-are-invisible-to-a-superproject-worktree-list]], [[dirty-worktree-fingerprint-needs-blob-hashes-z-status-and-link-text-not-a-bare-status-hash]], [[git-status-in-a-live-sibling-worktree-needs-optional-locks-off]].
+
+> archived 2027-01-02: resolved — moved to archive

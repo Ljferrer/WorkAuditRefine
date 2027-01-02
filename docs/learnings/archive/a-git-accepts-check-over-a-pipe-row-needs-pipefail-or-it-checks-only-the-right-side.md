@@ -38,3 +38,5 @@ Add one control row with a refused left side, and assert the check fails on it.
 **Locate.** In `hooks/validate-auditor-git.test.sh`, the HR loop calls `git_runs "set -o pipefail; $_c"`, and a control row uses `git diff --no-such-flag | git patch-id --stable` (verify still present before acting, found at the phase 5 landed tip).
 
 Related: [[hook-test-rows-must-name-commands-git-accepts]], [[weak-test-assertion-passes-without-feature-being-exercised]].
+
+> archived 2027-01-02: resolved — moved to archive

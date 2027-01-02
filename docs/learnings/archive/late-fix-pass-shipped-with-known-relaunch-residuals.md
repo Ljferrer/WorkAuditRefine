@@ -53,3 +53,5 @@ By design: a final-phase seed hold names the seed id (`seed-1`). A carried row k
 Locate-cue: verify still present before acting — `const lateFixPass`, `const lfFence`, `const lfOpen`, `const parkFixless` and `const lateOriginOf` in `skills/war/assets/workflow-template.js`; the Late-Fix trailer arm in `skills/war/assets/task-integrated.sh`.
 
 Also see [[ace-bisection-ladder-shipped-with-four-known-residual-fragilities-filed-not-fixed]] and [[zero-commit-task-branch-is-vacuously-an-ancestor-so-derive-and-skip-records-it-merged]].
+
+> archived 2027-01-02: resolved — moved to archive

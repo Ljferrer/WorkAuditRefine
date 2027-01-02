@@ -46,3 +46,5 @@ The `flame.mjs` list was read at landed tip e22d770c. The `absorb` item was read
 - The re-mint gap of the watcher closed in phase 3. A later stop-note gap is in [[the-operator-notes-engine-landed-with-known-residuals]].
 
 Verify still present before acting. A later phase of the plan can close these.
+
+> archived 2027-01-02: resolved — moved to archive

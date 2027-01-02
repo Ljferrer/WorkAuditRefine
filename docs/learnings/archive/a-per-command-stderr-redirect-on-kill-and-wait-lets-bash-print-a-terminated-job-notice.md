@@ -47,3 +47,5 @@ The trap also writes a marker file. The case fails if the marker is absent, so a
 Verify still present before acting. Read at landed tip `43e18273`.
 
 Related: [[the-directory-build-suite-reads-head-and-makes-the-gate-red-for-changes-far-from-it]], [[bash-per-call-watchdog-under-command-substitution-needs-detached-stdio-and-an-expired-gate-on-sigterm]].
+
+> archived 2027-01-02: resolved — moved to archive

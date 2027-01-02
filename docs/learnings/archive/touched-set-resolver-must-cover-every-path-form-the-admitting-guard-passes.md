@@ -64,3 +64,5 @@ The directory operand, the attached short option and the `..` forms are written 
 **Locate-cue (verify still present before acting).** In `hooks/audit-tree-fingerprint.sh`: the Bash token loop with the `_sub` flag, the `-C)` and `-C?*)` arms gated on `_sub = 0`, the `-[!-]?*` attached-option arm, and the base-relative operand arm that calls `touch_operand`. Also `grep_walk`, which the Glob and Grep arm calls for Grep only; `ignored_dir`, which calls `check-ignore --no-index` through `bounded`; and `tilde`, which returns 1 on `~-` and `~<name>`. The character class is the `tr -d` residue rule in `hooks/validate-auditor-git.sh`.
 
 Related: [[audit-tree-fingerprint-hook-landed-with-known-fail-open-residuals]], [[compound-check-closed-operator-enumeration-drops-one-site-restates-the-dead-operator]], [[scope-hook-blind-to-bash-write-path]].
+
+> archived 2027-01-02: resolved — moved to archive

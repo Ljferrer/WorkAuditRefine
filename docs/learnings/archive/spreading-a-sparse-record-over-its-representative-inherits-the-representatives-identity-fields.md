@@ -40,3 +40,5 @@ A fixture that checks only the new row's title cannot see this, so assert the se
 Locate-cue: verify still present before acting — `const { merged: _rest, suggested_fix: _fix, seat: _seat, findingClass: _fc, drainCause: _dc, ...rep } = m` and `unfolded.push({ ...rep, ...x, seats:` in `skills/war/assets/workflow-template.js`; the test comment "late defect of T4.1" in `skills/war/assets/workflow-template.engine-1.test.mjs`.
 
 Also see [[new-record-signal-computed-but-dropped-by-a-pre-existing-explicit-key-projection]].
+
+> archived 2027-01-02: resolved — moved to archive

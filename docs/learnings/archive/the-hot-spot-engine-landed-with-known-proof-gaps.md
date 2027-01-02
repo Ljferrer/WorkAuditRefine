@@ -37,3 +37,5 @@ Commit 5f496fa9 fixed the first three gaps, and commit 32720bed reverted the who
 
 Each fact was read at 56366fa4, the second parent of landed tip a627ac3a. The other parent is an ancestor of it, so both have the same tree. The effects were traced by reading and not run.
 Verify still present before acting. A later phase of the plan can close these.
+
+> archived 2027-01-02: resolved — moved to archive
