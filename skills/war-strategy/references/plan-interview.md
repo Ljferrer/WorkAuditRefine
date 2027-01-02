@@ -181,6 +181,11 @@ against the floor list.
   with zero operator questions?" — a "no" reopens the interview while budget remains;
   otherwise default-and-tag the residue and record it in the ledger.
 
+When both gates pass, rate the difficulty of each task before you write the plan file.
+When you rate a task, read [references/difficulty.md](difficulty.md).
+On the draft, run `node "${CLAUDE_PLUGIN_ROOT}/skills/war-strategy/assets/plan-difficulty.mjs" <draft>`.
+Write the file only after it exits 0 and prints a number as the mean. This is a script check, not a third gate.
+
 ## The ratified-pin ledger + the WAIVE channel
 
 Ratified interview state is **artifact-borne** — the principle, verbatim:

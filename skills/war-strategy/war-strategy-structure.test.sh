@@ -225,6 +225,19 @@ check_f 'never waives a check, gate, or backstop'
 check_f 'every path backticked & comma-separated; the campaign ledger'
 check_f '- Done when: <command>   ← required iff requiresTest: true'
 check_f '- requiresPackaging: true|false  ← default true'
+# Each of the three fences must hold its own Difficulty bullet, so the awk scopes each count to one section.
+difficulty_in() { # $1=heading of the section  $2=ERE of the bullet
+  awk -v h="$1" 'index($0, h) == 1 { f = 1; next } f && /^### [A-Z]/ && !/^### Task / { exit } f' "$SKILL" \
+    | grep -cE -e "$2"
+}
+if [ "$(difficulty_in '### Merged plan template' '^- Difficulty: <1-5> — <reason>( |$)')" -eq 1 ] \
+  && [ "$(difficulty_in '### Example A' '^- Difficulty: [1-5] — [a-z]')" -eq 1 ] \
+  && [ "$(difficulty_in '### Example B' '^- Difficulty: [1-5] — [a-z]')" -eq 1 ]; then
+  printf 'ok - difficulty field in the template and both examples\n'
+else
+  printf 'not ok - difficulty field in the template and both examples\n'
+  fails=$((fails + 1))
+fi
 check_f 'Per-task fields are SEPARATE'
 check_f 'ingests ONLY the separate-bullet form'
 check_f 'unparseable footprint'

@@ -126,6 +126,10 @@ file footprints of the plans already authored (honest contention).
    decision record (a merged plan is its own source of truth for `/red-team` step 1's merged
    arm; the citation is evidence, not a routing hook) and the third link in `/aftermath`'s
    swept-issue evidence chain (issue → spec → plan → PR).
+   Rate the difficulty of each task before you write the plan file, `--afk` included. When you rate a
+   task, read [`difficulty.md`](../war-strategy/references/difficulty.md). On the draft,
+   run `node "${CLAUDE_PLUGIN_ROOT}/skills/war-strategy/assets/plan-difficulty.mjs" <draft>` until it
+   exits 0 and prints a number as the mean.
 5. **Lint the finalized plan** — run `node skills/war-strategy/assets/plan-literal-lint.mjs <plan>`
    on the plan just written and **surface its advisory hits in the conversion report**: stack-fragile
    literals (`:N-M` locators, `*.test.sh` gate lists, suite counts, release-version literals) and

@@ -84,6 +84,7 @@ ledger's `extractFiles` all run unmodified against it).
 - requiresPackaging: true|false  ← default true; Lead may set false at decompose to skip the packaging floor
 - deps: [<task ids>]             ← wave edge: the worker rebases onto the merged dep (see the rule)
 - target repo: <superproject|submodule-path>
+- Difficulty: <1-5> — <reason>   ← rated by script before the plan file is written; on every task or on none
 ### Task 2: <name>  …
 ## Phase 2 — <name>  …
 ## Deferred validations (backstops)   ← required; ratify in /red-team; surfaced at every land
@@ -101,6 +102,8 @@ ledger's `extractFiles` all run unmodified against it).
   fail-loud `unparseable footprint` throw (when no path-shaped backtick sits in the bled-in block), or —
   worse, because nothing throws — any path-shaped backtick in the bled-in prose **silently replaces** the
   footprint (any backtick disables the bare-path fallback).
+- **Difficulty:** each task of a new plan has a score from 1 to 5. When you rate a task, read
+  [references/difficulty.md](references/difficulty.md). A plan with no such line is an old plan and stays valid.
 - **The tail stays TWO separate H2s** — `## Notes / conscious deviations` and `## Open decisions`, never
   collapsed into one heading.
 - **Required sections take an explicit `None`** (ADR 0017): `## Assumptions ledger` and
@@ -211,6 +214,7 @@ Phase 1 (fix + test).
 - requiresPackaging: false
 - deps: []
 - target repo: superproject
+- Difficulty: 3 — two existing files and a test, as the facts say
 
 ## Deferred validations (backstops)
 
@@ -299,6 +303,7 @@ Phase 1 (cap + test).
 - requiresPackaging: false
 - deps: []
 - target repo: superproject
+- Difficulty: 4 — one step above the facts, because the window check must hold under concurrent imports
 
 ## Deferred validations (backstops — AI-declared)
 
@@ -477,6 +482,10 @@ it and ship this **HANDOFF DIRECTIVE** with the route — the authoring skill ex
 > a `TRIAL-<n>` row). **Author into the merged template:** the deliverable is one merged
 > plan per war-strategy §2 — Part 1 decision record (every claim evidence-tagged, one `## Assumptions
 > ledger`) + Part 2 decomposed phases — at `docs/plans/YYYY-MM-DD-<slug>.md`, never a spec + plan pair.
+> **Rate the difficulty** before you write the plan file. When you rate a task, read
+> [references/difficulty.md](references/difficulty.md). On the draft,
+> run `node "${CLAUDE_PLUGIN_ROOT}/skills/war-strategy/assets/plan-difficulty.mjs" <draft>` until it exits 0
+> and prints a number as the mean.
 
 ### With-artifact invoke — review & convert
 
@@ -500,7 +509,11 @@ upgrades on request, never retroactively).
    decision digest distilled from the source spec (citing it), Part 2 the decomposed phases — running the
    intent echo-back **inline** (draft `## Commander's Intent` from the operator's answers, echo it back,
    explicit confirm) instead of shipping the directive.
-5. **Lint the authored plan:** run `node skills/war-strategy/assets/plan-literal-lint.mjs <plan>` on every
+5. **Rate the difficulty** of each task, for every kind of draft, before you write the plan file. When you
+   rate a task, read [references/difficulty.md](references/difficulty.md). On the draft,
+   run `node "${CLAUDE_PLUGIN_ROOT}/skills/war-strategy/assets/plan-difficulty.mjs" <draft>` until it exits 0
+   and prints a number as the mean.
+6. **Lint the authored plan:** run `node skills/war-strategy/assets/plan-literal-lint.mjs <plan>` on every
    plan you author and surface its hits in the conversion report (advisory — report-only, never blocks). Each
    hit names a stack-fragile literal to rewrite per the "Reference the live artifact" conventions (§2).
 
