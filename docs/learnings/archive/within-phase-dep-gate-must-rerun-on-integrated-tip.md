@@ -29,3 +29,5 @@ For within-phase dependencies (Task N references Task M's output):
 Same-wave tasks share the frozen phase base, so undeclared same-file coupling still rebase-conflicts at merge: declare the dep, or split the tasks across phases.
 
 Recovery: land the gate-green task, then re-run the rest as single-task phases.
+
+> archived 2027-01-02: resolved — moved to archive

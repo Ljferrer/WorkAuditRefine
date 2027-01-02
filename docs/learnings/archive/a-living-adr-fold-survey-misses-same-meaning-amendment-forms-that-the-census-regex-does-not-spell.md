@@ -43,3 +43,5 @@ The phase-2 corpus fold (Task 2.1) passed its heading and run-in census greps. E
 **Cross-rung note.** The plan slice said ADR-to-ADR citations of a folded heading become sha-pinned. The meta-ADR's Decision 6 reserves the sha-pin for retired text, and the worker followed the meta-ADR. Two seats judged that intent-consistent.
 
 **Grounding note.** The landed tip was unrecorded, no live worktree's gitdir carried the plan slug, and the cwd was `master` (a3511c79). The meta-ADR (`docs/adr/*-living-adrs-git-is-the-archive.md`) is not on master, so no referent here is verified. Gate-audit fallback rung: these facts come from the pinned audit verdicts at 2e1a70b4, ae71a91b and 75775f7c. A later fix round may have resolved each named straggler, so this records the pattern, not live instances. Verify before acting.
+
+> archived 2027-01-02: resolved — moved to archive
