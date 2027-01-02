@@ -22,7 +22,7 @@ metadata:
     - merge-confirmation
   created: 2027-01-01
   originSessionId: 47b94fac-63eb-48ca-9ec1-a7ed4c94c851
-  modified: 2027-01-01T23:06:45.636Z
+  modified: 2027-01-02T03:48:02.215Z
 ---
 
 # A content_id of e69de29 means the identity pipe read nothing
@@ -38,6 +38,10 @@ The patch_id, parents, trees and trailer in the same reply were all correct.
 The engine logged `git-confirmation:unresolved` and started a reconciliation.
 The reconciliation computed the expected content_id, made no second merge, and logged `git-reconciled:merged`.
 The cost was one more refiner dispatch and one more full gate run.
+
+**Recurrence (phase 3, p3-latefix-1).** The same hash came back for a fast-forwarded late fix with a correct patch_id.
+The reconciliation again logged `git-reconciled:merged`, at the cost of one more dispatch and one more full gate.
+So it is not limited to merge commits or to one task.
 
 **Rule.** If a proof holds this hash and the patch_id is not empty, suspect the relay before the merge.
 Read the next `git-reconciled` row before you repair anything by hand.
