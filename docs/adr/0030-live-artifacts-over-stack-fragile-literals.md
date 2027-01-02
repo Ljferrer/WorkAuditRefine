@@ -61,7 +61,7 @@ These conventions are backed by an **advisory `plan-literal-lint.mjs`** (regex, 
 `war-memory.mjs`'s `LINT_PATTERNS`/`lint()` shape) that flags the four cheap literals — line ranges,
 `*.test.sh` gate lists, suite counts, and `v<semver>` in a release task. It is **fail-open by decision**:
 report-and-exit-0, `--strict` opt-in, run by `/war-strategy` on the plan it authors and by `/red-team`'s
-spine — **never a CI gate** (the only CI job stays the memory redaction lint). Advisory precisely because a
+spine — **never a CI gate** (no CI job runs the plan literal lint). Advisory precisely because a
 legitimately-cited baseline version can false-positive; a false hit costs a glance, not a block.
 
 **Auditors carry four `stale-looking-but-correct` calibration rules**, written once into the standing
@@ -113,7 +113,7 @@ this spec dropped its duplicate `version-consistency.test.mjs` to avoid two test
 
 - **Advisory lint versus a CI-blocking plan lint (chosen: advisory).** Plans live in `docs/plans/` and are
   not part of the `/war` gate; the version-literal pattern can false-positive on a legitimately-cited
-  baseline. A hard gate is deferred pending a false-positive burn-in; the only CI job stays the redaction
+  baseline. A hard gate is deferred pending a false-positive burn-in; no CI job runs the plan literal
   lint. (`// ponytail:` a single regex module, no AST.)
 - **A prose "please don't" versus a mechanical lint for the cheap literals (chosen: lint).** Where a
   literal is cheaply detectable (line ranges, `*.test.sh` lists, suite counts, version skew) a lint beats

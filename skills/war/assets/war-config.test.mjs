@@ -2294,7 +2294,7 @@ test('coverage meta-test: none of the *.test.sh files sit under a pruned path', 
   for (const p of found) {
     const rel = relative(REPO_ROOT, p)
     assert.ok(!rel.includes('node_modules'), `*.test.sh inside node_modules would be pruned: ${rel}`)
-    assert.ok(!rel.startsWith('.git'), `*.test.sh inside .git would be pruned: ${rel}`)
+    assert.ok(!rel.startsWith('.git/'), `*.test.sh inside .git would be pruned: ${rel}`)
   }
 })
 
