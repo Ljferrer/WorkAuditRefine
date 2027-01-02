@@ -1222,7 +1222,7 @@ test('the war-room question and the schemas.md line describe leaderboard.post', 
   assert.match(lines[0], /default false/)
   const manifest = schemas.split(/^## /m).find((s) => s.startsWith('Run manifest'))
   assert.doesNotMatch(manifest, /no code reads back/)
-  assert.match(manifest, /The only code that reads it back is `run-stats\.mjs`, and never to resume a run\./)
+  assert.match(manifest, /Two scripts read it back: `run-stats\.mjs`[^\n]*`assert-args-complete\.mjs --prior-manifest`[^\n]*Neither takes run state from it\./)
 })
 
 // --- agents.trial (the fork-trial subagent tier, D18; PIN-12) --------------------------------
