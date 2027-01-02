@@ -46,7 +46,7 @@ The plan has two scores: the mean and the total of its ratings. The script print
 ## When to rate again
 
 - If you change a task's files, `deps` or `requiresTest`, rate that task again. This includes
-  `/red-team`. A new task also changes the facts of the tasks that it depends on.
+  `/red-team`. A new task or a changed `deps` also changes the facts of the tasks that it names.
 - A wrong rating is corrected, and it is never a `/red-team` blocker.
 - `/war` never runs the script as a check.
 - Never run the script on a landed plan. Its new files exist by then, so the facts are different.

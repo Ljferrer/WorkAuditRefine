@@ -508,7 +508,8 @@ upgrades on request, never retroactively).
 4. **Given a SPEC (the input shape):** author the merged plan into `docs/plans/` yourself — Part 1 the
    decision digest distilled from the source spec (citing it), Part 2 the decomposed phases — running the
    intent echo-back **inline** (draft `## Commander's Intent` from the operator's answers, echo it back,
-   explicit confirm) instead of shipping the directive.
+   explicit confirm) instead of shipping the directive. Keep it as a scratch draft until step 5 passes, then
+   write that file.
 5. **Rate the difficulty** of each task, for every kind of draft, before you write the plan file. When you
    rate a task, read [references/difficulty.md](references/difficulty.md). On the draft,
    run `node "${CLAUDE_PLUGIN_ROOT}/skills/war-strategy/assets/plan-difficulty.mjs" <draft>` until it exits 0

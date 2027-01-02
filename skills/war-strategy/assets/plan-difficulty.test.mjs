@@ -120,6 +120,15 @@ test('difficulty: a submodule task is checked in its submodule at the base gitli
   const rated = run(dir, gone('- Difficulty: 3 — guess'))
   assert.equal(rated.status, 2, rated.out)
   assert.match(rated.out, /Task 1\.1.*vendor\/gone/)
+  assert.match(rated.out, /NOT READ .*it is no submodule there/)
+})
+
+test('difficulty: a call with no plan path, or with two, prints the usage and exits 2', () => {
+  for (const args of [[], ['a.md', 'b.md']]) {
+    const u = spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', env })
+    assert.equal(u.status, 2)
+    assert.match(u.stderr, /usage: plan-difficulty\.mjs <plan\.md>/)
+  }
 })
 
 // ---- the refusals --------------------------------------------------------------------------------
@@ -130,7 +139,7 @@ test('difficulty: one step from the facts passes with a reason, two steps never 
   const files = ['p.js', 'q.js', 'r.js', 's.js']
   const at = d => run(dir, plan(task('1.1', { files, rating: `- Difficulty: ${d} — the protocol is hard` })))
   assert.deepEqual([1, 2, 3, 4, 5].map(d => at(d).status), [1, 0, 0, 0, 1])
-  assert.match(at(1).out, /Phase 1, Task 1\.1: rated 1, but the facts give 3/)
+  assert.match(at(1).out, /REFUSED Phase 1, Task 1\.1: rated 1, but the facts give 3/)
   assert.match(at(5).out, /Phase 1, Task 1\.1: rated 5, but the facts give 3/)
 })
 
@@ -145,6 +154,12 @@ test('difficulty: reason is required when the rating differs from the facts', ()
   }
   assert.equal(at('- Difficulty: 2 — one file, but a hard one').status, 0)
   assert.equal(at('- Difficulty: 2 —\n  the reason is on the next line').status, 0)
+  // The reason ends at the next bullet and at a line of only spaces, so neither text below is a reason.
+  for (const next of ['- Done when: `true`', '  \n  an indented paragraph']) {
+    const followed = at(`- Difficulty: 2\n${next}`)
+    assert.equal(followed.status, 1, next)
+    assert.match(followed.out, /Phase 1, Task 1\.1: .*no reason/)
+  }
 })
 
 test('difficulty: partly rated plans and lines that do not parse are refused', () => {
@@ -194,6 +209,8 @@ test('difficulty: an old plan gives n/a and exits 0', () => {
 test('difficulty: the parser keys a task by phase and task id', () => {
   const rating = d => `- **Difficulty:** ${d} – why`
   const text = `- **Difficulty:** the 1 to 5 score of a task\n## Phase 1 — One\n${task('1', { rating: rating(1) })}`
+    // A code span opens no fence. A tilde fence opens one, also with a backtick in its info string.
+    + '```x``` is a code span\n~~~ `x`\n### Task 8: a fenced example\n~~~\n'
     + `## Phase 2: Two\n${task('T1', { rating: rating(2) })}\n\`\`\`\`\n### Task 9: a fenced example\n\`\`\`\n${rating(5)}\n\`\`\`\`\n`
   const { tasks, problems } = parsePlan(text)
   assert.deepEqual(problems, [])
@@ -201,22 +218,31 @@ test('difficulty: the parser keys a task by phase and task id', () => {
     [['1/1', '1', '1', 1, 'why'], ['2/1', '2', '1', 2, 'why']])
   assert.equal(taskKey('Phase 2', 'Task T1'), '2/1')
   assert.equal(taskKey(2, '2.1'), '2/2.1')
+  const [bare] = parsePlan('## Phase 1\n### Task 1.1: x\n- Files: `a.js`\n').tasks
+  assert.equal(bare.requiresTest, true)
+  assert.equal(bare.targetRepo, 'superproject')
 })
 
 test('difficulty: deps in each live form count, and dependents come from them', () => {
   const text = `## Phase 1 — One\n${task('T1.1')}${task('1.2', { deps: '[T1.1, Task 1.1]  ← wave edge' })}`
     + `${task('1.3', { deps: '[1.1, `1.2`]' })}${task('1.4', { deps: 'none (single task)' })}`
     + `## Phase 2 — Two\n${task('1')}${task('2', { deps: '[1]' })}${task('3', { deps: '[Phase 1 Task 1.4]' })}`
-  const facts = Object.fromEntries(rate(text).rows.map(r => [r.key, [r.facts.deps, r.facts.dependents]]))
-  assert.deepEqual(facts, { '1/1.1': [0, 2], '1/1.2': [1, 1], '1/1.3': [2, 0], '1/1.4': [0, 1],
-    '2/1': [0, 1], '2/2': [1, 0], '2/3': [1, 0] })
+    + task('4', { deps: '[1.2]' })
+  const factsOf = plan => Object.fromEntries(rate(plan).rows.map(r => [r.key, [r.facts.deps, r.facts.dependents]]))
+  assert.deepEqual(factsOf(text), { '1/1.1': [0, 2], '1/1.2': [1, 2], '1/1.3': [2, 0], '1/1.4': [0, 1],
+    '2/1': [0, 1], '2/2': [1, 0], '2/3': [1, 0], '2/4': [1, 0] })
+  // Two other phases have a task 1, so the bare id names neither. It still counts as a dep.
+  const unclear = `## Phase 1\n${task('1')}## Phase 2\n${task('1')}## Phase 3\n${task('2', { deps: '[1]' })}`
+  assert.deepEqual(factsOf(unclear), { '1/1': [0, 0], '2/1': [0, 0], '3/2': [1, 0] })
 })
 
 test('difficulty: the template examples parse, pass the check and keep their Files list', () => {
   const skill = readFileSync(join(HERE, '../SKILL.md'), 'utf8')
   const fences = skill.split(/^### Example [AB] /m).slice(1).map(s => s.match(/^```\n([\s\S]*?)^```$/m)[1])
   assert.equal(fences.length, 2)
-  for (const text of fences) {
+  // Example A says "as the facts say", and Example B says "one step above the facts".
+  const steps = [[0], [1]]
+  for (const [i, text] of fences.entries()) {
     const { tasks } = parsePlan(text)
     assert.ok(tasks.length > 0 && tasks.every(t => t.difficulty !== null && t.reason))
     const without = text.replace(/^- Difficulty: .*\n/gm, '')
@@ -224,7 +250,9 @@ test('difficulty: the template examples parse, pass the check and keep their Fil
     assert.ok(extractFiles(text).length > 0)
     assert.deepEqual(extractFiles(text), extractFiles(without))
     // Both stories change code that exists, and the files of the story are all there.
-    assert.deepEqual(rate(text, () => new Set(tasks.flatMap(t => t.files))).problems, [])
+    const { rows, problems } = rate(text, () => new Set(tasks.flatMap(t => t.files)))
+    assert.deepEqual(problems, [])
+    assert.deepEqual(rows.map(r => r.difficulty - r.score), steps[i])
   }
 })
 
@@ -250,13 +278,16 @@ test('difficulty: steps run the script before the plan is written and after the 
   const RUN = /run `node "\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/war-strategy\/assets\/plan-difficulty\.mjs" <(?:draft|plan)>/i
   const POINTER = /[Ww]hen you rate (?:a|each) task, read \[[^\]]*difficulty\.md`?\]\([^)]*difficulty\.md\)/
   const BEFORE = /before (?:you write )?the plan file/i
+  const MEAN = /prints a number as the mean/ // a draft with no rating exits 0 too, so the exit code is not enough
   const strategy = read('war-strategy/SKILL.md')
   for (const [name, text, needs] of [
-    ['interview stage 5', part(read('war-strategy/references/plan-interview.md'), '**Stage 5', '\n## '), [RUN, POINTER, BEFORE]],
-    ['conversion', part(strategy, '### With-artifact invoke', '\n## 5.'), [RUN, POINTER, BEFORE]],
-    ['handoff directive', part(strategy, '> **Intent interview:**', '### With-artifact invoke'), [RUN, POINTER, BEFORE]],
-    ['war-machine', part(read('war-machine/SKILL.md'), '4. **Write the plan**', '5. **Lint'), [RUN, POINTER, BEFORE]],
-    ['red-team', part(read('red-team/SKILL.md'), '5. **Grill', '6. **Emit'), [RUN, POINTER, /after the last patch/i, /is never a blocker/]],
+    ['interview stage 5', part(read('war-strategy/references/plan-interview.md'), '**Stage 5', '\n## '), [RUN, POINTER, BEFORE, MEAN]],
+    ['conversion', part(strategy, '### With-artifact invoke', '\n## 5.'), [RUN, POINTER, BEFORE, MEAN]],
+    ['conversion step 4', part(strategy, '4. **Given a SPEC', '5. **Rate the difficulty**'), [/scratch draft until step 5 passes, then write that file/]],
+    ['handoff directive', part(strategy, '> **Intent interview:**', '### With-artifact invoke'), [RUN, POINTER, BEFORE, MEAN]],
+    ['war-machine', part(read('war-machine/SKILL.md'), '4. **Write the plan**', '5. **Lint'), [RUN, POINTER, BEFORE, MEAN]],
+    ['red-team', part(read('red-team/SKILL.md'), '5. **Grill', '6. **Emit'), [RUN, POINTER, /after the last patch/i, /is never a blocker/,
+      /correct that rating/, /If a patch changed a task's `Files:`, `deps` or `requiresTest`, rate that task again/]],
   ]) for (const need of needs) assert.match(text, need, name)
   assert.doesNotMatch(read('war/SKILL.md'), /plan-difficulty/, '/war never runs it as a check')
 })

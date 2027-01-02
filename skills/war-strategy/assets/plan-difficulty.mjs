@@ -46,7 +46,8 @@ export function parsePlan(text) {
       if (mark && mark[1][0] === fence[0] && mark[1].length >= fence.length && !mark[2].trim()) fence = null
       continue
     }
-    if (mark) { fence = mark[1]; continue }
+    // Backticks with one more backtick later on the line are a code span, not a fence.
+    if (mark && !(mark[1][0] === '`' && mark[2].includes('`'))) { fence = mark[1]; continue }
     const phaseHead = line.match(/^#{2,3}\s+Phase\s+(\S+)/i)
     const taskHead = line.match(/^#{3,4}\s+Task\s+(\S+)\s*(.*)$/i)
     if (phaseHead) {
