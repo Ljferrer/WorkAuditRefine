@@ -1168,6 +1168,63 @@ test('the schemas.md config lines name postUsageComment and seatMeter', () => {
   assert.ok(keys.includes('seatMeter'))
 })
 
+// --- leaderboard.post (PIN-10 of plan 2026-12-31-usage-leaderboard) ---------------------------------
+// The default is the consent promise, so it is pinned here. End state 4 greps the first title: keep it
+// exact.
+test('leaderboard.post defaults to false', () => {
+  assert.deepEqual(DEFAULTS.leaderboard, { post: false })
+  for (const absent of [{}, { leaderboard: {} }]) assert.equal(fillDefaults(absent).leaderboard.post, false)
+  for (const name of Object.keys(PRESETS)) {
+    assert.equal(Object.hasOwn(PRESETS[name], 'leaderboard'), false, `preset ${name} must not set leaderboard`)
+    assert.equal(presetConfig(name).leaderboard.post, false, `preset ${name}`)
+  }
+})
+
+test('leaderboard accepts only a boolean post and no other key', () => {
+  for (const post of [true, false]) {
+    const r = validate({ leaderboard: { post } })
+    assert.equal(r.valid, true, r.errors.join('; '))
+    assert.equal(fillDefaults({ leaderboard: { post } }).leaderboard.post, post)
+  }
+  // null is refused too: this key is a consent, so it has no "unset" spelling other than absence.
+  for (const bad of ['true', 'false', 1, 0, null, {}, []]) {
+    assert.deepEqual(validate({ leaderboard: { post: bad } }).errors, [`leaderboard.post must be a boolean (got ${JSON.stringify(bad)})`])
+  }
+  for (const bad of [null, true, 'post', []]) {
+    assert.deepEqual(validate({ leaderboard: bad }).errors, ['leaderboard must be an object'])
+  }
+  assert.deepEqual(validate({ leaderboard: { posts: true } }).errors,
+    ['leaderboard.posts is not a known key (post) — run /war-room to regenerate the config'])
+})
+
+test('leaderboard: a config that cannot be read or parsed resolves to no value', () => {
+  const cli = join(__dir, 'war-config.mjs')
+  const dir = mkdtempSync(join(tmpdir(), 'war-config-leaderboard-'))
+  const broken = join(dir, 'broken.json'), on = join(dir, 'on.json')
+  writeFileSync(broken, '{ "leaderboard": { "post": true }')
+  writeFileSync(on, '{ "leaderboard": { "post": true } }')
+  const run = (path) => execFileSync(process.execPath, [cli, path, '--fill-defaults'], { encoding: 'utf8', stdio: 'pipe' })
+  assert.equal(JSON.parse(run(on)).leaderboard.post, true)
+  for (const path of [broken, join(dir, 'absent.json')]) {
+    assert.throws(() => run(path), (e) => e.status === 1 && e.stdout === '', `${path} must exit 1 and print no config`)
+  }
+})
+
+test('the war-room question and the schemas.md line describe leaderboard.post', () => {
+  const bullets = readDoc('skills/war-room/SKILL.md').match(/^\s*- `leaderboard\.post` [^\n]*$/gm) || []
+  assert.equal(bullets.length, 1, '/war-room step 2 must carry exactly one leaderboard.post bullet line')
+  assert.match(bullets[0], /default `false`/)
+  assert.match(bullets[0], /only an explicit `true` enables/)
+  assert.match(bullets[0], /In a shared config, `true` turns on the question for each user of the project\. Each person still decides on each post\./)
+  const schemas = readDoc('skills/war/references/schemas.md')
+  const lines = schemas.match(/^\s*leaderboard: \{ post \},[^\n]*$/gm) || []
+  assert.equal(lines.length, 1, 'schemas.md must carry exactly one leaderboard: config line')
+  assert.match(lines[0], /default false/)
+  const manifest = schemas.split(/^## /m).find((s) => s.startsWith('Run manifest'))
+  assert.doesNotMatch(manifest, /no code reads back/)
+  assert.match(manifest, /The only code that reads it back is `run-stats\.mjs`, and never to resume a run\./)
+})
+
 // --- agents.trial (the fork-trial subagent tier, D18; PIN-12) --------------------------------
 // A validated tier beside agents.redteam and agents.snipe, read fail-open by /war-strategy's plan
 // interview. Defaulted in DEFAULTS and re-pinned by every preset (A9); no agents/*.md card.
