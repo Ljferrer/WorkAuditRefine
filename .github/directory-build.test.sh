@@ -438,8 +438,8 @@ row 'DB6: hooks, tools and the MCP server give the results of the source' judge 
 mutant; rm "$T/mutant/skills/_shared/war-memory.mjs" "$T/mutant/skills/war/references/finding-class.md"
 red 'DB6: a build without one runtime module fails' 'the MCP server: source exit' judge runs "$T/mutant"
 cp "$T/log" "$T/db6.log"
-row 'DB6: the missing module is a dead import' grep -qF 'dead import in' "$T/db6.log"
-row 'DB6: the missing reference is a dead plugin path' grep -qF 'dead plugin path in' "$T/db6.log"
+row 'DB6: the missing module is a dead import' grep -q 'dead import in .*war-memory\.mjs' "$T/db6.log"
+row 'DB6: the missing reference is a dead plugin path' grep -q 'dead plugin path in .*finding-class\.md' "$T/db6.log"
 
 if [ "$fails" -gt 0 ]; then printf '%d of %d rows failed\n' "$fails" "$n"; exit 1; fi
 printf '%d rows passed\n' "$n"
