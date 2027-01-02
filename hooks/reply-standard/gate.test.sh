@@ -201,6 +201,17 @@ PY
   out="$(run_meter 'x' 2>&1)"; rc=$?
   if [ "$rc" -eq 0 ] && [ "$out" = 'write refused' ] && old_rows_stay; then pass "meter.log: a failed write is silent and leaves no temporary file: $before"; else fail "meter.log: a failed write is silent and leaves no temporary file: $before (rc=$rc out=$out)"; fi
 done
+# A failed delete of a log with no valid row is silent.
+printf 'not json\n' > "$TMP/meter.log"
+cat > "$TMP/meter.py" <<'PY'
+import pathlib
+def refuse(self, *args, **kwargs):
+    print("delete refused", flush=True)
+    raise OSError("no delete")
+pathlib.Path.unlink = refuse
+PY
+out="$(run_meter 'x' 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && [ "$out" = 'delete refused' ] && [ -f "$TMP/meter.log" ]; then pass 'meter.log: a failed delete is silent, exit 0'; else fail "meter.log: a failed delete is silent, exit 0 (rc=$rc out=$out)"; fi
 cp "$HERE/meter.py" "$TMP/meter.py"
 
 # Cases 16-20: the subagent pair — SubagentStart card injection and SubagentStop metering.
