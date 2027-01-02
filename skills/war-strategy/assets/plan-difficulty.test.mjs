@@ -118,6 +118,15 @@ test('difficulty: a submodule task is checked in its submodule at the base gitli
   assert.match(r.out, /Task 1\.1: 4 files, 2 exist/)
   assert.match(r.out, /Task 1\.2: 2 files, 2 exist/, 'a gitlink path counts as existing')
 
+  // A trailing slash or a leading ./ on the value changes nothing: the parser drops it, so a prefixed path still strips.
+  for (const slashed of ['vendor/lib/', '`vendor/lib/`', 'vendor/lib//', './vendor/lib']) {
+    assert.equal(parsePlan(plan(task('1.1', { files, repo: slashed }))).tasks[0].targetRepo, 'vendor/lib', slashed)
+    assert.match(run(dir, plan(task('1.1', { files, repo: slashed }))).out, /Task 1\.1: 4 files, 2 exist/, slashed)
+  }
+  // A leading ./ on a listed file changes nothing either, with the submodule prefix or without it.
+  const dotted = plan(task('1.1', { files: ['./vendor/lib/in/x.js', './in/x.js'], repo: 'vendor/lib' }))
+  assert.match(run(dir, dotted).out, /Task 1\.1: 2 files, 2 exist/)
+
   // A repository that cannot be read gives no number. It never counts the files as new.
   const gone = rating => plan(task('1.1', { files, repo: 'vendor/gone', rating }))
   const old = run(dir, gone())

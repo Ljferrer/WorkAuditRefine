@@ -88,7 +88,8 @@ function readFields(t, problems) {
   t.deps = (deps.match(/\[([^\]]*)\]/)?.[1] ?? (/^none\b/i.test(deps) ? '' : deps)).replaceAll('`', '')
     .split(',').map(s => s.trim()).filter(Boolean)
   t.requiresTest = !/^false\b/i.test(field('requiresTest')) // an absent field keeps the strict default
-  t.targetRepo = field('target repo').replaceAll('`', '').match(/^\S+/)?.[0] ?? 'superproject'
+  // No leading ./ and no trailing slash, so the gitlink lookup and the prefix in inRepo read the same value.
+  t.targetRepo = (field('target repo').replaceAll('`', '').match(/^\S+/)?.[0] ?? 'superproject').replace(/^\.\//, '').replace(/\/+$/, '')
 
   const at = lines.flatMap((l, i) => (RATING_LIKE.test(l) ? [i] : []))
   const found = at.length === 1 ? lines[at[0]].match(RATING) : null
@@ -150,7 +151,10 @@ export function ratePlan({ tasks, problems }, treeOf) {
 }
 
 // A path in a submodule task can start at the superproject or at the submodule.
-const inRepo = (file, repo) => (file.startsWith(`${repo}/`) ? file.slice(repo.length + 1) : file).replace(/^\.\//, '').replace(/\/$/, '')
+const inRepo = (file, repo) => {
+  const f = file.replace(/^\.\//, '') // before the prefix test, so ./<repo>/x strips too
+  return (f.startsWith(`${repo}/`) ? f.slice(repo.length + 1) : f).replace(/\/$/, '')
+}
 
 // gitTrees(repo, base): the treeOf of a real repository. A base that is no commit throws here.
 function gitTrees(repo, base) {
@@ -174,7 +178,7 @@ function gitTrees(repo, base) {
     if (!cache.has(target)) {
       if (target === 'superproject') cache.set(target, list(root, commit))
       else {
-        const link = git(root, '--literal-pathspecs', 'ls-tree', '--full-tree', commit, '--', target.replace(/\/$/, '')).match(/^160000 commit (\S+)/)
+        const link = git(root, '--literal-pathspecs', 'ls-tree', '--full-tree', commit, '--', target).match(/^160000 commit (\S+)/)
         if (!link) throw new Error('it is no submodule there')
         cache.set(target, list(join(root, target), link[1]))
       }
