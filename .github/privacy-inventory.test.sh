@@ -220,7 +220,8 @@ function pv3() {
     const units = f.endsWith('.md') ? text.replace(/\n(?!\n|[|\-#])/g, ' ').split('\n').flatMap(l => (l.startsWith('|') ? [l] : l.split(/(?<=[.:!?])\s+/))) : text.split(/\n\s*\n/)
     for (const u of units.filter(u => u.includes('card.log'))) {
       seen++
-      if (!/delet|unlink|older version/i.test(u)) bad(`${f} says that this version keeps card.log: ${u.trim().slice(0, 160)}`)
+      const deleted = /delet|unlink/i.test(u) && !/\b(?:never|not|nothing) delet/i.test(u)
+      if (!deleted && !/older version/i.test(u)) bad(`${f} says that this version keeps card.log: ${u.trim().slice(0, 160)}`)
     }
   }
   if (seen < 4) bad(`only ${seen} texts name card.log`)
@@ -230,7 +231,7 @@ function pv3() {
 // Each kind names the first cell of its row. A `gh` verb that is no known read is a write, so a new
 // verb has no row and makes this red.
 const GH_READ = /^(?:issue|pr|label|repo|release|run|workflow|search) (?:view|list|status|diff|checks|issues|prs)$/
-const LOCAL = { 'gh auth switch': 'it changes the active account of `gh` on this computer', 'gh auth status': 'a read' }
+const LOCAL = { 'gh auth switch': 'it changes the active account of `gh` on this computer' }
 const KINDS = {
   'gh issue close': 'Closed issues', 'gh issue comment': 'Comments', 'gh issue edit': 'Labels', 'gh pr create': 'Pull requests',
   'gh issue create': 'Issues', 'gh label create': 'Labels',
@@ -280,7 +281,7 @@ const AUTHOR_FILES = {
 function pv4() {
   const rows = sends(), first = new Map(rows.map(r => [r[0], r]))
   const hits = collect(sendKeys)
-  settle('send', hits, k => k in KINDS && first.has(KINDS[k]), Object.fromEntries(Object.entries(LOCAL).filter(([k]) => hits.has(k))), 14)
+  settle('send', hits, k => k in KINDS && first.has(KINDS[k]), LOCAL, 14)
   for (const k of Object.keys(KINDS)) if (!hits.has(k) && !k.startsWith('gh ')) bad(`the scan finds no ${k}`)
   for (const f of shipped.filter(f => AUTHOR.test(read(f)))) {
     const by = AUTHOR_FILES[f]
@@ -345,6 +346,8 @@ mutant; edit README.md '](PRIVACY.md' '](OTHER.md'
 red 'PV3: a README without the link is refused' pv3 'no link to PRIVACY.md'
 say README.md 'The scripts write `card.log`/`meter.log` beside themselves. Older versions did too.'
 red 'PV3: a README that says this version keeps card.log is refused' pv3 'README.md says that this version keeps card.log'
+say README.md 'WAR never deletes `card.log`.'
+red 'PV3: a README that says WAR never deletes it is refused' pv3 'README.md says that this version keeps card.log'
 say skills/war-room/SKILL.md 'The start of each prompt goes to `card.log`.'
 red 'PV3: skill text that says it is refused' pv3 'skills/war-room/SKILL.md says that this version keeps card.log'
 

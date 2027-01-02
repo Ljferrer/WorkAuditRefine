@@ -20,7 +20,7 @@ public issue, with no question first.
    Nobody writes a reason only to keep the item.
 3. **A second table for what leaves the computer.** It names each kind of send, and who can read it.
 4. **Three posts to the author, each after a yes.** They are the usage comment, the `/war-review` issue and
-   the seed-candidate issue. The user sees the exact text first. An unattended run posts none of them.
+   the seed-candidate issue. The user sees the text first. Without a yes, WAR posts none of them.
 5. **One log can help to improve WAR itself.** It is `subagent-meter.log`. It is off by default, it holds no
    reply text, and WAR never sends it.
 6. **A test finds the items.** `.github/privacy-inventory.test.sh` scans the shipped files for folders, store
