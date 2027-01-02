@@ -59,3 +59,5 @@ metadata:
 **How to apply:** verify each `phaseClose: true` finding by reading the file at the landed tip, never by its disposition tag. If a finding lands as `demote:terminal-pass`, treat it as an open follow-up.
 
 Related: [[phase-close-polish-revert-can-silently-orphan-a-subset-of-absorbed-findings]], [[readme-status-blurb-homes-list-is-editorial-not-exhaustive]].
+
+> archived 2027-01-01: resolved — moved to archive

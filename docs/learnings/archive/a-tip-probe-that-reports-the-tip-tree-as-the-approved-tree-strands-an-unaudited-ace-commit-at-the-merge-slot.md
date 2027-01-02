@@ -57,3 +57,5 @@ Test gap at land: the tip-probe test in `skills/war/assets/workflow-template.eng
 **Lead recovery.** This hold is a held:escalation with an approved pin and an unaudited ace commit on top. See [[held-escalation-lead-manual-completion]] and [[turning-an-always-hold-signal-into-a-fix-route-stales-every-reader-that-assumed-it-held]].
 
 **Grounding note.** Phase 4 held at a5a30fe5 on `integration/2026-11-08-doc-truth-drift-and-adr-hygiene/phase-4`, and the Lead landed it by hand at a31facc4. The run-scoped `_refinery` worktree HEAD equaled that tip (rung 2). The `sameCommit` block and its "fail toward moved" log were found in `tipProbe` there. Verify still present before acting.
+
+> archived 2027-01-02: resolved — moved to archive

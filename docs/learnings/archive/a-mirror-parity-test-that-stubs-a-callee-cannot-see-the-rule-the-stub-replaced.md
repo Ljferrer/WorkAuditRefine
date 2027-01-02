@@ -44,3 +44,5 @@ Also check what filters the rows before they reach the compiled slice.
 
 Verify still present before acting. Found in `skills/war/assets/steer.test.mjs` (`engineRules`), `skills/war/assets/steer.mjs` and `skills/war/assets/workflow-template.js` at landed tip 53a92024.
 Related: [[weak-test-assertion-passes-without-feature-being-exercised]], [[steer-and-flame-scripts-landed-with-known-residuals]].
+
+> archived 2027-01-01: resolved — moved to archive

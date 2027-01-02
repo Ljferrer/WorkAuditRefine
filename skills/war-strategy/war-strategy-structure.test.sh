@@ -22,7 +22,7 @@
 # header line, knob and Stage-1b pointer are pinned too), the Stage-1b classify sentence + its three
 # mappings + pointer,
 # the Stage-2 pair-beat bullet + the `Trials: t` status line, the Stage-3 read-aloud, the
-# Stage-4 sweep row + Trials-block enumeration, the Terminal-state usage-comment duty, the
+# Stage-4 sweep row + Trials-block enumeration, the opt-in usage-comment rows (#2997), the
 # two new decisive-slot rows, the SKILL-side Trials-run-block template law + §4 sentence +
 # HANDOFF classify clause, and a lacks_doc_i OLD-absent twin on the retired
 # `[assumed]`-first consumer wording), the interview doctrine's
@@ -570,10 +570,58 @@ doc_f '`Locked: <n> · Open forks: <m> · Qk/14 · Trials: t`'
 doc_f 'Read the trial count and the trial wall time aloud'
 doc_f 'run the `TRIAL-<n> · sweep` row here and again after any check edit'
 doc_f 'with the Trials run block beside it'
-# Terminal state: the #2436 usage comment follows the written file (D9); Stage 5 keeps
-# its two silent pre-write gates.
-doc_f 'After the file is written, post the usage comment on #2436'
+# Terminal state: Stage 5 keeps its two silent pre-write gates.
 doc_f 'Stage 5 stays the two'
+# The usage comment is opt-in (plan 2026-12-31-directory-build, PIN-6, PIN-7). Both texts that
+# tell an interviewer to post are read whole, with their lines joined, and each is checked on its
+# own, so one text never carries the other. The first row below fails when either text is empty.
+# End state 5 greps three of the four `usage comment` row names: keep them exact.
+# r13 below holds the absence of the retired unconditional sentence.
+join_lines() { tr '\n' ' ' | tr -s ' '; }
+uc_text="$(awk 'index($0, "**The usage comment.**") == 1 { f = 1 } f && /^## / { exit } f' "$TRIALS" | join_lines)"
+ts_text="$(awk '$0 == "## Terminal state" { f = 1; next } f && /^## / { exit } f' "$DOCTRINE" | join_lines)"
+if [ -n "$uc_text" ] && [ -n "$ts_text" ]; then
+  printf 'ok - the usage-comment text and the Terminal-state text are both non-empty\n'
+else
+  printf 'not ok - the usage-comment text or the Terminal-state text is empty\n'
+  fails=$((fails + 1))
+fi
+usage_row() { # $1=row name  $2=0 when the row holds
+  if [ "$2" -eq 0 ]; then
+    printf 'ok - %s\n' "$1"
+  else
+    printf 'not ok - %s\n' "$1"
+    fails=$((fails + 1))
+  fi
+}
+asks_first() { # $1=text — the key, then the exact text, then the question, then the yes
+  case "$1" in
+    *'`interview.postUsageComment` is `true`'*'how the operator the exact text'*[Aa]'sk whether to post it'*'only after a yes'*) return 0 ;;
+  esac
+  return 1
+}
+asks_first "$uc_text" && asks_first "$ts_text"
+usage_row 'usage comment asks first' $?
+no_plan_path() { # the template opens with the date, and neither text names the placeholder
+  case "$uc_text$ts_text" in *'<plan path>'*) return 1 ;; esac
+  case "$uc_text" in *'``` <date> · trials: '*) return 0 ;; esac
+  return 1
+}
+no_plan_path
+usage_row 'usage comment has no plan path' $?
+never_afk() { # $1=text
+  case "$1" in *'Under `--afk`, never post it'*) return 0 ;; esac
+  return 1
+}
+never_afk "$uc_text" && never_afk "$ts_text"
+usage_row 'usage comment never posts under --afk' $?
+old_duty_absent() {
+  case "$uc_text" in *'After the plan file is written'*|*'issue body holds the template'*) return 1 ;; esac
+  case "$uc_text" in *'the only home of the template'*) return 0 ;; esac
+  return 1
+}
+old_duty_absent
+usage_row 'usage comment old duty absent' $?
 # The decisive-slots table: the assumptions row names the real red-team lens + probe, and
 # the two new rows route fork trials and pair beats to their consumers.
 doc_f "\`/red-team\`'s \`dependency-feasibility\` lens and \`dep-resolves\` probe"
@@ -793,6 +841,11 @@ lacks_char_i "$r11a$r11b"
 r12a='three recorded'
 r12b=' shapes'
 lacks_char_i "$r12a$r12b"
+# r13 (#2997): the retired unconditional duty to post. Paired positive: the `usage comment asks
+# first` row above reads the live conditional text in the same section.
+r13a='after the file is written, '
+r13b='post the usage comment on #2436'
+lacks_doc_i "$r13a$r13b"
 
 # Positive controls for each assembled absence pattern (#1308, D8/D11). The assembled
 # literals are unfindable by any grep, so a one-character fragment typo would leave a
@@ -863,6 +916,9 @@ ctl 11 "$f11a$f11b" "$r11a$r11b" lacks_char_i
 f12a='Three Recorded'
 f12b=' Shapes'
 ctl 12 "$f12a$f12b" "$r12a$r12b" lacks_char_i
+f13a='After The File Is Written, '
+f13b='Post The Usage Comment On #2436'
+ctl 13 "$f13a$f13b" "$r13a$r13b" lacks_doc_i
 
 # Commander's Intent sits BEFORE ## Build order inside the merged plan template.
 # Locators anchor to the verbatim arrow-bearing template lines (unique to the merged-template

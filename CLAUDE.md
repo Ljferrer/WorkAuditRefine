@@ -28,11 +28,11 @@ node --test 'skills/**/*.test.mjs'
 node --test skills/war/assets/war-config.test.mjs
 bash hooks/validate-worktree-scope.test.sh
 
-# All shell tests — anchor to hooks/ and skills/; a repo-root find picks up
+# All shell tests — name the three folders; a repo-root find picks up
 # ~100 stale duplicates under .claude/worktrees/
-for f in $(find hooks skills -name '*.test.sh' | sort); do bash "$f" || exit 1; done
+for f in $(find .github hooks skills -name '*.test.sh' | sort); do bash "$f" || exit 1; done
 
-# Redaction lint (exactly what CI runs — the only thing CI runs)
+# Redaction lint (exactly what CI runs on a pull request)
 node skills/_shared/war-memory.mjs lint docs/learnings/
 
 # Memory queries / index render — ALWAYS pass --local; the cwd fallback

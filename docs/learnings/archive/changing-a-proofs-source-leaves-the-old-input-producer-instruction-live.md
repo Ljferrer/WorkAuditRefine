@@ -41,3 +41,5 @@ Retire it, or state in the plan why it stays.
 Check both the dispatched prompt and the standing card (see [[standing-instruction-vs-dispatched-prompt-coverage-split]]).
 
 Related: [[contract-cardinality-change-leaves-singular-prose-that-no-value-guard-reads]], [[default-flip-must-audit-all-doc-surfaces]].
+
+> archived 2027-01-01: resolved — moved to archive

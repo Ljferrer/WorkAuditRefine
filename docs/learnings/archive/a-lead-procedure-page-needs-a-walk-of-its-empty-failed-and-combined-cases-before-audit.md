@@ -37,3 +37,5 @@ For each step, ask: what if there is nothing to do, what if the earlier step fai
 Answer a rare case with one stop sentence, not a new procedure: [[a-rare-case-in-a-prompt-gets-one-stop-sentence-not-a-procedure]].
 
 Audit findings resolved in a fix round before land are recorded here as pattern, not live instance. The live gaps are in [[the-operator-notes-engine-landed-with-known-residuals]].
+
+> archived 2027-01-01: resolved — moved to archive

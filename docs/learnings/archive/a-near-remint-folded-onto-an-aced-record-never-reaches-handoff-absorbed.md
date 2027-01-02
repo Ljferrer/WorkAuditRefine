@@ -52,3 +52,5 @@ Same family: [[new-record-signal-computed-but-dropped-by-a-pre-existing-explicit
 - Same file, handoff block: `absorbed: Object.entries(bySha)` builds titles only.
 
 Found at landed tip 293edc46 @ phase 1, read through the run's `_refinery` worktree (branch head 37560c72, the land merge's source, same tree).
+
+> archived 2027-01-02: resolved — moved to archive

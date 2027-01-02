@@ -55,3 +55,5 @@ metadata:
 [[terminal-phase-close-polish-absorb-finding-has-no-further-round-to-land-it]] (why the doc cascade first shipped stale)
 [[parkask-object-identity-dedup-breaks-under-per-round-fresh-copy-minorsof]] (the #1563-fix residual, since fixed)
 [[standing-instruction-vs-dispatched-prompt-coverage-split]] (FINDING-PATH FORM landed dispatched-prompt-only)
+
+> archived 2027-01-02: resolved — moved to archive

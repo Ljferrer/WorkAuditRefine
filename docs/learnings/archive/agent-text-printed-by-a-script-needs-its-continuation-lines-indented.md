@@ -41,3 +41,5 @@ A test with only an escape character does not cover this.
 
 Verify still present before acting. Found as `clean` in `skills/war/assets/steer.mjs` at landed tip 652005c8.
 Related: [[steer-and-flame-scripts-landed-with-known-residuals]].
+
+> archived 2027-01-01: resolved — moved to archive

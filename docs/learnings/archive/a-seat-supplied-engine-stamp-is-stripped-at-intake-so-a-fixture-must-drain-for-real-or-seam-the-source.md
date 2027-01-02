@@ -37,3 +37,5 @@ Two ways reach a row with a real `drainCause`:
 Prefer form 1. Use form 2 only when no cheap fixture reaches the drain path at the code under test. A test-fidelity seat flagged form 2 as a Nit note (less faithful, but not vacuous).
 
 Locate-cue: verify still present before acting — found at `skills/war/assets/workflow-template.js` (`const normalizeFinding = f =>`) and the `DRAINED` seam in `skills/war/assets/workflow-template.engine-1.test.mjs` @ phase 6, read in the seed-1 task worktree whose tree equals the integrated tip.
+
+> archived 2027-01-02: resolved — moved to archive

@@ -31,3 +31,5 @@ A negative assert on that text then depends on test order.
 That override looks redundant and is not. Keep its comment, so a cleanup does not remove it.
 
 Verify still present before acting. Found in `skills/war/assets/workflow-template.steering-1.test.mjs` (`THIRD_TASK`) and `skills/war/assets/workflow-template.js` (`task.planSlice +=`) at landed tip 53a92024.
+
+> archived 2027-01-01: resolved — moved to archive

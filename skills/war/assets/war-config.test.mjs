@@ -1000,8 +1000,8 @@ test('hooks: non-object and unknown keys rejected (memory.* precedent)', () => {
 // The hooks/memory validate() shape: isObj guard, unknown-key loop, each of the three bounds a
 // positive integer, an explicit null key read as unset via `!= null` (the run.maxParallel idiom,
 // never hooks' `!== null`). The three integer bounds are named here, never read from
-// Object.keys(DEFAULTS.interview): the boolean knob alwaysAskAdvancedPlanning (PIN-13) sits beside
-// them and has its own `pst T1.4:` tests. No preset sets the section, nothing threads it into
+// Object.keys(DEFAULTS.interview): the boolean knobs alwaysAskAdvancedPlanning (PIN-13) and
+// postUsageComment sit beside them and have their own tests below. No preset sets the section, nothing threads it into
 // Workflow args (the phase engine never reads it). Delete-the-feature: drop DEFAULTS.interview or
 // the validate() block → the deepEqual, the rejections and the war-room presence pins go red.
 const INTERVIEW_INT_KEYS = ['trialWallSeconds', 'commandTimeoutSeconds', 'excerptLines']
@@ -1011,8 +1011,8 @@ test('interview: object guard, unknown key rejected, positive integers, null key
     'DEFAULTS.interview carries the three ratified integer bounds at the D7 values')
   // Key-set pin: the value deepEqual above reads named keys only, so an added or dropped key in
   // DEFAULTS.interview would pass it. This row pins the key names and never the knob's default value.
-  assert.deepEqual(Object.keys(DEFAULTS.interview).sort(), [...INTERVIEW_INT_KEYS, 'alwaysAskAdvancedPlanning'].sort(),
-    'DEFAULTS.interview carries exactly the four ratified keys')
+  assert.deepEqual(Object.keys(DEFAULTS.interview).sort(), [...INTERVIEW_INT_KEYS, 'alwaysAskAdvancedPlanning', 'postUsageComment'].sort(),
+    'DEFAULTS.interview carries exactly the five ratified keys')
   // valid
   assert.equal(validate({}).valid, true)
   assert.equal(validate({ interview: { trialWallSeconds: 60, commandTimeoutSeconds: 30, excerptLines: 5 } }).valid, true)
@@ -1031,7 +1031,7 @@ test('interview: object guard, unknown key rejected, positive integers, null key
   // unknown key: a courtesy error naming the key and /war-room (the memory.* precedent)
   const typo = validate({ interview: { trialWallSecond: 600 } })
   assert.equal(typo.valid, false)
-  assert.match(typo.errors.join('\n'), /interview\.trialWallSecond is not a known key \(trialWallSeconds\|commandTimeoutSeconds\|excerptLines\|alwaysAskAdvancedPlanning\)/)
+  assert.match(typo.errors.join('\n'), /interview\.trialWallSecond is not a known key \(trialWallSeconds\|commandTimeoutSeconds\|excerptLines\|alwaysAskAdvancedPlanning\|postUsageComment\)/)
   // null section rejected: the isObj guard, byte-named like hooks/memory
   for (const bad of [null, 'x', 7, []]) {
     const r = validate({ interview: bad })
@@ -1111,7 +1111,61 @@ test('pst T1.4: schemas.md interview: config line names alwaysAskAdvancedPlannin
   const lines = schemas.match(/^\s*interview: \{[^}\n]*\},[^\n]*$/gm) || []
   assert.equal(lines.length, 1, 'schemas.md must carry exactly one interview: config line')
   const keys = lines[0].match(/^\s*interview: \{([^}]*)\}/)[1].split(',').map((s) => s.trim())
-  assert.deepEqual(keys, ['trialWallSeconds', 'commandTimeoutSeconds', 'excerptLines', 'alwaysAskAdvancedPlanning'])
+  assert.deepEqual(keys, ['trialWallSeconds', 'commandTimeoutSeconds', 'excerptLines', 'alwaysAskAdvancedPlanning', 'postUsageComment'])
+})
+
+// --- the two opt-in keys: interview.postUsageComment (PIN-6) and hooks.seatMeter (PIN-18) ---------
+// Plan 2026-12-31-directory-build. Both are off unless the user sets an explicit true. The default is
+// the privacy promise, so it is pinned here. End state 5 greps the first title: keep it exact.
+test('postUsageComment defaults to false', () => {
+  assert.equal(DEFAULTS.interview.postUsageComment, false)
+  assert.equal(fillDefaults({}).interview.postUsageComment, false)
+  for (const name of Object.keys(PRESETS)) assert.equal(presetConfig(name).interview.postUsageComment, false, `preset ${name}`)
+})
+
+test('seatMeter defaults to false', () => {
+  assert.equal(DEFAULTS.hooks.seatMeter, false)
+  assert.equal(fillDefaults({}).hooks.seatMeter, false)
+  for (const name of Object.keys(PRESETS)) assert.equal(presetConfig(name).hooks.seatMeter, false, `preset ${name}`)
+})
+
+test('postUsageComment and seatMeter accept true, false and null, and reject a non-boolean', () => {
+  for (const [section, key] of [['interview', 'postUsageComment'], ['hooks', 'seatMeter']]) {
+    for (const v of [true, false, null]) {
+      const r = validate({ [section]: { [key]: v } })
+      assert.equal(r.valid, true, `${section}.${key} ${JSON.stringify(v)} must validate (${r.errors.join('; ')})`)
+    }
+    for (const bad of ['true', 1, 0, {}, []]) {
+      const r = validate({ [section]: { [key]: bad } })
+      assert.equal(r.valid, false, `${section}.${key} ${JSON.stringify(bad)} must be rejected`)
+      assert.match(r.errors.join('\n'), new RegExp(`${section}\\.${key} must be a boolean`))
+      assert.doesNotMatch(r.errors.join('\n'), /is not a known key/)
+    }
+  }
+  assert.match(validate({ hooks: { seatMetre: true } }).errors.join('\n'),
+    /hooks\.seatMetre is not a known key \(replyStandard\|seatMeter\|valeMarkdown\|valeStyle\)/)
+})
+
+test('the war-room bullets name postUsageComment and seatMeter', () => {
+  const warRoom = readDoc('skills/war-room/SKILL.md')
+  const interview = warRoom.match(/^\s*- `interview\.trialWallSeconds` \/ [^\n]*$/gm) || []
+  assert.equal(interview.length, 1, '/war-room step 2 must carry exactly one interview bullet line')
+  assert.ok(interview[0].includes('`interview.postUsageComment`'), 'the interview bullet must name interview.postUsageComment')
+  const seat = warRoom.match(/^\s*- `hooks\.seatMeter` [^\n]*$/gm) || []
+  assert.equal(seat.length, 1, '/war-room step 2 must carry exactly one hooks.seatMeter bullet line')
+  assert.match(seat[0], /only an explicit `true` enables/, 'seatMeter has the opposite polarity to replyStandard')
+})
+
+test('the schemas.md config lines name postUsageComment and seatMeter', () => {
+  const schemas = readDoc('skills/war/references/schemas.md')
+  const interview = schemas.match(/^\s*interview: \{([^}\n]*)\},/m)
+  assert.ok(interview, 'schemas.md must carry the interview: config line')
+  assert.ok(interview[1].split(',').map((s) => s.trim()).includes('postUsageComment'))
+  const hooks = schemas.match(/^\s*hooks: \{[\s\S]*?\},/m)
+  assert.ok(hooks, 'schemas.md must carry the hooks: config block')
+  const keys = [...hooks[0].matchAll(/^\s*(?:hooks: \{ )?(\w+)(?:,| \},)/gm)].map((m) => m[1])
+  assert.deepEqual(keys.sort(), Object.keys(DEFAULTS.hooks).sort(), 'one line per hooks key')
+  assert.ok(keys.includes('seatMeter'))
 })
 
 // --- agents.trial (the fork-trial subagent tier, D18; PIN-12) --------------------------------
@@ -2240,7 +2294,7 @@ test('coverage meta-test: none of the *.test.sh files sit under a pruned path', 
   for (const p of found) {
     const rel = relative(REPO_ROOT, p)
     assert.ok(!rel.includes('node_modules'), `*.test.sh inside node_modules would be pruned: ${rel}`)
-    assert.ok(!rel.startsWith('.git'), `*.test.sh inside .git would be pruned: ${rel}`)
+    assert.ok(!rel.startsWith('.git/'), `*.test.sh inside .git would be pruned: ${rel}`)
   }
 })
 

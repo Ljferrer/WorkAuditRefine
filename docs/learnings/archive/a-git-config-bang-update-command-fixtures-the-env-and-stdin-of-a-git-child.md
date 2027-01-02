@@ -48,3 +48,5 @@ A token grep proves nothing about the call site, see [[a-phrase-grep-end-state-p
 Locate-cue: verify still present before acting. The `HYG.stdin` row and the `reuse-gap(submodules-ready): the init runs with GIT_TERMINAL_PROMPT=0` row in `skills/war/assets/provision-worktrees.core.test.sh` @ phase 1, landed tip d2fafed7.
 
 Related: [[fix-the-finding-class-not-the-site-and-prove-every-new-guard-red-before-commit]], [[weak-test-assertion-passes-without-feature-being-exercised]], [[a-path-handed-to-git-after-double-dash-is-a-glob-pathspec-so-set-git-literal-pathspecs]].
+
+> archived 2027-01-02: resolved — moved to archive

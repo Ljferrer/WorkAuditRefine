@@ -51,3 +51,5 @@ Locate-cue: verify still present before acting. `STAGED_RUN` reads the flag in `
 Read in the run's `_refinery` worktree at 6c4f0f4e, the gate-audited sha whose tree the land merge 99d325fd keeps.
 
 Related: [[a-new-workflow-template-test-file-must-wrap-each-compile-site-in-runform-and-import-it-on-its-own-two-space-line]], [[a-whitespace-strip-turns-a-column-0-top-level-proxy-into-a-false-positive]].
+
+> archived 2027-01-01: resolved — moved to archive
