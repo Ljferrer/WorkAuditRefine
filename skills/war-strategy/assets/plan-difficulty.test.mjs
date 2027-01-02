@@ -98,6 +98,12 @@ test('difficulty: existence is read at the commit of --base, never in the workin
   const bad = run(dir, text, '--base', 'no-such-commit')
   assert.equal(bad.status, 2)
   assert.match(bad.out, /no commit no-such-commit in /)
+  // The steps pass no --repo, so the default must be the current folder.
+  const file = join(TMP, 'no-repo-flag.md')
+  writeFileSync(file, text)
+  const here = spawnSync(process.execPath, [CLI, file], { cwd: dir, encoding: 'utf8', env })
+  assert.equal(here.status, 0, here.stderr)
+  assert.match(here.stdout, /3 files, 2 exist/)
 })
 
 test('difficulty: a submodule task is checked in its submodule at the base gitlink', () => {
