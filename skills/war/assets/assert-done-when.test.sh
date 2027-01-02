@@ -82,6 +82,9 @@
 #       the command's own result.
 #   31. a failed command-file scan (awk stubbed) -> exit 2.
 #   32. after a command-position cd or pushd no later node --test is probed (fail-open).
+#   33. the watchdog teardown prints no job notice: a BASH_ENV DEBUG trap
+#       delays `wait "$watchdog_pid"`, so bash reaps the killed watchdog
+#       before the wait, and stderr must equal the stderr of a plain run.
 #
 # The env-arm greps quote the floor's die literals VERBATIM (embedded $vars
 # included) inside double quotes: the test binds each variable to the runtime
@@ -918,6 +921,35 @@ if [ "$RC32a" -eq 0 ] && ! printf '%s' "$ERR32a" | grep -qF 'missing file' \
   pass "case 32: node --test after an in-command cd is not probed (exit 0 through the command)"
 else
   fail "case 32: in-command cd -> expected exit 0 and no probe, got cd RC=$RC32a pushd RC=$RC (err: $ERR32a $ERR)"
+fi
+
+# ---------------------------------------------------------------------------
+# Case 33: the watchdog teardown prints no job notice. Bash prints
+# `Terminated: 15` for the killed watchdog when it reaps it, and the natural
+# gap between `kill` and `wait` is too short to hit in a test. The fixture
+# forces the gap: BASH_ENV gives the floor a DEBUG trap that sleeps before
+# `wait "$watchdog_pid"` starts, so bash reaps the watchdog during the sleep.
+# The trap matches the source text of the wait, so it also writes a marker
+# file, and the case fails if the marker is absent (a reworded teardown must
+# update the trap, never pass unseen). The oracle is a plain run of the same
+# command: stderr must be byte-equal to it. RED PROOF: give `kill` and `wait`
+# one `2>/dev/null` each, or drop the `2>/dev/null` from the group, and the
+# notice reaches stderr. Drop the `|| true` and the floor exits 143.
+WT33="$(setup_wt)"
+D33="$(tmp_dir)"
+CF33="$D33/green.cmd"
+printf 'true\n' > "$CF33"
+run_floor "$WT33" --cmd-file "$CF33"
+RC33a="$RC"; ERR33a="$ERR"
+printf '%s\n' "trap 'case \$BASH_COMMAND in \"wait \\\"\\\$watchdog_pid\\\"\"*) : > \"$D33/fired\"; sleep 0.3 ;; esac' DEBUG" > "$D33/env.sh"
+BASH_ENV="$D33/env.sh" run_floor "$WT33" --cmd-file "$CF33"
+if [ "$RC33a" -eq 0 ] && [ "$RC" -eq 0 ] && [ -f "$D33/fired" ] \
+   && [ -z "$OUT" ] && [ -n "$ERR33a" ] && [ "$ERR" = "$ERR33a" ]; then
+  pass "case 33: a watchdog reaped before its wait prints no job notice (stderr equals a plain run)"
+elif [ ! -f "$D33/fired" ]; then
+  fail "case 33: the DEBUG trap never matched the teardown wait, so the fixture proved nothing"
+else
+  fail "case 33: expected exit 0 and the plain run's stderr, got RC=$RC33a/$RC OUT=[$OUT] (plain err: $ERR33a) (err: $ERR)"
 fi
 
 # ---------------------------------------------------------------------------
