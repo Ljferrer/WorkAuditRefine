@@ -97,7 +97,7 @@ test('difficulty: existence is read at the commit of --base, never in the workin
   assert.match(run(dir, text, '--base', first).out, /3 files, 1 exist/)
   const bad = run(dir, text, '--base', 'no-such-commit')
   assert.equal(bad.status, 2)
-  assert.match(bad.out, /no-such-commit/)
+  assert.match(bad.out, /no commit no-such-commit in /)
 })
 
 test('difficulty: a submodule task is checked in its submodule at the base gitlink', () => {
@@ -121,9 +121,19 @@ test('difficulty: a submodule task is checked in its submodule at the base gitli
   assert.equal(rated.status, 2, rated.out)
   assert.match(rated.out, /Task 1\.1.*vendor\/gone/)
   assert.match(rated.out, /NOT READ .*it is no submodule there/)
+
+  // The gitlink is read at --base too, not only at HEAD.
+  const first = git(dir, 'rev-parse', 'HEAD')
+  git(dir, 'add', 'vendor/lib')
+  git(dir, 'commit', '-q', '-m', 'move the gitlink')
+  assert.match(run(dir, text).out, /Task 1\.1: 4 files, 3 exist/)
+  assert.match(run(dir, text, '--base', first).out, /Task 1\.1: 4 files, 2 exist/)
 })
 
-test('difficulty: a call with no plan path, or with two, prints the usage and exits 2', () => {
+test('difficulty: a call with no plan path, with two, or with a plan that cannot be read exits 2', () => {
+  const unread = spawnSync(process.execPath, [CLI, join(TMP, 'no-such-plan.md'), '--repo', ROOT], { encoding: 'utf8', env })
+  assert.equal(unread.status, 2)
+  assert.match(unread.stderr, /^plan-difficulty: .*no-such-plan\.md/)
   for (const args of [[], ['a.md', 'b.md']]) {
     const u = spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', env })
     assert.equal(u.status, 2)
@@ -176,6 +186,8 @@ test('difficulty: partly rated plans and lines that do not parse are refused', (
     assert.equal(bad.status, 1, `${line}\n${bad.out}`)
     assert.match(bad.out, /Phase 1, Task 1\.1: .*does not parse/, line)
   }
+  assert.match(run(dir, plan(task('1.1', { rating: '- Difficulty: 1 — x\n- Difficulty: 2 — y' }))).out,
+    /more than one Difficulty line does not parse/)
 })
 
 test('difficulty: a rating that belongs to no readable task is refused', () => {
@@ -202,6 +214,14 @@ test('difficulty: an old plan gives n/a and exits 0', () => {
   assert.match(r.out, /mean n\/a, total n\/a/)
   assert.match(r.out, /score 1, rated n\/a/)
   assert.equal(run(dir, '# Only prose\n').status, 0)
+  // A bullet about the term is prose before the first phase and after the last one.
+  const term = '- Difficulty: 1 to 5 per task\n'
+  for (const text of [plan(task('1.1')).replace('## Phase 1', `${term}\n## Phase 1`), plan(task('1.1')) + term]) {
+    assert.ok(text.includes(term))
+    const prose = run(dir, text)
+    assert.equal(prose.status, 0, prose.out)
+    assert.match(prose.out, /mean n\/a, total n\/a/)
+  }
 })
 
 // ---- the parser ----------------------------------------------------------------------------------

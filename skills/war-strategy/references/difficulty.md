@@ -33,7 +33,7 @@ change of the weights, so that no later comparison mixes two formulas.
 | Exit | Meaning |
 |---|---|
 | 0 | Each rating holds. With `mean n/a`, the plan has no rating at all. |
-| 1 | A `REFUSED` line names each task to correct: more than one step from the facts, a move with no reason, a missing line, or a line that does not parse. |
+| 1 | A `REFUSED` line names each task to correct: more than one step from the facts, a move with no reason, a missing line, or a line that does not parse. It also names a task that appears twice or has no phase, a `Files:` line with no readable file, and a rating under a phase that belongs to no task. |
 | 2 | Wrong usage, or git cannot read the base or a target repo. Initialize the submodule, or correct the value. |
 
 `--base <commit>` sets the commit at which the script looks for existing files. The default is `HEAD`.

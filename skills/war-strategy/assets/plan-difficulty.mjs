@@ -61,7 +61,8 @@ export function parsePlan(text) {
       if (/^##?\s/.test(line)) phase = null
       task = null
     } else if (task) task.lines.push(line)
-    else if (/^\s*[-*+]\s+\**difficulty\b\W*\d/i.test(line)) problems.push(`line ${i + 1}: a Difficulty line that belongs to no task`)
+    // Outside a phase, such a bullet is prose of the decision record.
+    else if (phase !== null && /^\s*[-*+]\s+\**difficulty\b\W*\d/i.test(line)) problems.push(`line ${i + 1}: a Difficulty line that belongs to no task`)
   }
   for (const t of tasks) readFields(t, problems)
   if (tasks.some(t => t.hasLine)) {
