@@ -34,12 +34,12 @@ Each version of WAR has its own folder, and all your projects share it.
 
 | What | Where | Why | How long, and who deletes it | How to delete it |
 |---|---|---|---|---|
-| `meter.log`: one row for each reply of Claude in the main conversation. It holds word counts, sentence lengths, counts of style faults and a session id. It holds no text of the reply | The install folder of WAR | The last row tells Claude which style rules its last reply broke. WAR has no use for the older rows and the session id | It grows with each reply. Nothing deletes it, not even an update of WAR | Delete the file. To stop it, set `hooks.replyStandard` to `false` |
-| `subagent-meter.log`: the same counts for each reply of a WAR agent, with the agent id, the agent type and the session id. It holds no text of the reply | The install folder of WAR | After plans complete, a person can look at the scores of the seats in many plans together, to improve WAR. WAR never sends it | WAR writes it only if you set `hooks.seatMeter` to `true`. Then it grows with each reply of an agent. Nothing deletes it | Delete the file. To stop it, remove `hooks.seatMeter` |
+| `meter.log`: one row for each reply of Claude in the main conversation. It holds word counts, sentence lengths, counts of style faults and a session id. It holds no text of the reply | The install folder of WAR | The last row tells Claude which style rules its last reply broke. WAR has no use for the older rows and the session id | It grows with each reply. WAR never deletes it. After an update, Claude Code can remove the folder of the old version later | Delete the file. To stop it, set `hooks.replyStandard` to `false` |
+| `subagent-meter.log`: the same counts for each reply of a WAR agent, with the agent id, the agent type and the session id. It holds no text of the reply | The install folder of WAR | After plans complete, a person can look at the scores of the seats in many plans together, to improve WAR. WAR never sends it | WAR writes it only if you set `hooks.seatMeter` to `true`. Then it grows with each reply of an agent. WAR never deletes it. After an update, Claude Code can remove the folder of the old version later | Delete the file. To stop it, remove `hooks.seatMeter` |
 | `card.log`: the time, the form of the style card and the first 80 characters of your prompt | The install folder of WAR | WAR does not need it. An imported script still writes it, so WAR deletes it | This version deletes it at once, after each prompt | Older versions kept it in their own folders. See below |
 
-Older versions of WAR kept `card.log`, and an update does not delete the folders of older versions. This
-command deletes each `card.log` that an older version left:
+Older versions of WAR kept `card.log`, and WAR does not delete the folders of older versions. Claude Code can
+remove them some time after an update. This command deletes each `card.log` that an older version left:
 
 ```bash
 find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache" -path '*/work-audit-refine/*/hooks/reply-standard/card.log' -delete
@@ -47,9 +47,12 @@ find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache" -path '*/work-audit-ref
 
 ### Settings and run files
 
-Git ignores these files, because WAR adds `.claude/` to the local exclude list of your repository. If you
-start a run in a linked worktree, its `runs`, `teams` and `worktrees` folders are in the `.claude/` folder of
-that worktree. The state of audits, evidence, campaigns and surveys is always in your main checkout.
+Git ignores the files under `.claude/` after the first run of `/war`, `/red-team` or `/zero-in`, because that
+run adds `.claude/` to the local exclude list of your repository. Before that, for example after only
+`/war-room`, Git can show them as new files, so do not commit them.
+
+If you start a run in a linked worktree, its `runs`, `teams` and `worktrees` folders are in the `.claude/`
+folder of that worktree. The state of audits, evidence, campaigns and surveys is always in your main checkout.
 
 | What | Where | Why | How long, and who deletes it | How to delete it |
 |---|---|---|---|---|
@@ -64,6 +67,7 @@ that worktree. The state of audits, evidence, campaigns and surveys is always in
 | A record that a worktree changed during an audit, with the paths and the cause | `.claude/war/audit-tamper/<agent>.json` | You and Claude need it to find what changed before the run goes on | Nothing deletes it | Delete the file when the cause is clear |
 | A mark that Claude Code gave no agent id to the audit guard | `.claude/war/audit-no-agent-id` | The guard then knows that it cannot trust its own state | Nothing deletes it | Delete the file |
 | Evidence about a program that you asked WAR to analyze with REA | `.claude/war/evidence/<plan>/` | Plans and auditors cite it | Nothing deletes it | Delete the folder when the plan is complete |
+| The registration of REA: an entry for its MCP server with the paths of your analysis tools, and the lines with these paths that you add to your shell start file | The settings of your agent client, and for example `~/.zshenv` | Claude and the auditors can then start REA. It is there only if you choose the REA setup in `/war-room` | Nothing deletes it | Remove the `rea` MCP server from your client, and remove the lines from the shell file |
 | Your own writing style for the Markdown check | `.claude/war/vale/` | The Markdown hook reads it, if you choose the `custom` style | Nothing deletes it | Delete the folder, and remove `hooks.valeStyle` |
 | The run ledger: tasks, branches, issue numbers, decisions, and the list of branches that the run owns | `.claude/teams/<run>/` with `ledger.json`, `ledger.md` and `owned-refs` | A stopped run can start again, and WAR deletes only its own branches | Nothing deletes it | Delete the folder when the run is complete |
 | The campaign: its queue, its state, and plans that wait in its inbox | `.claude/campaigns/<campaign>/` with `ledger.json`, `CAMPAIGN-STATE.md` and `inbox/` | The campaign goes on after a break. A hook shows the state to Claude after a restart | A sweep deletes the inbox files that it took. Nothing deletes the rest | Delete the folder when the campaign is complete |

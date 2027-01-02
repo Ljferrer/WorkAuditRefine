@@ -400,7 +400,7 @@ WAR's hooks are local scripts. No hook sends data over the network. [`PRIVACY.md
 | You send a prompt | A script adds the Reply Standard card to your prompt, and a note if Claude's last reply broke its rules |
 | Claude ends a reply | A script counts words and style faults, and writes the counts to `meter.log` |
 | A session restarts after a compact, a clear or a resume | A script shows the state of an active campaign to Claude |
-| Claude calls Write, Edit, NotebookEdit or Bash | Guards check where a WAR agent writes and which commands it runs. They let your own session pass. After an edit of a Markdown file, [Vale](https://vale.sh) checks its style if you installed it |
+| Claude calls Write, Edit, NotebookEdit or Bash | Guards check where a WAR agent writes and which commands it runs. They let your own session pass, with one exception: a Write or Edit to a path with a `..` part is refused in each session. After an edit of a Markdown file, [Vale](https://vale.sh) checks its style if you installed it |
 | Claude calls Read, Glob, Grep or Bash, or an agent returns its result | For an auditor, a guard checks that no worktree changed. For a worker or an auditor, a script logs which lessons it used |
 | Claude calls an MCP tool | A guard limits the tools of WAR's agents. It logs who searched the lessons. It lets your own session pass |
 | A WAR agent starts or stops | At the start it gets its style card, and an auditor gets a state file for its guard. At the stop, a script can count its style faults: this is off by default |
@@ -422,7 +422,7 @@ The card and meter above fire in the main conversation only — `UserPromptSubmi
 
 - All your projects and sessions share the logs. So the note about your previous reply can come from another session.
 - The logs grow without a limit, and `card.py` reads all of `meter.log` on each prompt.
-- Each version of WAR has its own folder, so an update starts new logs. Nothing deletes the old ones.
+- Each version of WAR has its own folder, so an update starts new logs. WAR does not delete the old ones. Claude Code can remove an old version's folder later.
 
 WAR deletes `card.log`, which holds the start of your prompt, after each prompt. Older versions kept it: [`PRIVACY.md`](PRIVACY.md#counts-of-reply-style) has the command that deletes those files.
 

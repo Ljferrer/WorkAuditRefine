@@ -38,7 +38,8 @@ public issue, with no question first.
 
 - A change that stores or sends something new also changes `PRIVACY.md`.
 - The scan reads text. A store that is built only from variables, in a file that already writes, can escape
-  it. The count of write calls in each file catches most of these.
+  it. The count of write calls in each file catches most of these. A new file also escapes it if an existing
+  write helper saves it under a folder that has a row, and the scan does not know its name.
 - `meter.log` keeps older rows and a session id that no code uses. `PRIVACY.md` says so. The operator decides
   whether to remove them, because the imported scripts do not change in this plan.
 

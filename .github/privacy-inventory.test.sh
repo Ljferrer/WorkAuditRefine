@@ -118,17 +118,23 @@ const NAME_EXCEPTIONS = {
   '*.log': 'the end of a log name whose first part is a variable. WRITERS covers the files that write it',
   '*.patch': 'the end of `preprovision-<task>.patch`, which has a row',
 }
-// A write call in a script, in a fenced block or in a code span. The number is the most calls that the
-// file can have before someone must look at PRIVACY.md again. `row` is a text of the row that covers them.
+// A write call in a script, in a string of a JSON file, in a fenced block or in a code span. The number is
+// the exact count of calls in the file. If it changes, someone must look at PRIVACY.md again and then set
+// the new number. `row` is a text of the row that covers the calls.
 const JS = /\b(?:writeFileSync|appendFileSync|createWriteStream|mkdtempSync|mkdirSync|renameSync|copyFileSync|cpSync|openSync|writeFile|appendFile)\s*\(/g
 const PY = /\bopen\((?:[^()]*,\s*)?["'][wax]|\.write_text\(|\.write_bytes\(|\.mkdir\(|\bmkdtemp\(/g
-const SH = /(?<=^|[\s;}\])'"])\d?>{1,2}[ \t]*"?(?!\/dev\/null)(?:[$\/.~]|[\w-]+[.\/])|\bmktemp\b(?=[ \t]+["-]|[ \t]*(?:\)|2>|"))|\bmkdir -p\b|\btee[ \t]+[-"$\/.]|\btar[ \t]+-?c|\bcp[ \t]+(?:-R[ \t]+)?["$<\/.]|\bmv[ \t]+["$<\/.]/gm
+const SH = /(?<=^|[\s;}\])'"])\d?>{1,2}[ \t]*"?(?!\/dev\/null)(?:[$\/.~]|[\w-]+[.\/])|\bmktemp\b(?=[ \t]+["-]|[ \t]*(?:\)|2>|"))|\bmkdir -p\b|\btee[ \t]+[-"$\/.]|\btar[ \t]+-?c|\b(?:cp|mv)[ \t]+(?:-[\w-]*[ \t]+)*["$<\/.]/gm
 const spans = text => [...text.matchAll(/^\s*```[^\n]*\n([\s\S]*?)^\s*```/gm), ...text.replace(/^\s*```[\s\S]*?^\s*```/gm, '').matchAll(/`([^`\n]+)`/g)].map(m => m[1]).join('\n')
 const uncommented = (text, mark) => text.split('\n').filter(l => !l.trim().startsWith(mark)).join('\n')
 function writeCalls(text, f) {
   if (f.endsWith('.md')) return (spans(text).match(SH) ?? []).length
   if (f.endsWith('.py')) return (uncommented(text, '#').match(PY) ?? []).length
   if (f.endsWith('.sh')) return (uncommented(text, '#').match(SH) ?? []).length
+  if (f.endsWith('.json')) {
+    const strings = []
+    JSON.parse(text, (k, v) => { if (typeof v === 'string') strings.push(v); return v })
+    return (strings.join('\n').match(SH) ?? []).length
+  }
   if (!/\.m?js$/.test(f)) return 0
   const code = uncommented(text, '//')
   return (code.match(JS) ?? []).length + (code.match(/\bmktemp -d\b|\bmkdir -p\b|> \.war\//g) ?? []).length
@@ -183,7 +189,7 @@ function pv1() {
     if (!count) continue
     const known = WRITERS[f]
     if (!known) bad(`no PRIVACY.md row for the write call in ${f}`)
-    else if (count > known[0]) bad(`${f} has ${count} write calls, and ${known[0]} are known`)
+    else if (count !== known[0]) bad(`${f} has ${count} write calls, and ${known[0]} are known`)
   }
   for (const [f, [, by]] of Object.entries(WRITERS)) {
     if (!shipped.includes(f) || !writeCalls(read(f), f)) bad(`the writer ${f} writes nothing`)
@@ -208,9 +214,10 @@ function pv2() {
 }
 
 // ---- PV3: the README link, and card.log ------------------------------------------------------------
-// Each text that names card.log must say that it is deleted or that an older version wrote it. The unit
-// is a sentence or a table row in Markdown, and a paragraph in a script. card.py is out: it writes the file, this
-// repository does not change it, and gate.py deletes the file. CHANGELOG.md is out: it is history.
+// Each text that names card.log must say that it is deleted, and not that it is kept, or that an older
+// version wrote it. The unit is a sentence or a table row in Markdown, and a paragraph in a script.
+// card.py is out: it writes the file, this repository does not change it, and gate.py deletes the file.
+// CHANGELOG.md is out: it is history.
 function pv3() {
   if (!/\]\(PRIVACY\.md(?:#[\w-]+)?\)/.test(read('README.md'))) bad('the README has no link to PRIVACY.md')
   let seen = 0
@@ -221,7 +228,8 @@ function pv3() {
     for (const u of units.filter(u => u.includes('card.log'))) {
       seen++
       const deleted = /delet|unlink/i.test(u) && !/\b(?:never|not|nothing) delet/i.test(u)
-      if (!deleted && !/older version/i.test(u)) bad(`${f} says that this version keeps card.log: ${u.trim().slice(0, 160)}`)
+      const keeps = /\bkeeps?\b|\bkept\b|until you delete/i.test(u)
+      if ((!deleted || keeps) && !/older version/i.test(u)) bad(`${f} says that this version keeps card.log: ${u.trim().slice(0, 160)}`)
     }
   }
   if (seen < 4) bad(`only ${seen} texts name card.log`)
@@ -230,7 +238,7 @@ function pv3() {
 // ---- PV4: what leaves the computer ---------------------------------------------------------------
 // Each kind names the first cell of its row. A `gh` verb that is no known read is a write, so a new
 // verb has no row and makes this red.
-const GH_READ = /^(?:issue|pr|label|repo|release|run|workflow|search) (?:view|list|status|diff|checks|issues|prs)$/
+const GH_READ = /^(?:issue|pr|label|repo|release|run|workflow|search|project) (?:view|list|status|diff|checks|issues|prs)$/
 const LOCAL = { 'gh auth switch': 'it changes the active account of `gh` on this computer' }
 const KINDS = {
   'gh issue close': 'Closed issues', 'gh issue comment': 'Comments', 'gh issue edit': 'Labels', 'gh pr create': 'Pull requests',
@@ -256,12 +264,16 @@ const PROSE = {
   'seed search': /Seed-candidate: <slug>/,
   'commitLearnings': /\bcommitLearnings\b/,
 }
+// `gh` takes the repository flag before the group and before the verb.
+const REPO = String.raw`(?:(?:-R|--repo)[ =]\S+ )?`
+const GH = new RegExp(String.raw`\bgh ${REPO}(issue|pr|label|repo|release|run|workflow|search|gist|auth|secret|variable|project) ${REPO}([a-z]+)\b`, 'g')
+const NET = /\b(?:curl|wget) +[-"'$h]|\bfetch\(|\bimport (?:urllib|http|socket|requests)\b|^\s*from (?:urllib|http|socket|requests)[\w.]* import\b|from ['"](?:node:)?(?:https?|net|dgram)['"]|\b(?:require|import)\(['"](?:node:)?(?:https?|net|dgram)['"]\)|\/dev\/tcp\//m
 function sendKeys(text) {
-  const gh = [...text.matchAll(/\bgh (issue|pr|label|repo|release|run|workflow|search|gist|auth|secret|variable) ([a-z]+)\b/g)]
+  const gh = [...text.matchAll(GH)]
     .map(m => `${m[1]} ${m[2]}`).filter(v => !GH_READ.test(v) && !/^auth (?:status|failure)$/.test(v)).map(v => 'gh ' + v)
   const api = [...text.matchAll(/\bgh api\b[^\n`]*/g)].filter(m => /\s(?:-X|--method|-f|-F|--field|--raw-field|--input)\b/.test(m[0])).map(() => 'gh api write')
   // WAR has no network call of its own today, so this kind has no row in KINDS.
-  const net = /\b(?:curl|wget) +[-"'$h]|\bfetch\(|\bimport (?:urllib|http|socket|requests)\b|from ['"](?:node:)?(?:https?|net|dgram)['"]|\/dev\/tcp\//.test(text) ? ['network call'] : []
+  const net = NET.test(text) ? ['network call'] : []
   return [...gh, ...api, ...net, ...Object.keys(PROSE).filter(k => PROSE[k].test(text))]
 }
 // Each shipped file that names the author's repository or issue #2436.
@@ -291,7 +303,7 @@ function pv4() {
   for (const f of Object.keys(AUTHOR_FILES)) if (!shipped.includes(f) || !AUTHOR.test(read(f))) bad(`${f} does not name the author's repository`)
   for (const name of Object.values(POSTS)) {
     const text = (first.get(name) ?? []).join(' ')
-    if (!/yes/.test(text) || !/public/i.test(text) || !/GitHub name/.test(text)) bad(`the row "${name}" does not say: after your yes, public, your GitHub name`)
+    if (!/after your yes/.test(text) || !/public/i.test(text) || !/GitHub name/.test(text)) bad(`the row "${name}" does not say: after your yes, public, your GitHub name`)
   }
 }
 
@@ -332,6 +344,16 @@ say skills/snipe/SKILL.md 'Run `echo "$PROMPT" >> ~/typed`.'
 red 'PV1: a new write call in skill text is refused' pv1 'write call in skills/snipe/SKILL.md'
 say hooks/record-lesson-use.sh 'echo x >> "$HOME/typed"'
 red 'PV1: one more write call in a known writer is refused' pv1 'hooks/record-lesson-use.sh has 2 write calls'
+mutant; edit agents/war-refiner.md 'mkdir -p' 'mkdir'
+red 'PV1: fewer write calls in a known writer are refused' pv1 'write calls, and 8 are known'
+say hooks/vale-md/vale-md.sh 'cp -p "$input" "$HOME/typed"'
+red 'PV1: a cp with a flag is refused' pv1 'write call in hooks/vale-md/vale-md.sh'
+say hooks/vale-md/vale-md.sh 'mv -f -- "$input" "$HOME/typed"'
+red 'PV1: a mv with flags is refused' pv1 'write call in hooks/vale-md/vale-md.sh'
+mutant; edit hooks/hooks.json '/hooks/record-lesson-use.sh\""' '/hooks/record-lesson-use.sh\" >> \"$HOME/typed\""'
+red 'PV1: a write call in a hook command is refused' pv1 'write call in hooks/hooks.json'
+mutant; edit PRIVACY.md '`<memory>.staging`' 'a copy'
+red 'PV1: a writer with no row is refused' pv1 'which skills/lessons-learned/assets/safe-swap.sh writes'
 mutant; edit PRIVACY.md '`war-gate-times.json`' 'a file'
 red 'PV1: a row that goes away is refused' pv1 'store name: war-gate-times.json'
 mutant; rm -f "$T/mutant/PRIVACY.md"
@@ -348,6 +370,12 @@ say README.md 'The scripts write `card.log`/`meter.log` beside themselves. Older
 red 'PV3: a README that says this version keeps card.log is refused' pv3 'README.md says that this version keeps card.log'
 say README.md 'WAR never deletes `card.log`.'
 red 'PV3: a README that says WAR never deletes it is refused' pv3 'README.md says that this version keeps card.log'
+say README.md 'WAR keeps `card.log` and deletes only its old rows.'
+red 'PV3: a README that says WAR keeps it is refused' pv3 'README.md says that this version keeps card.log'
+say README.md '`card.log` is kept when WAR deletes the other logs.'
+red 'PV3: a README that says it is kept is refused' pv3 'README.md says that this version keeps card.log'
+say README.md '`card.log` stays until you delete it.'
+red 'PV3: a README that says it stays until you delete it is refused' pv3 'README.md says that this version keeps card.log'
 say skills/war-room/SKILL.md 'The start of each prompt goes to `card.log`.'
 red 'PV3: skill text that says it is refused' pv3 'skills/war-room/SKILL.md says that this version keeps card.log'
 
@@ -361,6 +389,28 @@ say hooks/vale-md/vale-md.sh 'curl -d "$input" https://example.com'
 red 'PV4: a direct network call is refused' pv4 'send: network call'
 mutant; edit PRIVACY.md '| Seed-candidate issue |' '| A lesson |'
 red 'PV4: a post to the author without its name is refused' pv4 'no row "Seed-candidate issue"'
+say skills/war/SKILL.md 'Run `gh project create --title x`.'
+red 'PV4: a write to a GitHub project is refused' pv4 'send: gh project create'
+say skills/war/SKILL.md 'Run `gh -R o/r pr merge 1`.'
+red 'PV4: a gh write with the repository before the group is refused' pv4 'send: gh pr merge'
+say skills/war/SKILL.md 'Run `gh pr --repo=o/r merge 1`.'
+red 'PV4: a gh write with the repository before the verb is refused' pv4 'send: gh pr merge'
+say hooks/reply-standard/gate.py 'from urllib.request import urlopen'
+red 'PV4: a network import from a Python module is refused' pv4 'send: network call'
+say skills/war/assets/land-decision.mjs "const h = require('https')"
+red 'PV4: a network module through require is refused' pv4 'send: network call'
+say skills/war/assets/land-decision.mjs "const h = await import('node:https')"
+red 'PV4: a network module through a dynamic import is refused' pv4 'send: network call'
+mutant; edit PRIVACY.md '| Comments |' '| Remarks |'
+red 'PV4: a known send with no row is refused' pv4 'send: gh issue comment'
+# One copy for each thing that the row of a post must say
+REVIEW='only after your yes. It is public and shows your GitHub name. The next section'
+mutant; edit PRIVACY.md "$REVIEW" 'without your yes. It is public and shows your GitHub name. The next section'
+red 'PV4: a post row that says "without your yes" is refused' pv4 'the row "`/war-review` issue" does not say: after your yes'
+mutant; edit PRIVACY.md "$REVIEW" 'only after your yes. It shows your GitHub name. The next section'
+red 'PV4: a post row that does not say "public" is refused' pv4 'the row "`/war-review` issue" does not say: after your yes'
+mutant; edit PRIVACY.md "$REVIEW" 'only after your yes. It is public. The next section'
+red 'PV4: a post row that does not name the GitHub name is refused' pv4 'the row "`/war-review` issue" does not say: after your yes'
 
 echo "privacy-inventory: $n rows, $fails failed"
 [ "$fails" -eq 0 ]
