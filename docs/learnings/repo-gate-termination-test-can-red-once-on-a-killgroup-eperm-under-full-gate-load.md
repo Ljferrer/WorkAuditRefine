@@ -50,8 +50,8 @@ metadata:
 ## Merged sibling: the late-defect-2 teardown ENOTEMPTY
 
 The same gate-load class: one test reds on a cleanup path the diff never touched.
-In `skills/war/assets/workflow-template.late-defect-2.test.mjs`, three `finally { rmSync(dir, { recursive: true, force: true }) }` blocks can throw `ENOTEMPTY` when a spawned git child still writes during the walk.
-Treat that red as a flake. The durable fix is `maxRetries: 3, retryDelay: 50` on each `rmSync`, or a wait for the child before cleanup. The cause is a hypothesis (a late writer).
+In `skills/war/assets/workflow-template.late-defect-2.test.mjs`, three `finally { rmSync(dir, { recursive: true, force: true }) }` blocks could throw `ENOTEMPTY` when a spawned git child still wrote during the walk.
+Commit `e6bdb5a5` added `maxRetries: 10, retryDelay: 50` to each of these `rmSync` calls. The cause is a hypothesis (a late writer).
 Merged from `late-defect-2-charge-test-teardown-rmsync-can-fail-enotempty-under-gate-load` (memory tighten, 2026-11-14).
 
 **Recurrence (2027-01-01, 2026-12-31-directory-build phase 3).** The `p3-polish` merge gate had 99 jobs and 1 failed.
@@ -59,8 +59,8 @@ The failure was the same charge test, with `ENOTEMPTY` at its `rmSync`.
 The polish diff touched only `.github/directory-build.test.sh` and a Vale profile comment.
 The phase-close sweep does not classify or re-run a red gate, so the engine discarded an approved polish commit.
 The gates before and after it, on tips without the polish, passed 99/99.
-The three `rmSync` calls still have no `maxRetries` at landed tip `a80e6033`.
-This flake now has two recorded hits, so apply the durable fix instead of another retry.
+The `rmSync` calls had no `maxRetries` at landed tip `a80e6033`. Commit `e6bdb5a5` is the fix.
+If this red comes back at a tip that has `e6bdb5a5`, the retries are not enough: wait for the child before cleanup.
 If a sweep reports `polish-discarded` after this red, its fixes did not land. Carry them to a later phase.
 
 Verify still present before acting: `killGroup` and its ESRCH-only catch found in `skills/war/assets/repo-gate.mjs`,

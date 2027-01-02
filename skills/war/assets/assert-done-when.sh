@@ -306,8 +306,11 @@ watchdog_pid=$!
 cmd_status=0
 wait "$cmd_pid" || cmd_status=$?
 
-kill "$watchdog_pid" 2>/dev/null || true
-wait "$watchdog_pid" 2>/dev/null || true
+# The redirect covers the group, so it also covers the gap between `kill` and
+# `wait`. Bash prints a `Terminated: 15` job notice when it reaps the watchdog,
+# and a per-command redirect lets that notice reach stderr if bash reaps it in
+# the gap. Case 33 pins it.
+{ kill "$watchdog_pid"; wait "$watchdog_pid"; } 2>/dev/null || true
 
 # ---------------------------------------------------------------------------
 # Result — marker takes precedence (a killed command's 143/137 is a timeout,

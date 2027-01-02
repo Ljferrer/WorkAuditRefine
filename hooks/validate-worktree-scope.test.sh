@@ -212,7 +212,7 @@ rel_guard() {
   ( sleep 10 2>/dev/null && kill "$_rg_pid" 2>/dev/null ) &
   _rg_wdog=$!
   wait "$_rg_pid" 2>/dev/null; _rg_rc=$?
-  kill "$_rg_wdog" 2>/dev/null; wait "$_rg_wdog" 2>/dev/null || true
+  { kill "$_rg_wdog"; wait "$_rg_wdog"; } 2>/dev/null || true
   echo "$_rg_rc"
 }
 expect "war-worker relative path denies (no infinite loop)" \

@@ -393,7 +393,7 @@ Rule of thumb: **scripted, reproducible coordination → Workflow; emergent or i
 
 ## What the hooks do
 
-WAR's hooks are local scripts. No hook sends data over the network. [`PRIVACY.md`](PRIVACY.md) lists each thing that WAR stores or sends, why, and how to delete it.
+WAR's hooks are local scripts. No hook sends data over the network. [`PRIVACY.md`](PRIVACY.md) lists each thing that WAR stores or sends. For each stored item, it gives the reason and the way to delete it.
 
 | When | What runs |
 |---|---|
@@ -511,14 +511,21 @@ so the checklist is the guard:
 
 ## Status
 
-**0.22.0** — this release adds two features: you can steer a `/war` phase while it runs, and the performance auditor can read a flame graph of the changed code.
+**0.22.1** — WAR no longer posts a usage comment without your yes, and its Reply Standard hooks no longer keep the start of your prompts.
 
-- **Steer a running phase (#2942).** A `/war` phase took no operator input, so an auditor's question waited until the phase ended. In the 21 recent local phases that raised one, it waited 74 minutes at the median. A watcher beside the phase now shows each question that an audit agent parks. If it cannot read the run journal, it warns you and the phase runs on. The Lead writes your answer, in your own words, into a signed note. A note has one of four kinds: a ruling on a question, a change of the work, a stop for a task that has not started, or a new text for an End state that the phase claims. The engine reads the notes before each later wave and once more after the last merge. The phase never waits for you.
-- **The limits of a note.** A note never waives a finding, never lowers its severity and never tells an auditor what to conclude. The engine refuses a note with a missing or wrong signature. A worker's Bash can still read the signing key, so the Checkpoint lists every note with its text. Each note ends as applied, refused or expired. The `close` command of the Lead fails while a note has no ending, or while an expired note has no next step. The Lead's steps are in [steering.md](skills/war/references/steering.md), and the decision is [ADR 0064](docs/adr/0064-operator-notes-enter-a-running-phase.md).
-- **Background `/zero-in` runs (#2942).** A `/zero-in` run now keeps its questions, its round count and its close report in a `status.json` file that another session on the same computer can read. You can ask for a background launch. An answer from another session counts only with your exact words and the question id, and the run then continues from the same round count.
-- **Flame graphs for the performance auditor (#2943, item 2).** When a task starts with a `performance` seat on its roster, its worker profiles one run of the changed code. It saves a ranked list of the slow places, with a line that says which changed files the run reached. The auditor reads that list. The new `run.profile` setting names your own profiling command. Without it, the worker uses the profiler that the language already has, and it never installs one. A missing graph never blocks the task.
-- **Hot spots.** A hot spot is a slow place that the task did not add. A slowdown that the task adds is a normal finding and can hold the phase. The expected gain of a fix sets the severity of a hot spot: Major from 25 %, Minor from 10 %, and no finding below that. A Major one gets at most 2 fix rounds and then becomes a follow-up, so no hot spot holds a phase. A fix that adds a cache, new state or a new order waits for your ruling, except under `--afk`. The prompt tells the fix worker to measure before and after, and to keep the change only if the gain is larger than the spread of the runs. No code repeats the measurement. The full audit panel judges that commit.
-- **Without notes and without a performance auditor.** The engine then sends the same prompts in the same order as 0.21.51. A test compares the two engines on a fixed set of simulated phases.
+- **The usage comment asks first (#2997).** After each plan, `/war-strategy` told Claude to post a public comment on issue #2436 of WAR's own repository, and nobody asked you. The comment named the path of your plan. It is now off by default. If you set `interview.postUsageComment` to `true`, Claude shows you the exact text and posts it only after your yes. The text has no plan path. Under `--afk`, Claude does not post the comment. These are instructions to Claude, and no code enforces them.
+- **No prompt text from the hooks (#2998).** After each prompt, WAR now deletes `card.log`. The script `card.py` writes the first 80 characters of your prompt to that file, and nothing reads it.
+- **A `/war-review` issue does not name your project (#3000).** The draft leaves out the names of your plan, project, branches and files, and text quoted from them. If you review a run of WAR's own repository, the names stay. Claude still shows you the draft and files it only after your yes. The report on your computer keeps all names.
+- **The seat log is opt-in (#2997, #2998).** WAR wrote a row of style scores to `subagent-meter.log` for each finished reply of a WAR agent. It now does so only if you set `hooks.seatMeter` to `true`. The file stays on your computer.
+- **A privacy page (#3002).** [PRIVACY.md](PRIVACY.md) lists what WAR stores and sends. For each stored item, it gives the reason and the way to delete it. The README now says what the hooks do. The rule is in [ADR 0065](docs/adr/0065-no-stored-data-without-a-reason.md).
+- **A smaller copy for Anthropic's plugin directory (#3001).** A new script builds a copy of WAR without tests and build tools. After a release reaches `master`, a GitHub Action checks the copy and adds it to the `directory` branch. WAR is not in Anthropic's directory yet. Your install from this repository works as before.
+- **Labels on the lesson search (#2999).** The `memory_query` tool now tells Claude Code that it deletes nothing and stays on your computer. It also says that a call can add a line to the search log.
+
+**Delete the old `card.log` files.** Older versions of WAR kept `card.log` in their own install folders, and WAR does not delete those files. This command deletes them:
+
+```bash
+find "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache" -path '*/work-audit-refine/*/hooks/reply-standard/card.log' -delete
+```
 
 Earlier release notes live in [CHANGELOG.md](CHANGELOG.md).
 

@@ -36,18 +36,14 @@ Prose counts too: a command in a code span or a fenced block of a skill or card 
 - **A new folder, log name or commit trailer:** add a row to `PRIVACY.md`, or an exception with a reason in the judge.
 - **A write call added or removed:** set the exact count of that file in `WRITERS`. The check refuses a change in both directions.
 - **A new `gh` write or network call:** add a row to the send table and an entry in `KINDS`.
-- **A new file that names the author's repository:** add it to `AUTHOR_FILES`.
+- **A new file that names the author's repository, or a changed number of names:** set the exact count and the post of that file in `AUTHOR_FILES`.
 - **A row added to or removed from a table:** change the floor in `pv2` and the `only N rows under` text of its red row. The comment above `pv2` names only the removal case. If a row is added and the floor stays, the lost-row red row fails.
 - **No honest reason for an item:** remove the item or ask the operator. Do not invent a reason (ADR 0065).
 
 ## What a green suite does not prove
 
-- PV3 treats a table row as one unit and skips a unit that says "older version". The `card.log` row of `PRIVACY.md` says that, so a false claim in that row passes.
-- The Python pattern misses `open(os.path.join(a, b), "a")`, `open(p, mode="w")` and `os.makedirs(d)`.
-- The `gh` pattern needs the text `gh <group>`. It misses an argument array such as `execFileSync('gh', ['gist', 'create'])`.
 - `mkdir` without `-p` is not a counted shell write.
 - A write helper such as `writeWhole` in `skills/war/assets/steer.mjs` can save a new file under a folder that has a row.
-- `AUTHOR_FILES` maps a file to one post. A second post from a listed file passes.
 
 If your change uses one of these forms, check `PRIVACY.md` by hand.
 
@@ -56,6 +52,6 @@ If your change uses one of these forms, check `PRIVACY.md` by hand.
 A text scan that exempts a whole unit for one phrase also exempts each false claim in that unit.
 Apply the exemption to the sentence or the cell, not to the row.
 
-Verify still present before acting. Read at landed tip `a80e6033` in the run's `_refinery` worktree: `pv1` to `pv4`, `PY`, `SH`, `GH`, `WRITERS` and `AUTHOR_FILES` in the suite.
+Verify still present before acting. Read at commit `87ad6090`: `pv1` to `pv4`, `PY`, `SH`, `GH`, `WRITERS` and `AUTHOR_FILES` in the suite.
 
 Related: [[the-directory-build-suite-reads-head-and-makes-the-gate-red-for-changes-far-from-it]], [[weak-test-assertion-passes-without-feature-being-exercised]].
