@@ -479,7 +479,7 @@ test('late-defect: charge — the barrier read spelling, run through bash on a r
     assert.equal(r.status, 0, r.stderr)
     const values = r.stdout.split('\n').map(s => s.trim()).filter(Boolean)
     assert.equal(highestFor(values, 't1'), 3, 'single-parent first-parent commits after M only: the pre-merge t1:9, the side-branch t1:8 and the merge commit t1:7 never count, another task never counts')
-  } finally { rmSync(dir, { recursive: true, force: true }) }
+  } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }) }
 })
 
 test('late-defect: charge — the late-fix merge trailer check spelling, run through bash on a real repo, names a fast-forwarded commit with no Late-Fix trailer', async () => {
@@ -502,7 +502,7 @@ test('late-defect: charge — the late-fix merge trailer check spelling, run thr
     assert.equal(lines.size, 2, 'one line per commit in integration..lfBranch')
     assert.equal(lines.get(fix), 't1:1', 'the trailered commit shows its bare value')
     assert.equal(lines.get(bare), '', 'the bare commit shows no value, so the refiner can name it')
-  } finally { rmSync(dir, { recursive: true, force: true }) }
+  } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }) }
 })
 
 // The late-fix re-audit's own Minor/Nit rows (PIN-1: a late defect is never dropped). lateReauditImpl
@@ -701,7 +701,7 @@ test('late-fix pass: an empty branch is never fixed', async () => {
     const r = spawnSync('bash', ['-c', m[1].replace('/abs/repo/.claude/worktrees/run-2026/p3-latefix-1', dir)], { encoding: 'utf8', env })
     assert.equal(r.status, 0, r.stderr)
     assert.equal(r.stdout, '', 'an empty range prints no line, so the rule fires')
-  } finally { rmSync(dir, { recursive: true, force: true }) }
+  } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }) }
   // Red at base: without the rule the refiner fast-forwards the empty branch and the row reads fixed.
   const LINE = ' If it prints no line at all, return conflict ("empty late-fix branch") and do not merge.'
   assert.ok(src.includes(LINE), 'the mutation target is the live rule')
