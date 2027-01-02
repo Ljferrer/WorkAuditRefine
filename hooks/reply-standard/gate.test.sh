@@ -126,6 +126,8 @@ rmdir "$TMP/card.log"
 # One row of meter.log: gate.py keeps the last valid row, without the session id, on every meter.py call.
 run_meter() { printf '{"last_assistant_message":"%s","session_id":"zqsession"}' "$1" | sh "$TMP/gate.sh" meter.py; }
 old_rows() { for i in 1 2 3; do printf '{"violations":{"semicolon":%d},"session_id":"old"}\n' "$i"; done > "$TMP/meter.log"; }
+# old_rows_stay: meter.log still has the rows of old_rows, and no file is left beside it.
+old_rows_stay() { [ "$(wc -l < "$TMP/meter.log" | tr -d ' ')" = 3 ] && [ "$(echo "$TMP"/meter.log*)" = "$TMP/meter.log" ]; }
 # one_row <text>: meter.log is one line with that text and no session id, and no file is left beside it.
 one_row() {
   [ "$(wc -l < "$TMP/meter.log" | tr -d ' ')" = 1 ] && grep -qF -- "$1" "$TMP/meter.log" &&
@@ -184,7 +186,21 @@ def refuse(self, to):
 pathlib.Path.replace = refuse
 PY
 out="$(run_meter 'x' 2>&1)"; rc=$?
-if [ "$rc" -eq 0 ] && [ "$out" = 'rename refused True True True' ] && [ "$(echo "$TMP"/meter.log*)" = "$TMP/meter.log" ] && [ "$(wc -l < "$TMP/meter.log" | tr -d ' ')" = 3 ]; then pass 'meter.log: a failed rename is silent and leaves no temporary file'; else fail "meter.log: a failed rename is silent and leaves no temporary file (rc=$rc out=$out)"; fi
+if [ "$rc" -eq 0 ] && [ "$out" = 'rename refused True True True' ] && old_rows_stay; then pass 'meter.log: a failed rename is silent and leaves no temporary file'; else fail "meter.log: a failed rename is silent and leaves no temporary file (rc=$rc out=$out)"; fi
+# A full disk can refuse the write before the new file exists, or after a part of it is there.
+for before in 'pass' 'self.write_bytes(b"{")'; do
+  old_rows
+  cat > "$TMP/meter.py" <<PY
+import pathlib
+def refuse(self, *args, **kwargs):
+    $before
+    print("write refused", flush=True)
+    raise OSError("no space")
+pathlib.Path.write_text = refuse
+PY
+  out="$(run_meter 'x' 2>&1)"; rc=$?
+  if [ "$rc" -eq 0 ] && [ "$out" = 'write refused' ] && old_rows_stay; then pass "meter.log: a failed write is silent and leaves no temporary file: $before"; else fail "meter.log: a failed write is silent and leaves no temporary file: $before (rc=$rc out=$out)"; fi
+done
 cp "$HERE/meter.py" "$TMP/meter.py"
 
 # Cases 16-20: the subagent pair — SubagentStart card injection and SubagentStop metering.
