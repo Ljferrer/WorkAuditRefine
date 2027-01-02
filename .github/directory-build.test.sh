@@ -339,7 +339,28 @@ one ` tick
 [s](docs/plans/p.md)
 
    [i]: docs/plans/p.md
+
+`wrapped
+[b](gone.md)`
+
+~~~
+```
+[fence](gone.md)
+~~~
+
+    [j]: gone.md
+
+[a] and [b]: gone.md
+
+[up](HTTPS://example.com/x) <a xhref="gone.md">h</a>
+
+~~x
+``x
+[u](docs/plans/p.md)
 EOF
+# printf keeps the tabs and the trailing blanks that an editor can change.
+printf '\n[k]:\t docs/plans/p.md\n' >>"$F/README.md"
+printf '\n~~~\n~~~~ \n\none \140 tick\n \t\n[t](docs/plans/p.md) and one \140 tick\n' >>"$F/README.md"
 commit
 FSHA="$(git -C "$F" rev-parse HEAD)"
 sed -e "s|(docs/plans/p.md#part)|(https://example.com/r/blob/$FSHA/docs/plans/p.md#part)|" \
@@ -348,6 +369,9 @@ sed -e "s|(docs/plans/p.md#part)|(https://example.com/r/blob/$FSHA/docs/plans/p.
     -e "s|^\[p\](docs/plans/p.md)|[p](https://example.com/r/blob/$FSHA/docs/plans/p.md)|" \
     -e "s|\[q\](docs/plans/p.md)|[q](https://example.com/r/blob/$FSHA/docs/plans/p.md)|" \
     -e "s|^\[s\](docs/plans/p.md)|[s](https://example.com/r/blob/$FSHA/docs/plans/p.md)|" \
+    -e "s|^\[t\](docs/plans/p.md)|[t](https://example.com/r/blob/$FSHA/docs/plans/p.md)|" \
+    -e "s|^\[u\](docs/plans/p.md)|[u](https://example.com/r/blob/$FSHA/docs/plans/p.md)|" \
+    -e "s|^\(\[k\]:[[:blank:]]*\)docs/plans/p.md|\1https://example.com/r/blob/$FSHA/docs/plans/p.md|" \
     -e "s|^   \[i\]: docs/plans/p.md|   [i]: https://example.com/r/blob/$FSHA/docs/plans/p.md|" \
     -e "s|=\"docs/plans/p.md\"|=\"https://example.com/r/blob/$FSHA/docs/plans/p.md\"|g" "$F/README.md" >"$T/want.md"
 row 'DB2: a build with no PRIVACY.md completes' build
