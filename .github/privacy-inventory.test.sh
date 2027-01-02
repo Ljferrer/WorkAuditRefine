@@ -298,7 +298,7 @@ const AUTHOR_FILES = {
   'skills/lessons-learned/SKILL.md': [1, 'seed'],
   'skills/lessons-learned/references/seeding.md': [6, 'seed'],
   'skills/war/references/glossary-cold.md': [1, 'seed'],
-  'skills/war/assets/war-config.mjs': [1,'a comment that cites the issue'],
+  'skills/war/assets/war-config.mjs': [1, 'a comment that cites the issue'],
 }
 function pv4() {
   const rows = sends(), first = new Map(rows.map(r => [r[0], r]))
@@ -351,6 +351,8 @@ say hooks/reply-standard/gate.py 'os.makedirs(folder)'
 red 'PV1: a new folder call in Python is refused' pv1 'write call in hooks/reply-standard/gate.py'
 say hooks/reply-standard/gate.py 'f = open(os.path.join(home, name), "a")'
 red 'PV1: a Python open with a call in its path is refused' pv1 'write call in hooks/reply-standard/gate.py'
+say hooks/reply-standard/gate.py 'f = open(os.path.join(home, str(name)), "a")'
+red 'PV1: a Python open with two call levels in its path is refused' pv1 'write call in hooks/reply-standard/gate.py'
 say hooks/reply-standard/gate.py 'f = open(name, mode="w")'
 red 'PV1: a Python open with a named mode is refused' pv1 'write call in hooks/reply-standard/gate.py'
 say hooks/reply-standard/gate.py 'f = (HERE / "x").open(mode="w")'
@@ -419,6 +421,8 @@ say skills/war-room/SKILL.md 'The start of each prompt goes to `card.log`.'
 red 'PV3: skill text that says it is refused' pv3 'skills/war-room/SKILL.md says that this version keeps card.log'
 mutant; edit PRIVACY.md 'This version deletes it at once, after each prompt' 'Nothing deletes it'
 red 'PV3: a card.log row that says nothing deletes it is refused' pv3 'PRIVACY.md says that this version keeps card.log'
+mutant; edit PRIVACY.md 'Older versions kept it in their own folders. See below' 'Older versions kept it in their own folders. This version keeps it too'
+red 'PV3: a false sentence beside an "older version" sentence is refused' pv3 'PRIVACY.md says that this version keeps card.log'
 
 say skills/war/SKILL.md 'Run `gh gist create report.md`.'
 red 'PV4: a new gh write is refused' pv4 'send: gh gist create'
@@ -428,6 +432,8 @@ say skills/aftermath/SKILL.md 'Post the totals on #2436.'
 red "PV4: a new post to the author is refused" pv4 "author's repository in skills/aftermath/SKILL.md"
 say skills/war-review/SKILL.md 'Run `gh issue create -R Ljferrer/WorkAuditRefine`.'
 red 'PV4: a second post to the author from a listed file is refused' pv4 "skills/war-review/SKILL.md names the author's repository 3 times, and 2 are known"
+mutant; edit skills/war/references/schemas.md '#2436' '#1'
+red 'PV4: one author name fewer in a listed file is refused' pv4 "skills/war/references/schemas.md names the author's repository 1 times, and 2 are known"
 say skills/war/assets/land-decision.mjs "execFileSync('gh', ['gist', 'create', f])"
 red 'PV4: a gh write with an argument array is refused' pv4 'send: gh gist create'
 say hooks/vale-md/vale-md.sh 'curl -d "$input" https://example.com'
